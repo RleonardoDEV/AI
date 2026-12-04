@@ -1,0 +1,59 @@
+[project]
+name = "criptolab"
+version = "0.1.0"
+description = "Laboratorio de criptografía y ciberseguridad aplicada"
+readme = "README.md"
+requires-python = ">=3.11"
+# Una única dependencia en tiempo de ejecución, y es la biblioteca criptográfica
+# de referencia en Python. Menos dependencias = menos superficie de cadena de
+# suministro (docs/DISENO.md, D-01).
+dependencies = ["cryptography>=44"]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.3",
+    "ruff>=0.8",
+    "mypy>=1.13",
+]
+
+[project.scripts]
+criptolab = "criptolab.cli:main"
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+criptolab = ["py.typed"]
+"criptolab.passwords" = ["resources/*.txt"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"
+filterwarnings = ["error::DeprecationWarning:criptolab.*"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "N", "UP", "B", "S", "A", "C4", "RET", "SIM", "ARG", "PTH"]
+ignore = ["S101"]
+
+[tool.ruff.lint.per-file-ignores]
+# Los tests y el laboratorio de ataques construyen a propósito código inseguro
+# (claves débiles, `random`, SHA-1, comparaciones no constantes) para estudiarlo.
+"tests/*" = ["S", "ARG"]
+"src/criptolab/attacks/*" = ["S311", "S324"]
+"src/criptolab/edu/*" = ["S311"]
+
+[tool.mypy]
+python_version = "3.11"
+strict = true
+warn_unused_ignores = true
+disallow_untyped_defs = true
+mypy_path = "src"
