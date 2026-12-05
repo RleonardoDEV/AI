@@ -42,7 +42,7 @@ def shannon_entropy(value: str) -> float:
 
 _PLACEHOLDER_MARKERS = (
     "example", "ejemplo", "changeme", "cambiame", "cambiar", "your", "tu_", "tu-",
-    "xxx", "***", "...", "<", ">", "${", "{{", "%(", "placeholder", "dummy",
+    "xxx", "***", "...", "…", "<", ">", "${", "{{", "%(", "placeholder", "dummy",
     "fake", "falso", "redacted", "sample", "muestra", "todo", "none", "null",
 )  # fmt: skip
 

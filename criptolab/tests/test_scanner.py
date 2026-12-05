@@ -161,3 +161,9 @@ def test_this_repository_has_no_secrets():
 def test_code_between_two_string_literals_is_not_a_secret():
     line = 'secret = response.split("secret=")[1].split("&")[0]'
     assert engine.scan_text(line) == []
+
+
+def test_truncated_values_in_documentation_are_placeholders():
+    # La propia salida censurada del escáner ("ghp_…[40]") tampoco debe volver a saltar.
+    assert looks_like_placeholder("SHA256:…")
+    assert engine.scan_text('"clave": "SHA256:…"') == []

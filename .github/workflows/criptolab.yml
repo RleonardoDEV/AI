@@ -1,0 +1,53 @@
+name: criptolab
+
+on:
+  push:
+    paths:
+      - "criptolab/**"
+      - ".github/workflows/criptolab.yml"
+  pull_request:
+    paths:
+      - "criptolab/**"
+      - ".github/workflows/criptolab.yml"
+
+# Mínimo privilegio: la CI solo necesita leer el código.
+permissions:
+  contents: read
+
+concurrency:
+  group: criptolab-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  pruebas:
+    name: Python ${{ matrix.python-version }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.12", "3.13"]
+    defaults:
+      run:
+        working-directory: criptolab
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Instalar
+        run: python -m pip install -e ".[dev]"
+      - name: Estilo y reglas de seguridad (ruff)
+        run: |
+          ruff check src tests
+          ruff format --check src tests
+      - name: Tipos (mypy --strict)
+        run: mypy src
+      - name: Tests
+        run: pytest -q
+      - name: Laboratorio de ataques
+        run: criptolab ataque todos > /dev/null
+      - name: Secretos en el repositorio (el propio escáner)
+        run: criptolab escanear .. --formato texto

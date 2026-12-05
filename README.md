@@ -67,3 +67,9 @@ Todo lo relativo a Microsoft Graph, Microsoft Entra ID, SharePoint y Microsoft 3
 está contrastado contra documentación oficial de Microsoft Learn (agosto de 2026) y las URLs
 están citadas en cada documento. Lo que **no** se ha podido verificar contra fuente oficial
 está marcado explícitamente como `[VERIFICAR]`.
+
+## Otros proyectos en este repositorio
+
+| Proyecto | Contenido |
+| --- | --- |
+| [`criptolab/`](criptolab/README.md) | Criptografía aplicada y laboratorio de ciberseguridad: cifrado de archivos, firmas, contraseñas, TOTP, monitor de integridad, escáner de secretos y ataques didácticos. Es independiente de este proyecto y tiene su propia CI. |
