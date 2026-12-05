@@ -98,11 +98,9 @@ def _ask_secret(env_var: str | None, prompt: str, *, confirm: bool = False) -> s
 
 def _key_passphrase(path: Path, env_var: str | None) -> str | None:
     """Pide la frase de paso solo si la clave privada está cifrada."""
-    try:
-        protected = b"BEGIN ENCRYPTED PRIVATE KEY" in path.read_bytes()
-    except OSError as exc:
-        raise FormatError(f"no se pudo leer {path}: {_os_reason(exc)}") from None
-    return _ask_secret(env_var, f"Frase de paso de {path}: ") if protected else None
+    if keys.is_encrypted(path):
+        return _ask_secret(env_var, f"Frase de paso de {path}: ")
+    return None
 
 
 def _read_text(path: Path) -> str:
@@ -933,7 +931,14 @@ def main(argv: Sequence[str] | None = None) -> int:
         if reconfigure is not None:  # consolas sin UTF-8: mejor '?' que un error
             reconfigure(errors="replace")
     parser = build_parser()
-    args = parser.parse_args(argv)
+    args, extra = parser.parse_known_args(argv)
+    if extra:
+        # Python < 3.13 llena un posicional opcional con "nada" si una opción lo
+        # separa del anterior: `clasico cifrar vigenere --clave X "texto"`.
+        if getattr(args, "texto", "") is None and len(extra) == 1 and extra[0][:1] != "-":
+            args.texto = extra[0]
+        else:
+            parser.error(f"unrecognized arguments: {' '.join(extra)}")
     if args.func is None:
         args.help_parser.print_help(sys.stderr)
         return EXIT_ERROR

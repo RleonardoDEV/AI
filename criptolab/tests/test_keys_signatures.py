@@ -4,10 +4,11 @@ import io
 import os
 
 import pytest
+from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey
 
-from criptolab.crypto import keys, signatures
+from criptolab.crypto import container, keys, signatures
 from criptolab.crypto.keys import KeyPurpose
 from criptolab.crypto.signatures import DetachedSignature
 from criptolab.errors import FormatError, KeyFileError, SignatureError
@@ -20,7 +21,8 @@ def test_keypair_roundtrip_with_passphrase(tmp_path, purpose):
     key = keys.generate(purpose)
     private_path, public_path = keys.save_keypair(key, tmp_path / "alicia", "frase de paso")
     assert private_path.name == "alicia.key" and public_path.name == "alicia.pub"
-    assert b"ENCRYPTED PRIVATE KEY" in private_path.read_bytes()
+    assert private_path.read_bytes().startswith(b"-----BEGIN CRIPTOLAB ENCRYPTED PRIVATE KEY")
+    assert keys.is_encrypted(private_path)
     if os.name == "posix":
         assert private_path.stat().st_mode & 0o777 == 0o600
     loaded = keys.load_private_key(private_path, "frase de paso")
@@ -138,3 +140,38 @@ def test_context_prevents_raw_signature_reuse():
     raw = DetachedSignature(key.sign(digest), keys.fingerprint(key.public_key()))
     with pytest.raises(SignatureError):
         signatures.verify_digest(key.public_key(), digest, raw)
+
+
+def test_private_key_is_protected_with_a_memory_hard_kdf(tmp_path):
+    """PKCS#8 cifrado con `cryptography` usa PBKDF2 de 2.048 iteraciones: no lo queremos."""
+    private_path, _ = keys.save_keypair(keys.generate(KeyPurpose.SIGNING), tmp_path / "k", "frase")
+    sealed = keys._dearmor(keys.ENCRYPTED_LABEL, private_path.read_bytes())
+    assert sealed is not None
+    header = container.inspect(io.BytesIO(sealed))
+    assert header.mode is container.Mode.PASSWORD
+    assert "Argon2id" in "\n".join(header.describe()) or "scrypt" in "\n".join(header.describe())
+
+
+def test_tampered_encrypted_key_is_rejected(tmp_path):
+    private_path, _ = keys.save_keypair(keys.generate(KeyPurpose.SIGNING), tmp_path / "k", "frase")
+    lines = private_path.read_text().splitlines()
+    middle = list(lines[3])
+    middle[10] = "A" if middle[10] != "A" else "B"
+    lines[3] = "".join(middle)
+    private_path.write_text("\n".join(lines) + "\n")
+    with pytest.raises(KeyFileError):
+        keys.load_private_key(private_path, "frase")
+
+
+def test_standard_encrypted_pkcs8_from_other_tools_still_loads(tmp_path):
+    key = Ed25519PrivateKey.generate()
+    pem = key.private_bytes(
+        serialization.Encoding.PEM,
+        serialization.PrivateFormat.PKCS8,
+        serialization.BestAvailableEncryption(b"frase"),
+    )
+    path = tmp_path / "openssl.key"
+    path.write_bytes(pem)
+    assert keys.is_encrypted(path)
+    loaded = keys.load_private_key(path, "frase")
+    assert keys.fingerprint(loaded.public_key()) == keys.fingerprint(key.public_key())

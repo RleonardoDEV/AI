@@ -348,6 +348,14 @@ def test_classical_encrypt_decrypt(capsys):
     assert run("clasico", "cifrar", "cesar", "--clave", "x", "hola") == 2
 
 
+def test_classical_text_can_go_before_or_after_the_options(capsys):
+    assert run("clasico", "cifrar", "cesar", "Hola", "--clave", "1") == 0
+    assert run("clasico", "cifrar", "cesar", "--clave", "1", "Hola") == 0
+    assert capsys.readouterr().out.split() == ["Ipmb", "Ipmb"]
+    with pytest.raises(SystemExit):
+        run("clasico", "cifrar", "cesar", "--clave", "1", "Hola", "sobra")
+
+
 def test_classical_reads_standard_input(monkeypatch, capsys):
     monkeypatch.setattr("sys.stdin", io.StringIO("Hola mundo"))
     assert run("clasico", "cifrar", "cesar", "--clave", "1") == 0
