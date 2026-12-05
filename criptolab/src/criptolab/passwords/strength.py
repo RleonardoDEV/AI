@@ -538,9 +538,7 @@ def _feedback(score: int, sequence: Sequence[Match], length: int) -> tuple[str, 
         )
     if score > 2:
         return "", tuple(suggestions)
-    suggestions.append(
-        "Usa una frase de varias palabras al azar (criptolab contrasena generar --frase)."
-    )
+    suggestions.append("Usa una frase de varias palabras al azar (`criptolab contrasena frase`).")
     meaningful = [m for m in sequence if m.pattern != BRUTEFORCE]
     if not meaningful:
         return "Es demasiado corta o sencilla.", tuple(suggestions)

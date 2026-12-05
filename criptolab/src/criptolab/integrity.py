@@ -18,6 +18,7 @@ import base64
 import binascii
 import datetime as dt
 import fnmatch
+import glob
 import hashlib
 import json
 import os
@@ -78,6 +79,9 @@ class Manifest:
     created: str
     root: str
     entries: dict[str, Entry]
+    # Patrones excluidos al crearlo. Van dentro de la parte firmada: un intruso
+    # no puede añadir "*.php" para que su puerta trasera pase desapercibida.
+    exclude: tuple[str, ...] = ()
     signature: bytes | None = None
     key_fingerprint: str | None = None
 
@@ -88,6 +92,7 @@ class Manifest:
             "algoritmo": "SHA-256",
             "creado": self.created,
             "raiz": self.root,
+            "excluir": sorted(set(self.exclude)),
             "entradas": {path: entry.to_json() for path, entry in sorted(self.entries.items())},
         }
 
@@ -129,7 +134,15 @@ class Manifest:
         for path, raw in raw_entries.items():
             _validate_relative_path(path)
             entries[path] = Entry.from_json(raw)
-        manifest = cls(created=str(data.get("creado")), root=str(data.get("raiz")), entries=entries)
+        exclude = data.get("excluir", [])
+        if not isinstance(exclude, list) or not all(isinstance(p, str) for p in exclude):
+            raise FormatError("la lista de exclusiones del manifiesto está mal formada")
+        manifest = cls(
+            created=str(data.get("creado")),
+            root=str(data.get("raiz")),
+            entries=entries,
+            exclude=tuple(exclude),
+        )
         signature = data.get("firma")
         if signature is not None:
             try:
@@ -161,8 +174,24 @@ def verify_signature(manifest: Manifest, public_key: Ed25519PublicKey) -> None:
 
 
 def _is_excluded(relative: str, patterns: Sequence[str]) -> bool:
+    """Patrones al estilo .gitignore.
+
+    `*.log` excluye ese nombre en cualquier carpeta; `/manifiesto.json`, con la
+    barra inicial, solo la ruta exacta desde la raíz del directorio vigilado.
+    """
     name = relative.rsplit("/", 1)[-1]
-    return any(fnmatch.fnmatch(relative, p) or fnmatch.fnmatch(name, p) for p in patterns)
+    for pattern in patterns:
+        if pattern.startswith("/"):
+            if fnmatch.fnmatchcase(relative, pattern[1:]):
+                return True
+        elif fnmatch.fnmatch(relative, pattern) or fnmatch.fnmatch(name, pattern):
+            return True
+    return False
+
+
+def anchored_pattern(relative: str) -> str:
+    """Patrón que excluye exactamente esta ruta relativa (escapando `*`, `?` y `[`)."""
+    return "/" + glob.escape(relative)
 
 
 def _hash_file(path: Path) -> str:
@@ -228,7 +257,12 @@ def build_manifest(
 ) -> tuple[Manifest, list[str]]:
     taken = snapshot(root, exclude)
     created = (now or dt.datetime.now(dt.UTC)).strftime("%Y-%m-%dT%H:%M:%SZ")
-    manifest = Manifest(created=created, root=root.resolve().name, entries=taken.entries)
+    manifest = Manifest(
+        created=created,
+        root=root.resolve().name,
+        entries=taken.entries,
+        exclude=tuple(sorted(set(exclude))),
+    )
     if signing_key is not None:
         manifest.sign(signing_key)
     return manifest, taken.skipped
@@ -259,6 +293,8 @@ class IntegrityReport:
 
 
 def compare(root: Path, manifest: Manifest, *, exclude: Sequence[str] = ()) -> IntegrityReport:
+    """Compara con el manifiesto. Se aplican sus exclusiones más las de `exclude`."""
+    exclude = (*manifest.exclude, *exclude)
     current = snapshot(root, exclude)
     expected = {p: e for p, e in manifest.entries.items() if not _is_excluded(p, exclude)}
     changes: list[Change] = []

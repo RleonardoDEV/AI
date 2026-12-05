@@ -156,3 +156,8 @@ def test_this_repository_has_no_secrets():
     root = Path(__file__).resolve().parents[1]
     result = engine.scan_path(root)
     assert result.findings == [], reports.to_text(result)
+
+
+def test_code_between_two_string_literals_is_not_a_secret():
+    line = 'secret = response.split("secret=")[1].split("&")[0]'
+    assert engine.scan_text(line) == []

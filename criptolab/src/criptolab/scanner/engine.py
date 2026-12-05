@@ -20,6 +20,7 @@ from criptolab.scanner.rules import (
     Rule,
     Severity,
     entropy_threshold,
+    looks_like_code,
     looks_like_placeholder,
     shannon_entropy,
 )
@@ -67,7 +68,7 @@ class ScanResult:
 def _accept(rule: Rule, value: str) -> bool:
     if not rule.generic:
         return True
-    if looks_like_placeholder(value):
+    if looks_like_placeholder(value) or looks_like_code(value):
         return False
     return shannon_entropy(value) >= entropy_threshold(value)
 

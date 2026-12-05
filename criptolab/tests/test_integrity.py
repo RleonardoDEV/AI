@@ -120,3 +120,30 @@ def test_manifest_is_deterministic(tree):
 def test_malformed_manifests(text):
     with pytest.raises(FormatError):
         integrity.Manifest.from_json(text)
+
+
+def test_manifest_records_signed_exclusions(tree):
+    (tree / "debug.log").write_text("ruido\n")
+    key = Ed25519PrivateKey.generate()
+    manifest, _ = integrity.build_manifest(tree, exclude=["*.log"], signing_key=key, now=NOW)
+    loaded = integrity.Manifest.from_json(manifest.to_json())
+    assert loaded.exclude == ("*.log",)
+    (tree / "otro.log").write_text("más ruido\n")
+    assert integrity.compare(tree, loaded).clean  # usa las exclusiones del manifiesto
+    integrity.verify_signature(loaded, key.public_key())
+    # Añadir una exclusión para esconder un archivo rompe la firma.
+    tampered = integrity.Manifest.from_json(
+        manifest.to_json().replace('"*.log"', '"*.log",\n    "*.py"')
+    )
+    assert tampered.exclude == ("*.log", "*.py")
+    with pytest.raises(SignatureError):
+        integrity.verify_signature(tampered, key.public_key())
+
+
+def test_anchored_pattern_excludes_only_that_path(tree):
+    (tree / "css" / "manifiesto[1].json").write_text("{}\n")
+    (tree / "manifiesto[1].json").write_text("{}\n")
+    pattern = integrity.anchored_pattern("manifiesto[1].json")
+    manifest, _ = integrity.build_manifest(tree, exclude=[pattern], now=NOW)
+    assert "manifiesto[1].json" not in manifest.entries
+    assert "css/manifiesto[1].json" in manifest.entries

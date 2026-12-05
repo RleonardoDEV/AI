@@ -16,12 +16,14 @@ from criptolab.scanner.rules import RULES
 _SARIF_LEVEL = {"alta": "error", "media": "warning"}
 
 
-def to_text(result: ScanResult) -> str:
+def to_text(result: ScanResult, *, reveal: bool = False) -> str:
+    """Informe legible. Los secretos salen censurados salvo que se pida `reveal`."""
     lines = []
     for f in result.findings:
+        shown = f.secret if reveal else f.redacted
         lines.append(
             f"{f.path}:{f.line}:{f.column}  [{f.severity.upper()}] {f.rule_id} — "
-            f"{f.description}  →  {f.redacted}"
+            f"{f.description}  →  {shown}"
         )
     summary = (
         f"{len(result.findings)} posible(s) secreto(s) en {result.files_scanned} archivo(s) "

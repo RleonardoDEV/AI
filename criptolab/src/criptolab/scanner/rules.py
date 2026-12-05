@@ -67,6 +67,15 @@ def looks_like_placeholder(value: str) -> bool:
     return any(marker in lowered for marker in _PLACEHOLDER_MARKERS)
 
 
+def looks_like_code(value: str) -> bool:
+    """El "valor" es en realidad código entre dos literales: `x.split("secret=")[1].split("&")`.
+
+    La expresión regular ve `secret=` + comilla + `)[1].split(` + comilla. Un
+    secreto literal no empieza por un cierre de paréntesis ni por un punto.
+    """
+    return value[:1] in {")", "]", "}", ",", ".", ";"}
+
+
 def entropy_threshold(value: str) -> float:
     """Umbral adaptado a la longitud: una cadena de n caracteres no puede superar log2(n)."""
     return min(3.0, 0.8 * math.log2(max(len(value), 2)))
