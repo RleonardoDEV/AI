@@ -14,6 +14,10 @@ from app.models.base import Base, IdMixin, TenantMixin, TimestampMixin
 from app.schemas.domain import RegisterStatus, RiskStatus, TaskStatus
 
 
+def new_revision() -> str:
+    return uuid.uuid4().hex
+
+
 class ProjectStatus(StrEnum):
     PLANNING = "PLANNING"
     ACTIVE = "ACTIVE"
@@ -44,8 +48,10 @@ class Project(IdMixin, TenantMixin, TimestampMixin, Base):
     unreliable_sources: Mapped[list[Any]] = mapped_column(default=list)
     # Origen de cada bloque de datos, para citar la fuente real.
     sources: Mapped[dict[str, Any]] = mapped_column(default=dict)
-    # Aumenta con cada cambio en el proyecto o en sus datos. Clave de la caché.
-    revision: Mapped[int] = mapped_column(default=1)
+    # Cambia con cada escritura en el proyecto o en sus datos. Es la clave de la
+    # caché de análisis: aleatoria para que dos escrituras simultáneas nunca
+    # produzcan el mismo valor.
+    revision: Mapped[str] = mapped_column(String(32), default=new_revision)
     archived_at: Mapped[dt.datetime | None]
 
 

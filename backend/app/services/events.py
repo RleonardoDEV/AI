@@ -1,0 +1,48 @@
+"""Eventos en vivo: lo que cambia en un dispositivo se ve en los demás.
+
+El bus es local al proceso, suficiente para el despliegue previsto (una API). Con
+varias réplicas habría que apoyarlo en LISTEN/NOTIFY de PostgreSQL.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import uuid
+from collections import defaultdict
+from collections.abc import Iterator
+from contextlib import contextmanager
+from dataclasses import dataclass
+
+_QUEUE_SIZE = 200
+
+
+@dataclass(frozen=True, slots=True)
+class Event:
+    """Solo dice qué ha cambiado. El cliente vuelve a pedirlo con sus permisos."""
+
+    kind: str
+    project_id: uuid.UUID | None = None
+
+
+class EventBus:
+    def __init__(self) -> None:
+        self._subscribers: dict[uuid.UUID, set[asyncio.Queue[Event]]] = defaultdict(set)
+
+    @contextmanager
+    def subscribe(self, tenant_id: uuid.UUID) -> Iterator[asyncio.Queue[Event]]:
+        queue: asyncio.Queue[Event] = asyncio.Queue(maxsize=_QUEUE_SIZE)
+        self._subscribers[tenant_id].add(queue)
+        try:
+            yield queue
+        finally:
+            self._subscribers[tenant_id].discard(queue)
+
+    def publish(self, tenant_id: uuid.UUID, event: Event) -> None:
+        for queue in list(self._subscribers.get(tenant_id, ())):
+            try:
+                queue.put_nowait(event)
+            except asyncio.QueueFull:
+                # Un cliente colgado no puede frenar al resto: que recargue todo.
+                while not queue.empty():
+                    queue.get_nowait()
+                queue.put_nowait(Event("resync"))

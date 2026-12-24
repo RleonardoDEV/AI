@@ -1,0 +1,93 @@
+"""Trabajo periódico: foto semanal, alertas y borrado por retención."""
+
+from __future__ import annotations
+
+import asyncio
+import datetime as dt
+
+import structlog
+from sqlalchemy import delete, select
+
+from app.context import AppContext
+from app.models import (
+    AuditLog,
+    Conversation,
+    Invitation,
+    Project,
+    ProjectStatus,
+    Tenant,
+    UserSession,
+    utcnow,
+)
+from app.services.alerts import evaluate_alerts
+from app.services.events import Event
+from app.services.projects import analyze_projects
+from app.services.snapshots import ensure_snapshot, load_history
+
+_INTERVAL_SECONDS = 3600.0
+log = structlog.get_logger(__name__)
+
+
+async def _refresh_tenant(context: AppContext, tenant_id: object) -> None:
+    today = context.today()
+    async with context.db.sessions() as db:
+        tenant = await db.get(Tenant, tenant_id)
+        if tenant is None:
+            return
+        projects = (
+            await db.scalars(
+                select(Project).where(
+                    Project.tenant_id == tenant.id,
+                    Project.archived_at.is_(None),
+                    Project.status != ProjectStatus.CLOSED,
+                )
+            )
+        ).all()
+        analyses = await analyze_projects(context, db, tenant, projects)
+        history = await load_history(db, [p.id for p in projects], before=today)
+        changed = []
+        for project in projects:
+            analysis = analyses[project.id]
+            if not analysis.data.tasks:
+                # Un proyecto vacío no tiene nada que recordar todavía.
+                continue
+            await ensure_snapshot(db, project, analysis, today)
+            if await evaluate_alerts(db, project, analysis, history[project.id], today):
+                changed.append(project.id)
+        await db.commit()
+    for project_id in changed:
+        context.events.publish(tenant.id, Event("alerts", project_id))
+
+
+async def _purge(context: AppContext) -> None:
+    settings, now = context.settings, utcnow()
+    async with context.db.sessions() as db:
+        await db.execute(delete(UserSession).where(UserSession.expires_at < now))
+        await db.execute(delete(Invitation).where(Invitation.expires_at < now))
+        for model, column, days in (
+            (AuditLog, AuditLog.created_at, settings.audit_retention_days),
+            (Conversation, Conversation.updated_at, settings.conversation_retention_days),
+        ):
+            await db.execute(delete(model).where(column < now - dt.timedelta(days=days)))
+        await db.commit()
+
+
+async def run_maintenance(context: AppContext) -> None:
+    async with context.db.sessions() as db:
+        tenants = (await db.scalars(select(Tenant.id))).all()
+    for tenant_id in tenants:
+        try:
+            await _refresh_tenant(context, tenant_id)
+        except Exception:
+            # Un espacio con problemas no puede dejar sin alertas a los demás.
+            log.exception("maintenance.tenant_failed", tenant_id=str(tenant_id))
+    await _purge(context)
+
+
+async def maintenance_loop(context: AppContext) -> None:
+    while True:
+        try:
+            await run_maintenance(context)
+        except Exception:
+            log.exception("maintenance.failed")
+        await asyncio.sleep(_INTERVAL_SECONDS)

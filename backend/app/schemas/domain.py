@@ -133,6 +133,7 @@ class TaskRow(_Row):
     phase: str | None = None
     priority: Level | None = None
     blocked_since: dt.date | None = None
+    blocked_reason: str | None = None
 
     @property
     def is_open(self) -> bool:

@@ -9,13 +9,83 @@ from __future__ import annotations
 
 import datetime as dt
 import io
+import os
 import sys
+import uuid
+from collections.abc import AsyncIterator
 from pathlib import Path
 
+import httpx
 import pytest
 from openpyxl import Workbook
+from sqlalchemy import text
+from sqlalchemy.engine import make_url
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from argon2 import PasswordHasher
+
+from app.auth import passwords
+from app.config import Settings
+from app.context import AppContext
+from app.db import Database
+from app.main import create_app
+from app.models import Base
+from tests.api import Api
+from tests.factories import TODAY
+
+
+@pytest.fixture(autouse=True, scope="session")
+def _cheap_passwords() -> None:
+    """El coste de Argon2 es deliberado en producción y puro lastre en los tests."""
+    passwords._hasher = PasswordHasher(time_cost=1, memory_cost=64, parallelism=1)
+
+
+@pytest.fixture
+async def database(tmp_path: Path) -> AsyncIterator[Database]:
+    """SQLite por defecto. Con TEST_DATABASE_URL, un esquema propio en PostgreSQL."""
+    url = os.environ.get("TEST_DATABASE_URL")
+    if url is None:
+        db = Database(f"sqlite+aiosqlite:///{tmp_path}/test.db")
+        async with db.engine.begin() as connection:
+            await connection.run_sync(Base.metadata.create_all)
+        yield db
+        await db.dispose()
+        return
+
+    schema = f"t_{uuid.uuid4().hex[:12]}"
+    root = Database(url)
+    async with root.engine.begin() as connection:
+        await connection.execute(text(f"CREATE SCHEMA {schema}"))
+    scoped = make_url(url).update_query_dict({"options": f"-csearch_path={schema}"})
+    db = Database(scoped.render_as_string(hide_password=False))
+    async with db.engine.begin() as connection:
+        await connection.run_sync(Base.metadata.create_all)
+    yield db
+    await db.dispose()
+    async with root.engine.begin() as connection:
+        await connection.execute(text(f"DROP SCHEMA {schema} CASCADE"))
+    await root.dispose()
+
+
+@pytest.fixture
+def context(database: Database) -> AppContext:
+    settings = Settings(_env_file=None, app_env="local", log_level="ERROR")
+    return AppContext(settings=settings, db=database, fixed_today=TODAY)
+
+
+@pytest.fixture
+async def anon(context: AppContext) -> AsyncIterator[Api]:
+    """Alguien sin sesión, contra una instalación recién creada."""
+    app = create_app(context, background=False)
+    api = Api(httpx.ASGITransport(app=app), context)
+    yield api
+    await api.http.aclose()
+
+
+@pytest.fixture
+async def admin(anon: Api) -> Api:
+    return await anon.anonymous().setup()
 
 
 def _to_bytes(workbook: Workbook) -> bytes:

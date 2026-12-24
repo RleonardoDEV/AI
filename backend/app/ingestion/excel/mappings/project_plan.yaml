@@ -54,3 +54,19 @@ columns:
   critical:
     aliases: ["Critical", "Critical Path", "Critica", "Ruta Critica"]
     type: boolean
+  progress_pct:
+    aliases: ["Progress", "% Complete", "Progress %", "Percent Complete", "Avance", "% Avance",
+              "Avance %", "Avance (%)"]
+    type: number
+  phase:
+    aliases: ["Phase", "Stage", "Workstream", "Fase", "Etapa", "Bloque"]
+    type: text
+  priority:
+    aliases: ["Priority", "Prioridad"]
+    type: level
+  blocked_since:
+    aliases: ["Blocked Since", "Bloqueada Desde"]
+    type: date
+  blocked_reason:
+    aliases: ["Blocked Reason", "Impediment", "Motivo del Bloqueo", "Impedimento"]
+    type: text
