@@ -1,0 +1,37 @@
+# Parámetros del modelo de retraso.
+#
+# Es una simulación Monte Carlo sobre el plan, no un modelo entrenado: con menos
+# de ~50 proyectos cerrados cualquier modelo supervisado memorizaría los datos
+# (docs/05 §3.1). Todo supuesto vive aquí y viaja con cada resultado.
+id: delay-montecarlo
+version: "1.0.0"
+
+iterations: 2000
+# Un proyecto o hito está "retrasado" si supera su fecha en más de estos días
+# laborables. Pendiente de confirmar con el negocio (docs/08, C2).
+tolerance_workdays: 5
+
+duration:
+  # Multiplicador de duración log-normal. Punto de partida hasta que el propio
+  # proyecto aporta tareas cerradas: mediana 1,00 y dispersión del 25 %.
+  prior_median: 1.0
+  prior_sigma: 0.25
+  # Cuántas tareas cerradas "pesa" ese punto de partida.
+  prior_weight: 6
+  # Parte de la variabilidad común a todo el proyecto. Sin ella los retrasos se
+  # compensarían entre tareas y el riesgo saldría artificialmente bajo.
+  shared_variance: 0.35
+
+blocked_wait_workdays:
+  min: 1
+  mode: 5
+  max: 20
+  # Cada día que ya lleva bloqueada añade esta fracción a la espera esperada.
+  age_factor: 0.5
+  age_cap: 20
+
+risks:
+  probability: {LOW: 0.10, MEDIUM: 0.30, HIGH: 0.60}
+  impact_workdays: {LOW: 2, MEDIUM: 5, HIGH: 10}
+  # Un riesgo en mitigación se materializa la mitad de veces.
+  mitigating_factor: 0.5

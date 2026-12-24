@@ -7,20 +7,26 @@ siempre la misma salida, y cada razón lleva su evidencia.
 from __future__ import annotations
 
 import datetime as dt
-from collections.abc import Sequence
-from dataclasses import dataclass
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
 import yaml
 
-from app.intelligence.evidence import Evidence, EvidenceLedger
+from app.intelligence.evidence import EXCEL_SOURCES, Evidence, EvidenceLedger, SourceRef
+from app.intelligence.grading import grade as _grade
+from app.intelligence.grading import plural
 from app.schemas.domain import (
     BudgetRow,
     ClaimType,
     HealthDimension,
     HealthStatus,
+    Level,
+    RegisterKind,
+    RegisterRow,
+    RegisterStatus,
     ResourceRow,
     RiskRow,
     TaskRow,
@@ -45,10 +51,20 @@ class ProjectData:
     risks: tuple[RiskRow, ...] = ()
     resources: tuple[ResourceRow, ...] = ()
     budget: tuple[BudgetRow, ...] = ()
+    # None = el proyecto no lleva registro y sus dimensiones son UNKNOWN. Una
+    # tupla vacía sí es un dato: hay registro y no hay nada abierto.
+    register: tuple[RegisterRow, ...] | None = None
+    committed_end: dt.date | None = None
+    # Coste proyectado al cierre, si el plan declara avance.
+    eac_variance_pct: float | None = None
     # Fuentes cuya proporción de filas en cuarentena supera el umbral. Las
     # dimensiones que dependen de ellas se marcan UNKNOWN en lugar de
     # calcularse con la mitad de las filas (docs/00, P4).
     unreliable_sources: frozenset[str] = frozenset()
+    sources: Mapping[str, SourceRef] = field(default_factory=lambda: EXCEL_SOURCES)
+
+    def source(self, name: str) -> SourceRef:
+        return self.sources.get(name) or EXCEL_SOURCES[name]
 
 
 @dataclass(frozen=True, slots=True)
@@ -84,28 +100,6 @@ class HealthResult:
         return tuple(r for d in self.dimensions for r in d.reasons)
 
 
-def _grade(
-    value: float, thresholds: dict[str, float], *, lower_is_worse: bool = False
-) -> HealthStatus:
-    """Clasifica un valor según los tres umbrales de la regla."""
-    yellow, orange, red = thresholds["yellow"], thresholds["orange"], thresholds["red"]
-    if lower_is_worse:
-        if value <= red:
-            return HealthStatus.RED
-        if value <= orange:
-            return HealthStatus.ORANGE
-        if value <= yellow:
-            return HealthStatus.YELLOW
-        return HealthStatus.GREEN
-    if value >= red:
-        return HealthStatus.RED
-    if value >= orange:
-        return HealthStatus.ORANGE
-    if value >= yellow:
-        return HealthStatus.YELLOW
-    return HealthStatus.GREEN
-
-
 def _worst(statuses: Sequence[HealthStatus]) -> HealthStatus:
     known = [s for s in statuses if s is not HealthStatus.UNKNOWN]
     return max(known, key=lambda s: s.rank) if known else HealthStatus.UNKNOWN
@@ -133,6 +127,7 @@ def _assess_schedule(
         return _unknown(HealthDimension.SCHEDULE, ledger, "No hay tareas cargadas.")
 
     thresholds = rules["schedule"]
+    plan = data.source("project_plan")
     open_tasks = [t for t in data.tasks if t.is_open]
     late = [t for t in open_tasks if t.days_late(data.as_of) > 0]
     late_critical = [t for t in late if t.critical]
@@ -145,11 +140,10 @@ def _assess_schedule(
     if late_critical:
         reasons.append(
             Reason(
-                f"{len(late_critical)} tareas críticas retrasadas",
-                ledger.fact_from_excel(
+                plural(len(late_critical), "tarea crítica retrasada", "tareas críticas retrasadas"),
+                ledger.fact(
                     f"{len(late_critical)} tareas críticas con fecha de fin superada",
-                    document="Project Plan.xlsx",
-                    locator="Tasks",
+                    source=plan,
                     value={"task_ids": [t.task_id for t in late_critical][:20]},
                 ),
             )
@@ -163,10 +157,9 @@ def _assess_schedule(
                 Reason(
                     f"{ratio:.0f} % de las tareas abiertas van con retraso "
                     f"({len(late)} de {len(open_tasks)})",
-                    ledger.fact_from_excel(
+                    ledger.fact(
                         "Proporción de tareas abiertas retrasadas",
-                        document="Project Plan.xlsx",
-                        locator="Tasks",
+                        source=plan,
                         value={"late": len(late), "open": len(open_tasks)},
                     ),
                 )
@@ -181,10 +174,10 @@ def _assess_schedule(
             reasons.append(
                 Reason(
                     f"El hito «{next_milestone.task}» acumula {delay} días de retraso",
-                    ledger.fact_from_excel(
+                    ledger.fact(
                         f"Hito {next_milestone.task_id} retrasado {delay} días",
-                        document="Project Plan.xlsx",
-                        locator=f"Tasks[{next_milestone.task_id}]",
+                        source=plan,
+                        detail=next_milestone.task_id,
                         value={"planned_end": str(next_milestone.planned_end)},
                     ),
                 )
@@ -211,10 +204,9 @@ def _assess_budget(
             reasons.append(
                 Reason(
                     f"{variance:.0f} % de desviación de coste sobre lo planificado",
-                    ledger.fact_from_excel(
+                    ledger.fact(
                         "Desviación de coste",
-                        document="Budget.xlsx",
-                        locator="Budget",
+                        source=data.source("budget"),
                         value={"planned": planned, "actual": actual},
                     ),
                 )
@@ -232,11 +224,26 @@ def _assess_budget(
             reasons.append(
                 Reason(
                     f"{variance:.0f} % de desviación en horas respecto a lo estimado",
-                    ledger.fact_from_excel(
+                    ledger.fact(
                         "Desviación de horas",
-                        document="Project Plan.xlsx",
-                        locator="Tasks",
+                        source=data.source("project_plan"),
                         value={"estimated_hours": est, "actual_hours": act},
+                    ),
+                )
+            )
+
+    if data.eac_variance_pct is not None:
+        projected = data.eac_variance_pct
+        statuses.append(_grade(projected, thresholds["eac_variance_pct"]))
+        if projected > thresholds["eac_variance_pct"]["yellow"]:
+            reasons.append(
+                Reason(
+                    f"Al ritmo actual, el coste al cierre superará el presupuesto "
+                    f"en un {projected:.0f} %",
+                    ledger.fact(
+                        "Coste proyectado al cierre (EAC) frente al presupuesto",
+                        source=data.source("budget"),
+                        value={"eac_variance_pct": round(projected, 1)},
                     ),
                 )
             )
@@ -272,10 +279,9 @@ def _assess_resources(
             reasons.append(
                 Reason(
                     f"Disponibilidad media del equipo del {availability:.0f} %",
-                    ledger.fact_from_excel(
+                    ledger.fact(
                         "Disponibilidad media del equipo",
-                        document="Resources.xlsx",
-                        locator="Resources",
+                        source=data.source("resources"),
                         value={"availability_pct": round(availability, 1)},
                     ),
                 )
@@ -286,13 +292,11 @@ def _assess_resources(
         if overallocated:
             reasons.append(
                 Reason(
-                    f"{len(overallocated)} "
-                    f"{'persona asignada' if len(overallocated) == 1 else 'personas asignadas'} "
-                    f"por encima del 100 %",
-                    ledger.fact_from_excel(
+                    plural(len(overallocated), "persona asignada", "personas asignadas")
+                    + " por encima del 100 %",
+                    ledger.fact(
                         "Personas sobreasignadas",
-                        document="Resources.xlsx",
-                        locator="Resources",
+                        source=data.source("resources"),
                         value={"people": [r.resource for r in overallocated][:20]},
                     ),
                 )
@@ -307,10 +311,9 @@ def _assess_resources(
         reasons.append(
             Reason(
                 f"Un recurso clave estará ausente {worst_absence:.0f} días",
-                ledger.fact_from_excel(
+                ledger.fact(
                     "Ausencia de recurso clave",
-                    document="Resources.xlsx",
-                    locator="Resources",
+                    source=data.source("resources"),
                     value={"days": worst_absence},
                 ),
             )
@@ -334,6 +337,7 @@ def _assess_dependencies(
         return _unknown(HealthDimension.DEPENDENCIES, ledger, "No hay tareas cargadas.")
 
     thresholds = rules["dependencies"]
+    plan = data.source("project_plan")
     blocked = [t for t in data.tasks if t.status is TaskStatus.BLOCKED]
     statuses = [_grade(len(blocked), thresholds["blocked_tasks"])]
     reasons: list[Reason] = []
@@ -341,35 +345,195 @@ def _assess_dependencies(
     if blocked:
         reasons.append(
             Reason(
-                f"{len(blocked)} tareas bloqueadas",
-                ledger.fact_from_excel(
+                plural(len(blocked), "tarea bloqueada", "tareas bloqueadas"),
+                ledger.fact(
                     f"{len(blocked)} tareas en estado BLOCKED",
-                    document="Project Plan.xlsx",
-                    locator="Tasks",
+                    source=plan,
                     value={"task_ids": [t.task_id for t in blocked][:20]},
                 ),
             )
         )
-        datable = [t for t in blocked if t.planned_start is not None]
-        if datable:
-            oldest = min(datable, key=lambda t: t.planned_start or dt.date.max)
-            days = max(0, (data.as_of - (oldest.planned_start or data.as_of)).days)
+        # Con fecha de bloqueo se mide desde ella. Sin ella (los Excel no la
+        # traen) se aproxima con el inicio previsto, y así se enuncia.
+        dated = [t for t in blocked if t.blocked_since is not None]
+        approximate = not dated
+        if approximate:
+            dated = [t for t in blocked if t.planned_start is not None]
+
+        def since(task: TaskRow) -> dt.date:
+            return (task.planned_start if approximate else task.blocked_since) or data.as_of
+
+        if dated:
+            oldest = min(dated, key=since)
+            days = max(0, (data.as_of - since(oldest)).days)
             statuses.append(_grade(days, thresholds["oldest_block_days"]))
             if days > 0:
+                text = (
+                    f"La tarea bloqueada más antigua lleva {days} días sin avanzar "
+                    f"desde su fecha de inicio prevista"
+                    if approximate
+                    else f"«{oldest.task}» lleva {days} días bloqueada"
+                )
                 reasons.append(
                     Reason(
-                        f"La tarea bloqueada más antigua lleva {days} días sin avanzar "
-                        f"desde su fecha de inicio prevista",
-                        ledger.fact_from_excel(
+                        text,
+                        ledger.fact(
                             f"Bloqueo más antiguo: {oldest.task_id}",
-                            document="Project Plan.xlsx",
-                            locator=f"Tasks[{oldest.task_id}]",
+                            source=plan,
+                            detail=oldest.task_id,
                             value={"days_blocked": days},
                         ),
                     )
                 )
 
     return DimensionResult(HealthDimension.DEPENDENCIES, _worst(statuses), tuple(reasons))
+
+
+def _assess_scope(
+    data: ProjectData, rules: dict[str, Any], ledger: EvidenceLedger
+) -> DimensionResult:
+    if data.register is None:
+        return _unknown(HealthDimension.SCOPE, ledger, _NO_SOURCE)
+    thresholds = rules["scope"]
+    changes = [r for r in data.register if r.kind is RegisterKind.CHANGE]
+    pending = [c for c in changes if c.is_open]
+    statuses = [_grade(len(pending), thresholds["open_changes"])]
+    reasons: list[Reason] = []
+    if pending:
+        reasons.append(
+            Reason(
+                plural(
+                    len(pending),
+                    "cambio de alcance sin resolver",
+                    "cambios de alcance sin resolver",
+                ),
+                ledger.fact(
+                    "Cambios de alcance pendientes",
+                    source=data.source("register"),
+                    detail="Cambios",
+                    value={"items": [c.item_id for c in pending][:20]},
+                ),
+            )
+        )
+
+    approved = sum(
+        c.impact_cost or 0 for c in changes if c.status is RegisterStatus.RESOLVED
+    )
+    planned = sum(b.planned_amount or 0 for b in data.budget)
+    if approved > 0 and planned > 0:
+        growth = 100 * approved / planned
+        statuses.append(_grade(growth, thresholds["approved_growth_pct"]))
+        reasons.append(
+            Reason(
+                f"Los cambios aprobados suman un {growth:.1f} % del presupuesto".replace(".", ","),
+                ledger.fact(
+                    "Coste de los cambios aprobados",
+                    source=data.source("register"),
+                    detail="Cambios",
+                    value={"approved_cost": approved, "budget": planned},
+                ),
+            )
+        )
+    return DimensionResult(HealthDimension.SCOPE, _worst(statuses), tuple(reasons))
+
+
+def _assess_quality(
+    data: ProjectData, rules: dict[str, Any], ledger: EvidenceLedger
+) -> DimensionResult:
+    if data.register is None:
+        return _unknown(HealthDimension.QUALITY, ledger, _NO_SOURCE)
+    thresholds = rules["quality"]
+    issues = [r for r in data.register if r.kind is RegisterKind.ISSUE]
+    opened = [i for i in issues if i.is_open]
+    severe = [i for i in opened if i.severity is Level.HIGH]
+    statuses = [
+        _grade(len(severe), thresholds["open_high_issues"]),
+        _grade(len(opened), thresholds["open_issues"]),
+    ]
+    reasons: list[Reason] = []
+    source = data.source("register")
+    if opened:
+        text = plural(len(opened), "incidencia abierta", "incidencias abiertas")
+        if severe:
+            text += f", {len(severe)} de severidad alta"
+        reasons.append(
+            Reason(
+                text,
+                ledger.fact(
+                    "Incidencias abiertas",
+                    source=source,
+                    detail="Incidencias",
+                    value={
+                        "open": len(opened),
+                        "high": len(severe),
+                        "items": [i.item_id for i in (severe or opened)][:20],
+                    },
+                ),
+            )
+        )
+    reopened = [i for i in issues if i.reopened > 0]
+    if reopened:
+        ratio = 100 * len(reopened) / len(issues)
+        statuses.append(_grade(ratio, thresholds["reopened_pct"]))
+        reasons.append(
+            Reason(
+                f"El {ratio:.0f} % de las incidencias se ha reabierto "
+                f"({len(reopened)} de {len(issues)})",
+                ledger.fact(
+                    "Incidencias reabiertas",
+                    source=source,
+                    detail="Incidencias",
+                    value={"reopened": len(reopened), "total": len(issues)},
+                ),
+            )
+        )
+    return DimensionResult(HealthDimension.QUALITY, _worst(statuses), tuple(reasons))
+
+
+def _assess_customer(
+    data: ProjectData, rules: dict[str, Any], ledger: EvidenceLedger
+) -> DimensionResult:
+    if data.register is None:
+        return _unknown(HealthDimension.CUSTOMER, ledger, _NO_SOURCE)
+    thresholds = rules["customer"]
+    pending = [r for r in data.register if r.kind is RegisterKind.DECISION and r.is_open]
+    overdue = [d for d in pending if d.due_date is not None and d.due_date < data.as_of]
+    statuses = [_grade(len(overdue), thresholds["overdue_decisions"])]
+    reasons: list[Reason] = []
+    source = data.source("register")
+    if overdue:
+        reasons.append(
+            Reason(
+                plural(
+                    len(overdue),
+                    "decisión con la fecha límite superada",
+                    "decisiones con la fecha límite superada",
+                ),
+                ledger.fact(
+                    "Decisiones vencidas",
+                    source=source,
+                    detail="Decisiones",
+                    value={"items": [d.item_id for d in overdue][:20]},
+                ),
+            )
+        )
+    aged = [(d.age_days(data.as_of) or 0, d) for d in pending]
+    if aged:
+        days, oldest = max(aged, key=lambda pair: pair[0])
+        statuses.append(_grade(days, thresholds["oldest_decision_days"]))
+        if days >= thresholds["oldest_decision_days"]["yellow"]:
+            reasons.append(
+                Reason(
+                    f"«{oldest.title}» espera decisión desde hace {days} días",
+                    ledger.fact(
+                        "Decisión pendiente más antigua",
+                        source=source,
+                        detail=oldest.item_id,
+                        value={"days_pending": days},
+                    ),
+                )
+            )
+    return DimensionResult(HealthDimension.CUSTOMER, _worst(statuses), tuple(reasons))
 
 
 def _unreliable(
@@ -403,10 +567,11 @@ def compute_health(data: ProjectData, ledger: EvidenceLedger | None = None) -> H
         _assess_budget(data, rules, ledger),
         _assess_resources(data, rules, ledger),
         _assess_dependencies(data, rules, ledger),
-        # Sin fuente de datos en el contrato canónico actual (docs/08 §G).
-        _unknown(HealthDimension.SCOPE, ledger, _NO_SOURCE),
-        _unknown(HealthDimension.QUALITY, ledger, _NO_SOURCE),
-        _unknown(HealthDimension.CUSTOMER, ledger, _NO_SOURCE),
+        # Salen del registro del proyecto. Los Excel del contrato canónico no lo
+        # incluyen (docs/08 §G): si solo hay Excel, quedan en UNKNOWN.
+        _assess_scope(data, rules, ledger),
+        _assess_quality(data, rules, ledger),
+        _assess_customer(data, rules, ledger),
     ]
 
     return HealthResult(

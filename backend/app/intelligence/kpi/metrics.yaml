@@ -1,0 +1,70 @@
+# Métricas base: lo que el sistema mide directamente sobre los datos.
+#
+# Los KPIs (kpis.yaml y los que crea cada usuario) son fórmulas sobre ellas. Cada
+# snapshot semanal guarda todas, así que un KPI nuevo nace con su histórico.
+#
+# agg: cómo se combina entre proyectos para dar la cifra de cartera.
+#   sum = se suma · max = el peor caso · mean = media de los que tienen dato
+version: "1.0.0"
+metrics:
+  # ── Tareas ─────────────────────────────────────────────────────────────────
+  tasks_total: {label: Tareas, unit: count, agg: sum, group: Plan}
+  tasks_done: {label: Tareas terminadas, unit: count, agg: sum, group: Plan}
+  tasks_open: {label: Tareas abiertas, unit: count, agg: sum, group: Plan}
+  tasks_in_progress: {label: Tareas en curso, unit: count, agg: sum, group: Plan}
+  tasks_blocked: {label: Tareas bloqueadas, unit: count, agg: sum, group: Plan}
+  tasks_overdue: {label: Tareas abiertas vencidas, unit: count, agg: sum, group: Plan}
+  tasks_overdue_critical: {label: Tareas críticas vencidas, unit: count, agg: sum, group: Plan}
+  tasks_due_7d: {label: Tareas que vencen en 7 días, unit: count, agg: sum, group: Plan}
+  tasks_unassigned: {label: Tareas abiertas sin responsable, unit: count, agg: sum, group: Plan}
+  done_on_time: {label: Tareas cerradas a tiempo, unit: count, agg: sum, group: Plan}
+  done_late: {label: Tareas cerradas con retraso, unit: count, agg: sum, group: Plan}
+  done_last_28d: {label: Tareas cerradas en 28 días, unit: count, agg: sum, group: Plan}
+  cycle_time_days: {label: Duración media de tarea cerrada, unit: days, agg: mean, group: Plan}
+  oldest_block_days: {label: Bloqueo más antiguo, unit: days, agg: max, group: Plan}
+  milestones_total: {label: Hitos, unit: count, agg: sum, group: Plan}
+  milestones_done: {label: Hitos cumplidos, unit: count, agg: sum, group: Plan}
+  milestones_on_time: {label: Hitos cumplidos a tiempo, unit: count, agg: sum, group: Plan}
+  milestones_overdue: {label: Hitos vencidos, unit: count, agg: sum, group: Plan}
+
+  # ── Esfuerzo ───────────────────────────────────────────────────────────────
+  planned_work: {label: Trabajo total del plan, unit: hours, agg: sum, group: Esfuerzo}
+  earned_work: {label: Trabajo completado, unit: hours, agg: sum, group: Esfuerzo}
+  scheduled_work: {label: Trabajo previsto a hoy, unit: hours, agg: sum, group: Esfuerzo}
+  estimated_hours: {label: Horas estimadas, unit: hours, agg: sum, group: Esfuerzo}
+  actual_hours: {label: Horas reales, unit: hours, agg: sum, group: Esfuerzo}
+
+  # ── Coste ──────────────────────────────────────────────────────────────────
+  bac: {label: Presupuesto al cierre (BAC), unit: currency, agg: sum, group: Coste}
+  pv: {label: Valor planificado (PV), unit: currency, agg: sum, group: Coste}
+  ev: {label: Valor ganado (EV), unit: currency, agg: sum, group: Coste}
+  ac: {label: Coste real (AC), unit: currency, agg: sum, group: Coste}
+
+  # ── Riesgo y pronóstico ────────────────────────────────────────────────────
+  risks_open: {label: Riesgos abiertos, unit: count, agg: sum, group: Riesgo}
+  risks_high: {label: Riesgos altos abiertos, unit: count, agg: sum, group: Riesgo}
+  risks_unmitigated: {label: Riesgos sin plan de mitigación, unit: count, agg: sum, group: Riesgo}
+  risk_exposure: {label: Exposición al riesgo, unit: points, agg: sum, group: Riesgo}
+  delay_probability: {label: Probabilidad de retraso, unit: pct, agg: mean, group: Riesgo}
+  milestone_delay_probability:
+    {label: Probabilidad de retraso del próximo hito, unit: pct, agg: mean, group: Riesgo}
+  forecast_slip_p50: {label: Desvío previsto del fin (P50), unit: days, agg: max, group: Riesgo}
+  forecast_slip_p80: {label: Desvío previsto del fin (P80), unit: days, agg: max, group: Riesgo}
+
+  # ── Registro ───────────────────────────────────────────────────────────────
+  issues_total: {label: Incidencias registradas, unit: count, agg: sum, group: Calidad}
+  issues_open: {label: Incidencias abiertas, unit: count, agg: sum, group: Calidad}
+  issues_high: {label: Incidencias altas abiertas, unit: count, agg: sum, group: Calidad}
+  issues_reopened: {label: Incidencias reabiertas, unit: count, agg: sum, group: Calidad}
+  issue_resolution_days:
+    {label: Tiempo medio de resolución, unit: days, agg: mean, group: Calidad}
+  changes_open: {label: Cambios de alcance pendientes, unit: count, agg: sum, group: Alcance}
+  changes_approved_cost: {label: Coste de cambios aprobados, unit: currency, agg: sum, group: Alcance}
+  decisions_pending: {label: Decisiones pendientes, unit: count, agg: sum, group: Cliente}
+  decisions_overdue: {label: Decisiones vencidas, unit: count, agg: sum, group: Cliente}
+  oldest_decision_days: {label: Decisión más antigua, unit: days, agg: max, group: Cliente}
+
+  # ── Equipo ─────────────────────────────────────────────────────────────────
+  team_size: {label: Personas asignadas, unit: count, agg: sum, group: Equipo}
+  avg_allocation_pct: {label: Asignación media, unit: pct, agg: mean, group: Equipo}
+  overallocated_people: {label: Personas sobreasignadas, unit: count, agg: sum, group: Equipo}

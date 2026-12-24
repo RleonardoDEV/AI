@@ -1,0 +1,68 @@
+"""Modelos ORM. Importar este paquete registra todas las tablas."""
+
+from app.models.base import Base, utcnow
+from app.models.identity import (
+    AppUser,
+    AuditLog,
+    Invitation,
+    ProjectAccess,
+    ProjectRole,
+    Tenant,
+    UserRole,
+    UserSession,
+)
+from app.models.insight import (
+    Alert,
+    AlertMute,
+    AlertStatus,
+    ChatMessage,
+    Conversation,
+    Dashboard,
+    Document,
+    DocumentChunk,
+    KpiDefinition,
+    ProjectSnapshot,
+    Report,
+)
+from app.models.project import (
+    BudgetEntry,
+    IngestionRun,
+    Project,
+    ProjectStatus,
+    RegisterItem,
+    Resource,
+    Risk,
+    Task,
+)
+
+__all__ = [
+    "Alert",
+    "AlertMute",
+    "AlertStatus",
+    "AppUser",
+    "AuditLog",
+    "Base",
+    "BudgetEntry",
+    "ChatMessage",
+    "Conversation",
+    "Dashboard",
+    "Document",
+    "DocumentChunk",
+    "IngestionRun",
+    "Invitation",
+    "KpiDefinition",
+    "Project",
+    "ProjectAccess",
+    "ProjectRole",
+    "ProjectSnapshot",
+    "ProjectStatus",
+    "RegisterItem",
+    "Report",
+    "Resource",
+    "Risk",
+    "Task",
+    "Tenant",
+    "UserRole",
+    "UserSession",
+    "utcnow",
+]

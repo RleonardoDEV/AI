@@ -1,0 +1,220 @@
+# Catálogo de KPIs incluidos. Un KPI es una fórmula sobre metrics.yaml.
+#
+# direction: up = más es mejor · down = menos es mejor.
+# thresholds: a partir de qué valor cambia de color. Se calibran con el juicio
+# del PM (docs/08, C3). Un KPI sin umbrales es informativo.
+version: "1.0.0"
+kpis:
+  # ── Plazo ──────────────────────────────────────────────────────────────────
+  - key: progress
+    name: Avance
+    category: Plazo
+    description: Trabajo completado sobre el total del plan, ponderado por horas estimadas.
+    formula: 100 * earned_work / planned_work
+    unit: pct
+    direction: up
+  - key: progress_gap
+    name: Avance frente al plan
+    category: Plazo
+    description: Puntos por encima o por debajo del avance que tocaba a día de hoy.
+    formula: 100 * (earned_work - scheduled_work) / planned_work
+    unit: points
+    direction: up
+    target: 0
+    thresholds: {yellow: -3, orange: -8, red: -15}
+  - key: spi
+    name: SPI
+    category: Plazo
+    description: Índice de rendimiento del plazo. Por debajo de 1 se avanza más despacio de lo previsto.
+    formula: ev / pv
+    unit: ratio
+    direction: up
+    target: 1
+    thresholds: {yellow: 0.97, orange: 0.9, red: 0.8}
+  - key: on_time_delivery
+    name: Entregas a tiempo
+    category: Plazo
+    description: Tareas cerradas dentro de su fecha planificada.
+    formula: 100 * done_on_time / (done_on_time + done_late)
+    unit: pct
+    direction: up
+    target: 90
+    thresholds: {yellow: 85, orange: 70, red: 55}
+  - key: overdue_ratio
+    name: Tareas vencidas
+    category: Plazo
+    description: Tareas abiertas cuya fecha de fin ya ha pasado.
+    formula: 100 * tasks_overdue / tasks_open
+    unit: pct
+    direction: down
+    target: 0
+    thresholds: {yellow: 10, orange: 20, red: 35}
+  - key: milestones_hit
+    name: Hitos cumplidos
+    category: Plazo
+    description: Hitos cumplidos a tiempo sobre los que ya deberían estar cerrados.
+    formula: 100 * milestones_on_time / (milestones_done + milestones_overdue)
+    unit: pct
+    direction: up
+    target: 100
+    thresholds: {yellow: 90, orange: 75, red: 60}
+  - key: throughput
+    name: Ritmo de cierre
+    category: Plazo
+    description: Tareas cerradas por semana en las últimas cuatro.
+    formula: done_last_28d / 4
+    unit: number
+    direction: up
+  - key: blocked
+    name: Tareas bloqueadas
+    category: Plazo
+    description: Tareas que no pueden avanzar hasta que se resuelva un impedimento.
+    formula: tasks_blocked
+    unit: count
+    direction: down
+    target: 0
+    thresholds: {yellow: 1, orange: 3, red: 6}
+
+  # ── Coste ──────────────────────────────────────────────────────────────────
+  - key: cpi
+    name: CPI
+    category: Coste
+    description: Índice de rendimiento del coste. Por debajo de 1 cada euro gastado rinde menos de un euro.
+    formula: ev / ac
+    unit: ratio
+    direction: up
+    target: 1
+    thresholds: {yellow: 0.97, orange: 0.9, red: 0.8}
+  - key: eac
+    name: Coste al cierre (EAC)
+    category: Coste
+    description: Coste total estimado si se mantiene el rendimiento actual.
+    formula: bac * ac / ev
+    unit: currency
+    direction: down
+  - key: eac_variance
+    name: Desvío de coste al cierre
+    category: Coste
+    description: Cuánto superará el coste final al presupuesto si no cambia nada.
+    formula: 100 * (bac * ac / ev - bac) / bac
+    unit: pct
+    direction: down
+    target: 0
+    thresholds: {yellow: 5, orange: 15, red: 25}
+  - key: burn
+    name: Presupuesto consumido
+    category: Coste
+    description: Coste real sobre el presupuesto total.
+    formula: 100 * ac / bac
+    unit: pct
+    direction: down
+  - key: tcpi
+    name: TCPI
+    category: Coste
+    description: Rendimiento necesario en lo que queda para acabar dentro del presupuesto.
+    formula: (bac - ev) / (bac - ac)
+    unit: ratio
+    direction: down
+    target: 1
+    thresholds: {yellow: 1.05, orange: 1.1, red: 1.2}
+
+  # ── Riesgo ─────────────────────────────────────────────────────────────────
+  - key: delay_probability
+    name: Probabilidad de retraso
+    category: Riesgo
+    description: Probabilidad de superar la fecha comprometida, según la simulación del plan.
+    formula: delay_probability
+    unit: pct
+    direction: down
+    thresholds: {yellow: 25, orange: 50, red: 70}
+  - key: forecast_slip
+    name: Desvío previsto (P80)
+    category: Riesgo
+    description: Días naturales sobre la fecha comprometida con un 80 % de confianza.
+    formula: forecast_slip_p80
+    unit: days
+    direction: down
+    target: 0
+    thresholds: {yellow: 7, orange: 15, red: 30}
+  - key: risk_exposure
+    name: Exposición al riesgo
+    category: Riesgo
+    description: Suma de probabilidad por impacto de los riesgos abiertos.
+    formula: risk_exposure
+    unit: points
+    direction: down
+    thresholds: {yellow: 12, orange: 24, red: 36}
+  - key: unmitigated
+    name: Riesgos sin mitigar
+    category: Riesgo
+    description: Riesgos abiertos que no tienen plan de mitigación.
+    formula: 100 * risks_unmitigated / risks_open
+    unit: pct
+    direction: down
+    target: 0
+    thresholds: {yellow: 20, orange: 40, red: 60}
+
+  # ── Calidad ────────────────────────────────────────────────────────────────
+  - key: high_issues
+    name: Incidencias altas
+    category: Calidad
+    description: Incidencias abiertas de severidad alta.
+    formula: issues_high
+    unit: count
+    direction: down
+    target: 0
+    thresholds: {yellow: 1, orange: 2, red: 4}
+  - key: reopen_rate
+    name: Tasa de reapertura
+    category: Calidad
+    description: Incidencias que se reabrieron tras darse por resueltas.
+    formula: 100 * issues_reopened / issues_total
+    unit: pct
+    direction: down
+    target: 0
+    thresholds: {yellow: 10, orange: 20, red: 35}
+  - key: resolution_time
+    name: Tiempo de resolución
+    category: Calidad
+    description: Días que tarda en cerrarse una incidencia, de media.
+    formula: issue_resolution_days
+    unit: days
+    direction: down
+    thresholds: {yellow: 7, orange: 14, red: 28}
+
+  # ── Alcance y cliente ──────────────────────────────────────────────────────
+  - key: scope_growth
+    name: Crecimiento del alcance
+    category: Alcance y cliente
+    description: Coste de los cambios aprobados sobre el presupuesto.
+    formula: 100 * changes_approved_cost / bac
+    unit: pct
+    direction: down
+    thresholds: {yellow: 5, orange: 10, red: 20}
+  - key: overdue_decisions
+    name: Decisiones vencidas
+    category: Alcance y cliente
+    description: Decisiones pendientes con la fecha límite superada.
+    formula: decisions_overdue
+    unit: count
+    direction: down
+    target: 0
+    thresholds: {yellow: 1, orange: 2, red: 4}
+
+  # ── Equipo ─────────────────────────────────────────────────────────────────
+  - key: allocation
+    name: Asignación media
+    category: Equipo
+    description: Dedicación media de las personas del proyecto.
+    formula: avg_allocation_pct
+    unit: pct
+    direction: up
+  - key: overallocated
+    name: Personas sobreasignadas
+    category: Equipo
+    description: Personas con más del 100 % de dedicación.
+    formula: overallocated_people
+    unit: count
+    direction: down
+    target: 0
+    thresholds: {yellow: 1, orange: 2, red: 4}

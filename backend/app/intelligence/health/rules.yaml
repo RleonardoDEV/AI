@@ -6,7 +6,7 @@
 #
 # Estos son valores de partida razonables. Se calibran con el juicio del PM
 # durante las primeras semanas de uso (docs/08, C3).
-version: "1.0.0"
+version: "1.1.0"
 
 schedule:
   # Número de tareas críticas retrasadas
@@ -21,6 +21,9 @@ budget:
   cost_variance_pct: {yellow: 5, orange: 15, red: 25}
   # Desviación de horas reales frente a estimadas, en %
   hours_variance_pct: {yellow: 10, orange: 20, red: 30}
+  # Coste proyectado al cierre (EAC) frente al presupuesto, en %. Solo se evalúa
+  # si el plan declara avance: sin avance no hay proyección honesta.
+  eac_variance_pct: {yellow: 5, orange: 15, red: 25}
 
 resources:
   # Disponibilidad media del equipo, en % (menos es peor)
@@ -37,6 +40,28 @@ dependencies:
   # antigua. El contrato canónico no tiene una fecha de "bloqueada desde",
   # así que esto es una aproximación, y así se enuncia en la razón.
   oldest_block_days: {yellow: 5, orange: 10, red: 20}
+
+# Las tres dimensiones siguientes salen del registro del proyecto (incidencias,
+# cambios y decisiones). Un proyecto que no lo lleva queda en UNKNOWN.
+scope:
+  # Cambios de alcance sin resolver
+  open_changes: {yellow: 2, orange: 4, red: 7}
+  # Coste de los cambios aprobados sobre el presupuesto, en %
+  approved_growth_pct: {yellow: 5, orange: 10, red: 20}
+
+quality:
+  # Incidencias abiertas de severidad alta
+  open_high_issues: {yellow: 1, orange: 2, red: 4}
+  # Incidencias abiertas de cualquier severidad
+  open_issues: {yellow: 5, orange: 10, red: 20}
+  # Incidencias que se reabrieron tras darse por resueltas, en %
+  reopened_pct: {yellow: 10, orange: 20, red: 35}
+
+customer:
+  # Decisiones pendientes con la fecha límite superada
+  overdue_decisions: {yellow: 1, orange: 2, red: 4}
+  # Antigüedad de la decisión pendiente más antigua, en días
+  oldest_decision_days: {yellow: 10, orange: 20, red: 40}
 
 # Peso de cada dimensión en la media ponderada del Overall.
 # Las dimensiones en UNKNOWN se excluyen del cálculo y se reparte su peso.

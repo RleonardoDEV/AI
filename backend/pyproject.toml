@@ -8,29 +8,42 @@ dependencies = [
     "uvicorn[standard]>=0.32",
     "pydantic>=2.9",
     "pydantic-settings>=2.6",
-    "sqlalchemy>=2.0.36",
+    "sqlalchemy[asyncio]>=2.0.36",
     "alembic>=1.14",
+    "aiosqlite>=0.20",
     "asyncpg>=0.30",
     "psycopg[binary]>=3.2",
     "httpx>=0.27",
     "msal>=1.31",
     "pyjwt[crypto]>=2.10",
+    "argon2-cffi>=23.1",
+    "email-validator>=2.2",
+    "python-multipart>=0.0.18",
+    "numpy>=2.1",
     "openpyxl>=3.1",
     "python-docx>=1.1",
+    "python-pptx>=1.0",
+    "reportlab>=4.2",
     "pypdf>=5.1",
     "pyyaml>=6.0",
     "structlog>=24.4",
     "pgvector>=0.3",
+    "tzdata>=2024.2",
 ]
 
 [project.optional-dependencies]
+# Solo si LLM_PROVIDER=anthropic. El resto de proveedores usa httpx.
+anthropic = ["anthropic>=1.0"]
 dev = [
+    "ai-pm-assistant[anthropic]",
     "pytest>=8.3",
     "pytest-asyncio>=0.24",
+    "pytest-xdist>=3.6",
     "respx>=0.21",
     "ruff>=0.8",
     "mypy>=1.13",
     "cryptography>=43",
+    "types-PyYAML",
 ]
 
 [build-system]
@@ -40,9 +53,13 @@ build-backend = "setuptools.build_meta"
 [tool.setuptools.packages.find]
 include = ["app*"]
 
+[tool.setuptools.package-data]
+app = ["**/*.yaml", "**/*.ttf", "**/*.txt"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
 filterwarnings = ["error::DeprecationWarning:app.*"]
 
 [tool.ruff]
@@ -64,5 +81,7 @@ warn_unused_ignores = true
 disallow_untyped_defs = true
 
 [[tool.mypy.overrides]]
-module = ["openpyxl.*", "msal.*", "pgvector.*"]
+module = [
+    "openpyxl.*", "msal.*", "pgvector.*", "reportlab.*", "pptx.*", "docx.*", "argon2.*",
+]
 ignore_missing_imports = true

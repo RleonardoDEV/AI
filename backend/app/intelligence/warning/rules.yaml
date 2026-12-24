@@ -1,0 +1,84 @@
+# Reglas de Early Warning.
+#
+# Una alerta no se dispara porque un valor sea alto, sino porque empeora de forma
+# sostenida. Hacen falta las tres condiciones a la vez (docs/05 §2):
+#   tendencia sostenida  Y  cambio acumulado ≥ min_change  Y  nivel relevante
+#
+# direction: down = menos es mejor (empeora al subir) · up = más es mejor.
+version: "1.0.0"
+# Puntos que se analizan: la semana actual y las tres anteriores.
+window: 4
+ewma_alpha: 0.5
+cooldown_days: 7
+
+rules:
+  - id: delay_risk
+    title: El riesgo de retraso no deja de subir
+    label: La probabilidad de retraso
+    formula: delay_probability
+    unit: pct
+    direction: down
+    min_change: 12
+    min_level: 30
+    bands: {warning: 40, critical: 70}
+    related: [tasks_blocked, tasks_overdue, risk_exposure, oldest_block_days]
+  - id: schedule_performance
+    title: El proyecto pierde ritmo
+    label: El SPI
+    formula: ev / pv
+    unit: ratio
+    direction: up
+    min_change: 0.05
+    min_level: 0.95
+    bands: {warning: 0.92, critical: 0.82}
+    related: [tasks_overdue, tasks_blocked, done_last_28d]
+  - id: cost_performance
+    title: Cada euro gastado rinde menos
+    label: El CPI
+    formula: ev / ac
+    unit: ratio
+    direction: up
+    min_change: 0.05
+    min_level: 0.95
+    bands: {warning: 0.92, critical: 0.82}
+    related: [ac, actual_hours, changes_approved_cost]
+  - id: blocked_tasks
+    title: Se acumulan bloqueos
+    label: Las tareas bloqueadas
+    formula: tasks_blocked
+    unit: count
+    direction: down
+    min_change: 2
+    min_level: 2
+    bands: {warning: 3, critical: 6}
+    related: [oldest_block_days, decisions_overdue]
+  - id: overdue_tasks
+    title: Cada semana vencen más tareas
+    label: Las tareas vencidas
+    formula: tasks_overdue
+    unit: count
+    direction: down
+    min_change: 3
+    min_level: 4
+    bands: {warning: 5, critical: 9}
+    related: [tasks_overdue_critical, tasks_blocked]
+  - id: open_issues
+    title: Las incidencias crecen más rápido de lo que se cierran
+    label: Las incidencias abiertas
+    formula: issues_open
+    unit: count
+    direction: down
+    min_change: 3
+    min_level: 4
+    bands: {warning: 6, critical: 12}
+    related: [issues_high, issues_reopened, issue_resolution_days]
+  - id: pending_decisions
+    title: Una decisión lleva demasiado tiempo pendiente
+    label: La decisión pendiente más antigua
+    formula: oldest_decision_days
+    unit: days
+    direction: down
+    min_change: 14
+    min_level: 14
+    bands: {warning: 21, critical: 40}
+    related: [decisions_pending, decisions_overdue]

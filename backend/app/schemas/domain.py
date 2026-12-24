@@ -34,6 +34,26 @@ class Level(StrEnum):
     HIGH = "HIGH"
 
 
+class RegisterKind(StrEnum):
+    """Qué registra una entrada del registro del proyecto.
+
+    Cada tipo alimenta una dimensión de Health que las plantillas de Excel no
+    cubren: ISSUE → QUALITY, CHANGE → SCOPE, DECISION → CUSTOMER.
+    """
+
+    ISSUE = "ISSUE"
+    CHANGE = "CHANGE"
+    DECISION = "DECISION"
+
+
+class RegisterStatus(StrEnum):
+    OPEN = "OPEN"
+    IN_PROGRESS = "IN_PROGRESS"
+    # Incidencia resuelta, cambio aprobado o decisión tomada.
+    RESOLVED = "RESOLVED"
+    REJECTED = "REJECTED"
+
+
 class HealthStatus(StrEnum):
     """Escala de Health. UNKNOWN es un estado de primera clase.
 
@@ -109,6 +129,10 @@ class TaskRow(_Row):
     milestone: bool = False
     depends_on: tuple[str, ...] = ()
     critical: bool = False
+    progress_pct: float | None = Field(default=None, ge=0, le=100)
+    phase: str | None = None
+    priority: Level | None = None
+    blocked_since: dt.date | None = None
 
     @property
     def is_open(self) -> bool:
@@ -161,6 +185,8 @@ class ResourceRow(_Row):
     available_to: dt.date | None = None
     absence_days: float | None = Field(default=None, ge=0)
     key_resource: bool = False
+    # Ventanas de ausencia (inicio, fin), ambas inclusive.
+    absences: tuple[tuple[dt.date, dt.date], ...] = ()
 
 
 class BudgetRow(_Row):
@@ -172,3 +198,31 @@ class BudgetRow(_Row):
     period: str | None = None
     planned_hours: float | None = Field(default=None, ge=0)
     actual_hours: float | None = Field(default=None, ge=0)
+
+
+class RegisterRow(_Row):
+    """Incidencia, cambio de alcance o decisión pendiente."""
+
+    item_id: str
+    kind: RegisterKind
+    title: str
+    status: RegisterStatus
+    severity: Level | None = None
+    owner: str | None = None
+    raised_on: dt.date | None = None
+    due_date: dt.date | None = None
+    closed_on: dt.date | None = None
+    impact_days: float | None = None
+    impact_cost: float | None = None
+    reopened: int = Field(default=0, ge=0)
+    from_customer: bool = False
+
+    @property
+    def is_open(self) -> bool:
+        return self.status in (RegisterStatus.OPEN, RegisterStatus.IN_PROGRESS)
+
+    def age_days(self, as_of: dt.date) -> int | None:
+        if self.raised_on is None:
+            return None
+        end = self.closed_on if self.closed_on is not None and not self.is_open else as_of
+        return max(0, (end - self.raised_on).days)
