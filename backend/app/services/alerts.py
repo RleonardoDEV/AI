@@ -6,7 +6,7 @@ El motor dice si hay señal. Aquí se decide si merece interrumpir a alguien.
 from __future__ import annotations
 
 import datetime as dt
-from collections.abc import Sequence
+from collections.abc import Collection, Mapping, Sequence
 from typing import Any
 
 from sqlalchemy import select
@@ -27,7 +27,7 @@ from app.intelligence.warning.engine import (
 from app.models import Alert, AlertMute, AlertStatus, Project, ProjectSnapshot, utcnow
 from app.services.snapshots import iso_week
 
-_LIVE = (AlertStatus.ACTIVE, AlertStatus.ACKNOWLEDGED)
+LIVE_STATUSES = (AlertStatus.ACTIVE, AlertStatus.ACKNOWLEDGED)
 
 
 def describe(signal: WarningSignal, currency: str | None) -> str:
@@ -73,13 +73,13 @@ def _payload(signal: WarningSignal) -> dict[str, Any]:
     }
 
 
-def _entry(action: str, **extra: Any) -> dict[str, Any]:
-    return {"at": utcnow().isoformat(), "action": action, **extra}
+def _entry(action: str, at: dt.datetime | None = None, **extra: Any) -> dict[str, Any]:
+    return {"at": (at or utcnow()).isoformat(), "action": action, **extra}
 
 
-def add_history(alert: Alert, action: str, **extra: Any) -> None:
+def add_history(alert: Alert, action: str, at: dt.datetime | None = None, **extra: Any) -> None:
     # Se reasigna la lista: SQLAlchemy no detecta cambios dentro de un JSON.
-    alert.history = [*(alert.history or ()), _entry(action, **extra)]
+    alert.history = [*(alert.history or ()), _entry(action, at, **extra)]
 
 
 def _is_calm(rule: WarningRule, analysis: ProjectAnalysis) -> bool:
@@ -94,6 +94,59 @@ def _refresh(alert: Alert, signal: WarningSignal, currency: str | None) -> None:
     alert.payload = _payload(signal)
 
 
+def apply_signals(
+    project: Project,
+    analysis: ProjectAnalysis,
+    signals: Mapping[str, WarningSignal],
+    live: Mapping[str, Alert],
+    *,
+    muted: Collection[str] = (),
+    week: str,
+    now: dt.datetime,
+) -> tuple[list[Alert], int]:
+    """Aplica las señales de la semana a las alertas vivas (la última de cada regla).
+
+    Devuelve las alertas nuevas y cuántas son nuevas o suben de gravedad.
+    """
+    cooldown = dt.timedelta(days=int(load_config()["cooldown_days"]))
+    created: list[Alert] = []
+    escalated = 0
+    for rule in warning_rules():
+        signal, last = signals.get(rule.id), live.get(rule.id)
+        if signal is None:
+            if last is not None and _is_calm(rule, analysis):
+                last.status = AlertStatus.RESOLVED
+                add_history(last, "resolved", now, by="Sistema")
+            continue
+        if rule.id in muted:
+            continue
+        rises = last is not None and signal.severity.rank > Severity(last.severity).rank
+        if last is not None and last.iso_week == week:
+            if rises:
+                _refresh(last, signal, project.currency)
+                last.status = AlertStatus.ACTIVE
+                add_history(last, "escalated", now, by="Sistema")
+                escalated += 1
+            continue
+        if last is not None and now - last.created_at < cooldown and not rises:
+            continue
+        if last is not None:
+            last.status = AlertStatus.RESOLVED
+            add_history(last, "superseded", now, by="Sistema")
+        alert = Alert(
+            tenant_id=project.tenant_id,
+            project_id=project.id,
+            rule_id=rule.id,
+            iso_week=week,
+            status=AlertStatus.ACTIVE,
+            created_at=now,
+            history=[_entry("emitted", now, by="Sistema")],
+        )
+        _refresh(alert, signal, project.currency)
+        created.append(alert)
+    return created, len(created) + escalated
+
+
 async def evaluate_alerts(
     db: AsyncSession,
     project: Project,
@@ -105,13 +158,11 @@ async def evaluate_alerts(
     week = iso_week(today)
     points = [(s.iso_week, s.metrics) for s in history if s.iso_week != week]
     signals = {s.rule.id: s for s in detect_warnings([*points, (week, analysis.metrics)])}
-    alerts = (
-        await db.scalars(
-            select(Alert)
-            .where(Alert.project_id == project.id, Alert.status.in_(_LIVE))
-            .order_by(Alert.created_at.desc())
-        )
-    ).all()
+    alerts = await db.scalars(
+        select(Alert)
+        .where(Alert.project_id == project.id, Alert.status.in_(LIVE_STATUSES))
+        .order_by(Alert.created_at.desc())
+    )
     latest: dict[str, Alert] = {}
     for alert in alerts:
         latest.setdefault(alert.rule_id, alert)
@@ -122,39 +173,8 @@ async def evaluate_alerts(
             )
         )
     )
-    cooldown = dt.timedelta(days=int(load_config()["cooldown_days"]))
-    changed = 0
-    for rule in warning_rules():
-        signal, last = signals.get(rule.id), latest.get(rule.id)
-        if signal is None:
-            if last is not None and _is_calm(rule, analysis):
-                last.status = AlertStatus.RESOLVED
-                add_history(last, "resolved", by="Sistema")
-            continue
-        if rule.id in muted:
-            continue
-        rises = last is not None and signal.severity.rank > Severity(last.severity).rank
-        if last is not None and last.iso_week == week:
-            if rises:
-                _refresh(last, signal, project.currency)
-                last.status = AlertStatus.ACTIVE
-                add_history(last, "escalated", by="Sistema")
-                changed += 1
-            continue
-        if last is not None and utcnow() - last.created_at < cooldown and not rises:
-            continue
-        if last is not None:
-            last.status = AlertStatus.RESOLVED
-            add_history(last, "superseded", by="Sistema")
-        alert = Alert(
-            tenant_id=project.tenant_id,
-            project_id=project.id,
-            rule_id=rule.id,
-            iso_week=week,
-            status=AlertStatus.ACTIVE,
-            history=[_entry("emitted", by="Sistema")],
-        )
-        _refresh(alert, signal, project.currency)
-        db.add(alert)
-        changed += 1
+    created, changed = apply_signals(
+        project, analysis, signals, latest, muted=muted, week=week, now=utcnow()
+    )
+    db.add_all(created)
     return changed

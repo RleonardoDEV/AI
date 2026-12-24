@@ -59,6 +59,7 @@ def analyze(
     # proyectar sobre un avance estimado sería apilar dos suposiciones.
     if evm is not None and evm.unit == "currency" and evm.progress_is_declared:
         data = dataclasses.replace(data, eac_variance_pct=evm.eac_variance_pct)
+    data = dataclasses.replace(data, projected_slip_days=schedule.slip_calendar_days)
     ledger = EvidenceLedger()
     health = compute_health(data, ledger)
     return ProjectAnalysis(

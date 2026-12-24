@@ -17,6 +17,7 @@ from app.auth.passwords import MIN_LENGTH, hash_password, needs_rehash, verify_p
 from app.auth.sessions import COOKIE_NAME, hash_token, open_session
 from app.brand import APP_NAME, APP_VERSION
 from app.context import AppContext, Ctx, Db
+from app.dev.demo.seed import create_demo
 from app.errors import ConflictError, ForbiddenError, InvalidError, NotFoundError, UnauthorizedError
 from app.models import AppUser, Invitation, Tenant, UserRole, UserSession, utcnow
 from app.services import audit
@@ -165,7 +166,8 @@ async def _start_session(
     tenant: Tenant,
     client: ClientKind,
 ) -> SessionOut:
-    ttl = context.settings.session_ttl_days
+    # El espacio de demostración se borra al día siguiente: la cookie, también.
+    ttl = 1 if tenant.is_demo else context.settings.session_ttl_days
     token = await open_session(db, user, client=client, ttl_days=ttl)
     audit.record(db, tenant_id=tenant.id, user_id=user.id, action="session.opened", client=client)
     await db.commit()
@@ -258,6 +260,18 @@ async def login(
         user.password_hash = hash_password(body.password)
     context.login_limiter.clear(f"mail:{email}")
     return await _start_session(context, db, request, response, user, tenant, body.client)
+
+
+@router.post("/auth/demo", status_code=201)
+async def start_demo(
+    body: DemoIn, context: Ctx, db: Db, request: Request, response: Response
+) -> SessionOut:
+    """Abre una copia propia de la cartera de ejemplo. No exige cuenta."""
+    if not context.settings.is_demo_enabled:
+        raise ForbiddenError("Esta instalación no ofrece demostración.", code="demo_disabled")
+    context.login_limiter.check(f"demo:{_client_ip(request)}")
+    tenant, visitor = await create_demo(context, db)
+    return await _start_session(context, db, request, response, visitor, tenant, body.client)
 
 
 @router.post("/auth/logout")

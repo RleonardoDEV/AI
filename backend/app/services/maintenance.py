@@ -9,6 +9,7 @@ import structlog
 from sqlalchemy import delete, select
 
 from app.context import AppContext
+from app.dev.demo.seed import purge_demos
 from app.models import (
     AuditLog,
     Conversation,
@@ -69,12 +70,14 @@ async def _purge(context: AppContext) -> None:
             (Conversation, Conversation.updated_at, settings.conversation_retention_days),
         ):
             await db.execute(delete(model).where(column < now - dt.timedelta(days=days)))
+        await purge_demos(db)
         await db.commit()
 
 
 async def run_maintenance(context: AppContext) -> None:
     async with context.db.sessions() as db:
-        tenants = (await db.scalars(select(Tenant.id))).all()
+        # Las copias de demostración viven un día: ni acumulan histórico ni avisan.
+        tenants = (await db.scalars(select(Tenant.id).where(Tenant.is_demo.is_(False)))).all()
     for tenant_id in tenants:
         try:
             await _refresh_tenant(context, tenant_id)

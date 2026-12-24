@@ -57,6 +57,8 @@ class ProjectData:
     committed_end: dt.date | None = None
     # Coste proyectado al cierre, si el plan declara avance.
     eac_variance_pct: float | None = None
+    # Días naturales entre el fin previsto y el comprometido.
+    projected_slip_days: int | None = None
     # Fuentes cuya proporción de filas en cuarentena supera el umbral. Las
     # dimensiones que dependen de ellas se marcan UNKNOWN en lugar de
     # calcularse con la mitad de las filas (docs/00, P4).
@@ -183,6 +185,27 @@ def _assess_schedule(
                 )
             )
 
+    # Un plan sin tareas vencidas hoy puede acabar tarde igualmente.
+    if data.projected_slip_days is not None:
+        slip = data.projected_slip_days
+        slip_status = _grade(slip, thresholds["projected_slip_days"])
+        statuses.append(slip_status)
+        if slip_status is not HealthStatus.GREEN:
+            reasons.append(
+                Reason(
+                    f"El fin previsto supera en {plural(slip, 'día', 'días')} "
+                    "la fecha comprometida",
+                    ledger.record(
+                        claim_type=ClaimType.INFERENCE,
+                        source_system="schedule",
+                        source_kind="projection",
+                        summary="Fecha de fin prevista frente a la comprometida",
+                        locator="Proyección del plan",
+                        value={"slip_days": slip},
+                    ),
+                )
+            )
+
     return DimensionResult(HealthDimension.SCHEDULE, _worst(statuses), tuple(reasons))
 
 
@@ -257,6 +280,47 @@ def _assess_budget(
     return DimensionResult(HealthDimension.BUDGET, _worst(statuses), tuple(reasons))
 
 
+# Ventana en la que una ausencia todavía condiciona el trabajo planificado.
+_LOOKAHEAD_WORKDAYS = 20
+
+
+def _absent_workdays(person: ResourceRow, as_of: dt.date) -> float:
+    """Días laborables que faltará en las próximas cuatro semanas.
+
+    Excel solo da un total de días, sin fechas: se supone que caen en la ventana.
+    """
+    has_dates = person.absences or person.available_from or person.available_to
+    if not has_dates:
+        return min(person.absence_days or 0.0, float(_LOOKAHEAD_WORKDAYS))
+    window = [as_of + dt.timedelta(days=i) for i in range(28)]
+    return float(
+        sum(
+            1
+            for day in window
+            if day.weekday() < 5
+            and (
+                (person.available_from is not None and day < person.available_from)
+                or (person.available_to is not None and day > person.available_to)
+                or any(start <= day <= end for start, end in person.absences)
+            )
+        )
+    )
+
+
+def _team_availability(data: ProjectData) -> float | None:
+    """Parte de la capacidad asignada que estará de verdad, en %.
+
+    La dedicación parcial no es falta de disponibilidad: quien está al 30 % y no
+    falta ningún día aporta todo lo que se esperaba.
+    """
+    people = [(r.allocation_pct or 100.0, _absent_workdays(r, data.as_of)) for r in data.resources]
+    assigned = sum(share for share, _ in people)
+    if assigned <= 0:
+        return None
+    present = sum(share * (1 - away / _LOOKAHEAD_WORKDAYS) for share, away in people)
+    return 100 * present / assigned
+
+
 def _assess_resources(
     data: ProjectData, rules: dict[str, Any], ledger: EvidenceLedger
 ) -> DimensionResult:
@@ -270,23 +334,25 @@ def _assess_resources(
     reasons: list[Reason] = []
 
     allocations = [r.allocation_pct for r in data.resources if r.allocation_pct is not None]
-    if allocations:
-        availability = sum(min(a, 100) for a in allocations) / len(allocations)
+    availability = _team_availability(data)
+    if availability is not None:
         statuses.append(
             _grade(availability, thresholds["availability_pct"], lower_is_worse=True)
         )
         if availability < thresholds["availability_pct"]["yellow"]:
             reasons.append(
                 Reason(
-                    f"Disponibilidad media del equipo del {availability:.0f} %",
+                    f"Disponibilidad del equipo del {availability:.0f} % "
+                    "en las próximas cuatro semanas",
                     ledger.fact(
-                        "Disponibilidad media del equipo",
+                        "Disponibilidad prevista del equipo",
                         source=data.source("resources"),
                         value={"availability_pct": round(availability, 1)},
                     ),
                 )
             )
 
+    if allocations:
         overallocated = [r for r in data.resources if (r.allocation_pct or 0) > 100]
         statuses.append(_grade(len(overallocated), thresholds["overallocated_people"]))
         if overallocated:
@@ -302,19 +368,21 @@ def _assess_resources(
                 )
             )
 
-    absent_key = [
-        r for r in data.resources if r.key_resource and (r.absence_days or 0) > 0
-    ]
-    if absent_key:
-        worst_absence = max(r.absence_days or 0 for r in absent_key)
+    away = {
+        r.resource: days
+        for r in data.resources
+        if r.key_resource and (days := _absent_workdays(r, data.as_of)) > 0
+    }
+    if away:
+        worst_absence = max(away.values())
         statuses.append(_grade(worst_absence, thresholds["key_resource_absence_days"]))
         reasons.append(
             Reason(
-                f"Un recurso clave estará ausente {worst_absence:.0f} días",
+                f"Un recurso clave estará ausente {plural(round(worst_absence), 'día', 'días')}",
                 ledger.fact(
                     "Ausencia de recurso clave",
                     source=data.source("resources"),
-                    value={"days": worst_absence},
+                    value={"days": worst_absence, "people": sorted(away)[:20]},
                 ),
             )
         )

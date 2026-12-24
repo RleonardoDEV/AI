@@ -5,7 +5,8 @@ from __future__ import annotations
 import datetime as dt
 from typing import Any
 
-from app.intelligence.evidence import APP_SOURCES
+from app.intelligence.analysis import analyze
+from app.intelligence.evidence import APP_SOURCES, ClaimType, EvidenceLedger
 from app.intelligence.health.engine import DimensionResult, compute_health
 from app.schemas.domain import (
     BudgetRow,
@@ -15,6 +16,7 @@ from app.schemas.domain import (
     RegisterKind,
     RegisterRow,
     RegisterStatus,
+    ResourceRow,
     TaskStatus,
 )
 from tests.factories import TODAY, day, project, task
@@ -96,3 +98,61 @@ def test_app_data_never_cites_an_excel_file() -> None:
     assert schedule is not None
     assert {r.evidence.citation() for r in schedule.reasons} == {"Plan"}
     assert all(r.evidence.document is None for r in schedule.reasons)
+
+
+class TestResources:
+    def _status(self, *people: ResourceRow) -> tuple[HealthStatus, list[str]]:
+        health = compute_health(project((), resources=people), EvidenceLedger())
+        result = health.dimension(HealthDimension.RESOURCES)
+        assert result is not None
+        return result.status, [r.text for r in result.reasons]
+
+    def test_part_time_people_are_not_unavailable(self) -> None:
+        """Estar al 30 % es lo acordado, no una falta de capacidad."""
+        status, reasons = self._status(
+            ResourceRow(resource="Ana", allocation_pct=30),
+            ResourceRow(resource="Beto", allocation_pct=20),
+        )
+        assert (status, reasons) == (HealthStatus.GREEN, [])
+
+    def test_absences_reduce_availability_by_assigned_share(self) -> None:
+        # Falta dos de las cuatro semanas quien aporta dos tercios del equipo.
+        away = ((day(12, 28), day(1, 8, 2027)),)
+        status, reasons = self._status(
+            ResourceRow(resource="Ana", allocation_pct=100, absences=away),
+            ResourceRow(resource="Beto", allocation_pct=50),
+        )
+        assert status is HealthStatus.RED
+        assert reasons == ["Disponibilidad del equipo del 67 % en las próximas cuatro semanas"]
+
+    def test_distant_absences_do_not_count_yet(self) -> None:
+        away = ((day(3, 1, 2027), day(3, 31, 2027)),)
+        status, _ = self._status(
+            ResourceRow(resource="Ana", allocation_pct=100, key_resource=True, absences=away)
+        )
+        assert status is HealthStatus.GREEN
+
+    def test_excel_total_without_dates_is_assumed_to_be_near(self) -> None:
+        status, reasons = self._status(
+            ResourceRow(resource="Ana", allocation_pct=100, absence_days=5, key_resource=True)
+        )
+        assert status is HealthStatus.ORANGE
+        assert "Un recurso clave estará ausente 5 días" in reasons
+
+
+def test_a_plan_that_will_finish_late_is_not_green() -> None:
+    """Nada ha vencido todavía, pero la proyección ya se pasa un mes."""
+    late = analyze(
+        project(
+            (task("A", day(12, 21), day(2, 26, 2027)),),
+            committed_end=day(1, 25, 2027),
+        ),
+        seed_name="x",
+    )
+    schedule = late.health.dimension(HealthDimension.SCHEDULE)
+    assert schedule is not None
+    assert schedule.status is HealthStatus.RED
+    [reason] = schedule.reasons
+    # Debió empezar el lunes y sigue sin empezar: tres días laborables más.
+    assert "supera en 37 días la fecha comprometida" in reason.text
+    assert reason.evidence.claim_type is ClaimType.INFERENCE
