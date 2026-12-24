@@ -79,5 +79,13 @@ def short_date(day: dt.date) -> str:
     return f"{day.day}{NBSP}{_MONTHS[day.month - 1][:3]}{NBSP}{day.year}"
 
 
+def day_month(day: dt.date) -> str:
+    return f"{day.day}{NBSP}{_MONTHS[day.month - 1][:3]}"
+
+
+def month_year(day: dt.date) -> str:
+    return f"{_MONTHS[day.month - 1][:3]}{NBSP}{day.year}"
+
+
 def long_date(day: dt.date) -> str:
     return f"{day.day} de {_MONTHS[day.month - 1]} de {day.year}"

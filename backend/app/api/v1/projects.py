@@ -329,6 +329,10 @@ async def summaries(
     ]
 
 
+def has_mixed_currency(projects: Sequence[Project]) -> bool:
+    return len({p.currency for p in projects}) > 1
+
+
 async def portfolio_history(
     context: AppContext, db: AsyncSession, projects: Sequence[Project]
 ) -> list[tuple[str, dict[str, float | None]]]:
@@ -340,8 +344,9 @@ async def portfolio_history(
             weeks.setdefault(snapshot.iso_week, []).append(snapshot.metrics)
     # Una semana con la mitad de los proyectos dibujaría una caída que no existió.
     needed = max(1, round(0.8 * len(history)))
+    mixed = has_mixed_currency(projects)
     return [
-        (week, aggregate_metrics(items))
+        (week, aggregate_metrics(items, mixed_currency=mixed))
         for week, items in sorted(weeks.items())
         if len(items) >= needed
     ]
@@ -352,20 +357,20 @@ async def read_portfolio(principal: CurrentUser, context: Ctx, db: Db) -> Portfo
     projects = await list_projects(db, principal)
     items = await summaries(context, db, principal, projects)
     analyses = await analyze_projects(context, db, principal.tenant, projects)
-    metrics = aggregate_metrics([a.metrics for a in analyses.values()])
-    currencies = {p.currency for p in projects}
-    if len(currencies) > 1:
-        # Sumar euros y dólares daría una cifra sin sentido.
-        for key in ("bac", "pv", "ev", "ac", "changes_approved_cost"):
-            metrics[key] = None
+    mixed = has_mixed_currency(projects)
+    metrics = aggregate_metrics([a.metrics for a in analyses.values()], mixed_currency=mixed)
     history = await portfolio_history(context, db, projects)
     counts = dict.fromkeys(HealthStatus, 0)
     for item in items:
         counts[item.health] += 1
     return PortfolioOut(
         as_of=context.today(),
-        currency=next(iter(currencies), WorkspaceSettings.of(principal.tenant).currency),
-        has_single_currency=len(currencies) <= 1,
+        currency=(
+            projects[0].currency
+            if projects
+            else WorkspaceSettings.of(principal.tenant).currency
+        ),
+        has_single_currency=not mixed,
         projects=items,
         kpis=kpi_outputs(list(builtin_kpis().values()), metrics, history),
         health_counts=counts,

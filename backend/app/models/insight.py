@@ -98,7 +98,10 @@ class Dashboard(IdMixin, TenantMixin, TimestampMixin, Base):
     owner_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("app_user.id", ondelete="CASCADE"))
     is_shared: Mapped[bool] = mapped_column(default=False)
     widgets: Mapped[list[Any]] = mapped_column(default=list)
+    # La gestiona SQLAlchemy: dos ediciones a la vez no se pisan en silencio.
     version: Mapped[int] = mapped_column(default=1)
+
+    __mapper_args__ = {"version_id_col": version}
 
 
 class Report(IdMixin, TenantMixin, TimestampMixin, Base):
@@ -122,6 +125,8 @@ class Report(IdMixin, TenantMixin, TimestampMixin, Base):
     author_engine: Mapped[str] = mapped_column(String(120), default="local")
     created_by: Mapped[uuid.UUID | None]
     version: Mapped[int] = mapped_column(default=1)
+
+    __mapper_args__ = {"version_id_col": version}
 
 
 class Conversation(IdMixin, TenantMixin, TimestampMixin, Base):

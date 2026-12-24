@@ -161,12 +161,18 @@ def compute_metrics(
     return {k: float(v) if v is not None else None for k, v in values.items()}
 
 
-def aggregate_metrics(items: Sequence[Mapping[str, float | None]]) -> Metrics:
-    """Combina proyectos según `agg`. Los que no tienen dato no cuentan."""
+def aggregate_metrics(
+    items: Sequence[Mapping[str, float | None]], *, mixed_currency: bool = False
+) -> Metrics:
+    """Combina proyectos según `agg`. Los que no tienen dato no cuentan.
+
+    Con monedas distintas, los importes quedan sin valor: sumar euros y dólares
+    daría una cifra sin sentido.
+    """
     result: Metrics = {}
     for key, definition in metric_catalog().items():
         known = [v for m in items if (v := m.get(key)) is not None]
-        if not known:
+        if not known or (mixed_currency and definition.unit == "currency"):
             result[key] = None
         elif definition.agg == "sum":
             result[key] = round(sum(known), 2)

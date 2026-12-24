@@ -21,7 +21,7 @@ from app.api.v1.common import (
     kpi_outputs,
     metric_history,
 )
-from app.api.v1.projects import portfolio_history
+from app.api.v1.projects import has_mixed_currency, portfolio_history
 from app.auth.deps import CurrentUser, Principal, Writer
 from app.authz.projects import list_projects, require_project
 from app.context import AppContext, Ctx, Db
@@ -128,7 +128,10 @@ async def kpi_scope(
     projects = await list_projects(db, principal)
     analyses = await analyze_projects(context, db, principal.tenant, projects)
     past = await portfolio_history(context, db, projects)
-    return aggregate_metrics([a.metrics for a in analyses.values()]), list(past)
+    metrics = aggregate_metrics(
+        [a.metrics for a in analyses.values()], mixed_currency=has_mixed_currency(projects)
+    )
+    return metrics, list(past)
 
 
 @router.get("/metrics")

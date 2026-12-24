@@ -46,6 +46,7 @@ from app.models import (
 )
 from app.schemas.domain import TaskStatus
 from app.services.alerts import LIVE_STATUSES, add_history, apply_signals
+from app.services.dashboards import starter_dashboards
 from app.services.projects import budget_row, register_row, resource_row, risk_row, task_row
 from app.services.snapshots import build_snapshot, iso_week
 from app.services.workspace import WorkspaceSettings
@@ -287,7 +288,9 @@ async def create_demo(context: AppContext, db: AsyncSession) -> tuple[Tenant, Ap
     db.add(visitor)
     managers = await _insert_team(db, tenant)
     owned = {"tenant_id": tenant.id}
+    await db.flush()
     db.add_all(KpiDefinition(**owned, **kpi, created_by=visitor.id) for kpi in _CUSTOM_KPIS)
+    db.add_all(starter_dashboards(tenant, visitor.id))
 
     for item in projects:
         project = Project(**owned, **item.fields)

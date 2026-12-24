@@ -21,6 +21,7 @@ from app.dev.demo.seed import create_demo
 from app.errors import ConflictError, ForbiddenError, InvalidError, NotFoundError, UnauthorizedError
 from app.models import AppUser, Invitation, Tenant, UserRole, UserSession, utcnow
 from app.services import audit
+from app.services.dashboards import starter_dashboards
 from app.services.workspace import WorkspaceSettings
 
 router = APIRouter(tags=["acceso"])
@@ -236,6 +237,7 @@ async def setup(
     )
     db.add(user)
     await db.flush()
+    db.add_all(starter_dashboards(tenant, user.id))
     return await _start_session(context, db, request, response, user, tenant, body.client)
 
 

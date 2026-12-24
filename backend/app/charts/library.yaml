@@ -1,0 +1,201 @@
+# Galería de gráficos listos para usar y plantillas de panel.
+#
+# Cada gráfico es una definición como las que crea una persona: se puede añadir a
+# un panel, editar en el constructor o pedir al copiloto.
+charts:
+  # ── Plazo ─────────────────────────────────────────────────────────────────
+  - key: task_status
+    name: Estado de las tareas
+    category: Plazo
+    description: Cómo se reparte el trabajo del plan.
+    spec: {type: share, dataset: tasks, x: {field: status}, measures: [{agg: count}]}
+  - key: progress_trend
+    name: Avance semanal
+    category: Plazo
+    description: Porcentaje completado cada semana, por proyecto.
+    spec: {type: line, dataset: history, x: {field: date}, series: {field: project}, measures: [{kpi: progress}]}
+  - key: work_remaining
+    name: Trabajo pendiente por fase
+    category: Plazo
+    description: Horas que quedan por hacer en cada fase.
+    spec: {type: hbar, dataset: tasks, x: {field: phase}, measures: [{field: remaining_hours, agg: sum}], filters: [{field: open, values: [true]}]}
+  - key: open_tasks_trend
+    name: Tareas abiertas
+    category: Plazo
+    description: Evolución semanal del trabajo sin terminar.
+    spec: {type: area, dataset: history, x: {field: date}, measures: [{field: tasks_open}]}
+  - key: overdue_tasks
+    name: Tareas vencidas
+    category: Plazo
+    description: Lo que debería estar terminado y no lo está.
+    spec: {type: list, dataset: tasks, columns: [title, project, owner, planned_end, delay_days], filters: [{field: overdue, values: [true]}], order_by: delay_days, descending: true, limit: 10}
+  - key: next_milestones
+    name: Próximos hitos
+    category: Plazo
+    description: Fecha planificada, prevista y probabilidad de retraso.
+    spec: {type: list, dataset: milestones, columns: [title, project, planned_end, forecast_end, delay_probability], filters: [{field: open, values: [true]}], order_by: planned_end, limit: 8}
+  - key: done_by_week
+    name: Tareas terminadas por semana
+    category: Plazo
+    description: Ritmo real de entrega.
+    spec: {type: bar, dataset: tasks, x: {field: actual_end, grain: week}, measures: [{agg: count}], filters: [{field: actual_end, op: last_days, values: [90]}]}
+  - key: spi_cpi
+    name: Plazo frente a coste
+    category: Plazo
+    description: SPI y CPI de cada proyecto. Por debajo de 1 va mal en ese eje.
+    spec: {type: scatter, dataset: projects, x: {field: project}, measures: [{kpi: spi}, {kpi: cpi}]}
+
+  # ── Coste ─────────────────────────────────────────────────────────────────
+  - key: budget_by_month
+    name: Gasto mensual
+    category: Coste
+    description: Presupuesto y gasto real de cada mes.
+    spec: {type: bar, dataset: budget, x: {field: period, grain: month}, measures: [{field: planned_amount, agg: sum}, {field: actual_amount, agg: sum}]}
+  - key: budget_by_category
+    name: Presupuesto por categoría
+    category: Coste
+    description: En qué se gasta y cuánto se había previsto.
+    spec: {type: hbar, dataset: budget, x: {field: category}, measures: [{field: planned_amount, agg: sum}, {field: actual_amount, agg: sum}]}
+  - key: earned_value
+    name: Valor ganado
+    category: Coste
+    description: Valor planificado, valor ganado y coste real por semana.
+    spec: {type: line, dataset: history, x: {field: date}, measures: [{field: pv, label: Planificado}, {field: ev, label: Ganado}, {field: ac, label: Coste real}]}
+  - key: cost_overrun
+    name: Desvío de coste al cierre
+    category: Coste
+    description: Cuánto costará de más cada proyecto si sigue a este ritmo.
+    spec: {type: hbar, dataset: projects, x: {field: project}, measures: [{kpi: eac_variance}]}
+
+  # ── Riesgo ────────────────────────────────────────────────────────────────
+  - key: delay_trend
+    name: Probabilidad de retraso
+    category: Riesgo
+    description: Evolución semanal de la predicción, por proyecto.
+    spec: {type: line, dataset: history, x: {field: date}, series: {field: project}, measures: [{kpi: delay_probability}]}
+  - key: risk_matrix
+    name: Matriz de riesgos
+    category: Riesgo
+    description: Riesgos abiertos por probabilidad e impacto.
+    spec: {type: heatmap, dataset: risks, x: {field: impact}, series: {field: probability}, measures: [{agg: count}]}
+  - key: risk_exposure
+    name: Exposición al riesgo por categoría
+    category: Riesgo
+    description: Suma de probabilidad por impacto de los riesgos abiertos.
+    spec: {type: hbar, dataset: risks, x: {field: category}, measures: [{field: exposure, agg: sum}]}
+  - key: unmitigated_risks
+    name: Riesgos sin plan de mitigación
+    category: Riesgo
+    description: Los que nadie está tratando todavía.
+    spec: {type: list, dataset: risks, columns: [title, project, probability, impact, owner, age_days], filters: [{field: mitigated, values: [false]}], order_by: exposure, descending: true, limit: 8}
+
+  # ── Calidad y cliente ─────────────────────────────────────────────────────
+  - key: issues_by_severity
+    name: Incidencias abiertas por gravedad
+    category: Calidad y cliente
+    description: Dónde están los problemas más serios.
+    spec: {type: hbar, dataset: issues, x: {field: project}, series: {field: severity}, measures: [{agg: count}], filters: [{field: open, values: [true]}]}
+  - key: issues_trend
+    name: Incidencias abiertas por semana
+    category: Calidad y cliente
+    description: Si la lista crece o se va vaciando.
+    spec: {type: area, dataset: history, x: {field: date}, measures: [{field: issues_open}]}
+  - key: pending_decisions
+    name: Decisiones pendientes
+    category: Calidad y cliente
+    description: Las que llevan más tiempo esperando.
+    spec: {type: list, dataset: decisions, columns: [title, project, due_date, age_days, from_customer], filters: [{field: open, values: [true]}], order_by: age_days, descending: true, limit: 8}
+  - key: change_cost
+    name: Coste de los cambios de alcance
+    category: Calidad y cliente
+    description: Importe de los cambios pedidos, por estado.
+    spec: {type: hbar, dataset: changes, x: {field: project}, series: {field: status}, measures: [{field: impact_cost, agg: sum}]}
+
+  # ── Equipo ────────────────────────────────────────────────────────────────
+  - key: workload
+    name: Carga del equipo
+    category: Equipo
+    description: Horas planificadas por persona en las próximas semanas.
+    spec: {type: heatmap, dataset: workload, x: {field: week, grain: week}, series: {field: title}, measures: [{field: hours, agg: sum}]}
+  - key: work_by_person
+    name: Trabajo pendiente por persona
+    category: Equipo
+    description: Horas por hacer de cada responsable, por estado.
+    spec: {type: hbar, dataset: tasks, x: {field: owner}, series: {field: status}, measures: [{field: remaining_hours, agg: sum}], filters: [{field: open, values: [true]}]}
+  - key: hours_accuracy
+    name: Horas estimadas y reales por fase
+    category: Equipo
+    description: Dónde nos quedamos cortos al estimar. Solo tareas terminadas.
+    spec: {type: hbar, dataset: tasks, x: {field: phase}, measures: [{field: estimated_hours, agg: sum}, {field: actual_hours, agg: sum}], filters: [{field: status, values: [DONE]}]}
+
+  # ── Cartera ───────────────────────────────────────────────────────────────
+  - key: health_trend
+    name: Salud de la cartera
+    category: Cartera
+    description: Cuántos proyectos hay en cada estado, semana a semana.
+    spec: {type: bar, dataset: history, x: {field: date}, series: {field: health}, measures: [{agg: count}]}
+  - key: portfolio_table
+    name: Comparativa de proyectos
+    category: Cartera
+    description: Los indicadores principales, proyecto a proyecto.
+    spec: {type: table, dataset: projects, x: {field: project}, measures: [{kpi: progress}, {kpi: spi}, {kpi: cpi}, {kpi: delay_probability}, {field: tasks_overdue}, {field: risks_high}], sort: label}
+  - key: budget_by_project
+    name: Presupuesto por proyecto
+    category: Cartera
+    description: Tamaño de cada proyecto y lo ya gastado.
+    spec: {type: hbar, dataset: projects, x: {field: project}, measures: [{field: bac}, {field: ac}]}
+
+dashboards:
+  - key: direction
+    name: Dirección
+    description: Lo que se mira en un comité. Salud, plazo y dinero de toda la cartera.
+    widgets:
+      - {kpi: progress, w: 1}
+      - {kpi: delay_probability, w: 1}
+      - {kpi: eac_variance, w: 1}
+      - {kpi: overdue_decisions, w: 1}
+      - {chart: health_trend, w: 2}
+      - {chart: delay_trend, w: 2}
+      - {chart: portfolio_table, w: 4}
+      - {chart: budget_by_project, w: 2}
+      - {chart: next_milestones, w: 2}
+  - key: delivery
+    name: Entrega
+    description: El día a día. Qué está vencido, qué está parado y a qué ritmo se cierra.
+    widgets:
+      - {kpi: overdue_ratio, w: 1}
+      - {kpi: blocked, w: 1}
+      - {kpi: throughput, w: 1}
+      - {kpi: on_time_delivery, w: 1}
+      - {chart: task_status, w: 2}
+      - {chart: done_by_week, w: 2}
+      - {chart: overdue_tasks, w: 4}
+      - {chart: work_by_person, w: 2}
+      - {chart: work_remaining, w: 2}
+  - key: finance
+    name: Finanzas
+    description: Valor ganado, gasto mensual y desvíos previstos al cierre.
+    widgets:
+      - {kpi: cpi, w: 1}
+      - {kpi: spi, w: 1}
+      - {kpi: burn, w: 1}
+      - {kpi: eac, w: 1}
+      - {chart: earned_value, w: 2}
+      - {chart: budget_by_month, w: 2}
+      - {chart: cost_overrun, w: 2}
+      - {chart: budget_by_category, w: 2}
+      - {chart: change_cost, w: 4}
+  - key: risk
+    name: Riesgo y calidad
+    description: Riesgos, incidencias y decisiones que esperan respuesta.
+    widgets:
+      - {kpi: risk_exposure, w: 1}
+      - {kpi: unmitigated, w: 1}
+      - {kpi: high_issues, w: 1}
+      - {kpi: resolution_time, w: 1}
+      - {chart: risk_matrix, w: 2}
+      - {chart: risk_exposure, w: 2}
+      - {chart: issues_by_severity, w: 2}
+      - {chart: issues_trend, w: 2}
+      - {chart: pending_decisions, w: 4}
+      - {chart: unmitigated_risks, w: 4}
