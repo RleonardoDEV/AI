@@ -71,17 +71,36 @@ funciones, todas con el `user` inyectado por el backend (no por el modelo):
 
 | Herramienta | Devuelve | Tipo de dato |
 | --- | --- | --- |
-| `get_project_health(project_id)` | Health por dimensión + razones | `FACT` |
-| `get_delay_prediction(project_id)` | Probabilidad, rango de días, factores | `PREDICTION` |
-| `list_delayed_tasks(project_id)` | Tareas con desviación | `FACT` |
-| `list_risks(project_id)` | Riesgos del registro | `FACT` |
-| `list_early_warnings(project_id)` | Señales tempranas activas | `FACT` |
-| `get_metric_trend(project_id, metric, weeks)` | Serie temporal | `FACT` |
-| `search_documents(project_id, query)` | Extractos con cita | `FACT` (cita) |
-| `find_similar_projects(project_id)` | Proyectos históricos parecidos | `INFERENCE` |
+| `get_portfolio` | Estado de todos los proyectos visibles | `FACT` |
+| `get_project_health` | Health por dimensión + razones | `FACT` |
+| `get_attention` | Lo más urgente, con el siguiente paso | `FACT`, `RECOMMENDATION` |
+| `list_early_warnings` | Señales tempranas activas | `FACT` |
+| `get_recent_changes` | Qué se ha movido en los últimos días | `FACT` |
+| `list_tasks`, `list_milestones` | Tareas e hitos según su situación | `FACT`, `PREDICTION` |
+| `get_delay_prediction` | Probabilidad, fechas P50 y P80, factores | `PREDICTION` |
+| `simulate_changes` | Resultado de un What-If, sin tocar los datos | `PREDICTION` |
+| `list_risks`, `list_register` | Riesgos, incidencias, cambios y decisiones | `FACT` |
+| `get_kpis`, `get_metric_trend` | KPIs y su evolución semanal | `FACT`, `PREDICTION` |
+| `get_finance`, `get_team_load` | Presupuesto (EVM) y carga por persona | `FACT` |
+| `search_documents` | Extractos con cita, o la lista de documentos | `FACT` (cita) |
+| `find_similar_projects` | Proyectos parecidos | `INFERENCE` |
+| `create_chart` | Gráfico de la capa semántica (`app/charts`) | el de sus datos |
+| `propose_changes` | **Propuesta** de alta o cambio, para confirmar | `RECOMMENDATION` |
 
 Ninguna herramienta escribe. Ninguna herramienta accede a la red exterior. Esto elimina la
 vía principal de exfiltración por inyección de prompt.
+
+`propose_changes` no es una excepción: guarda junto al mensaje un cambio **descrito**, no
+hecho. Lo aplica la persona pulsando un botón, con sus permisos de ese momento, por los mismos
+endpoints que usa la interfaz y una sola vez.
+
+Cada herramienta devuelve sus conclusiones **ya redactadas y con evidencia**. Por eso hay dos
+motores intercambiables sobre el mismo catálogo y el mismo validador:
+
+| Motor | Cuándo | Qué hace |
+| --- | --- | --- |
+| Incluido (`app/assistant/local.py`) | Sin proveedor configurado, o si el proveedor falla | Reconoce de qué se pregunta, consulta y muestra las conclusiones tal cual. No sale nada del servidor. |
+| Modelo de lenguaje (`app/assistant/engine.py`) | `LLM_PROVIDER` ≠ `local` | El modelo elige qué consultar (máx. 24 consultas y 4 minutos), combina y redacta. Cada frase se comprueba antes de mostrarse. |
 
 ### 2.3 · Evidence Ledger — el mecanismo de trazabilidad
 

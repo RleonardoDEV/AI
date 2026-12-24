@@ -9,7 +9,6 @@ from __future__ import annotations
 import datetime as dt
 import hashlib
 import io
-import zipfile
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import Any
@@ -23,14 +22,12 @@ from app import labels
 from app.errors import InvalidError
 from app.ingestion.excel.mapping import SchemaMappingError, load_mapping
 from app.ingestion.excel.parser import ParseResult, parse_workbook
+from app.ingestion.uploads import check_archive
 from app.intelligence.health.engine import ProjectData
 from app.models import BudgetEntry, IngestionRun, Project, Resource, Risk, Task, utcnow
 from app.schemas.domain import TaskRow, TaskStatus
 from app.services.sheets import Column, write_table
 
-MAX_BYTES = 10 * 1024 * 1024
-# Un .xlsx es un zip: uno pequeño puede descomprimirse en gigas.
-_MAX_UNCOMPRESSED = 200 * 1024 * 1024
 _MAX_ROWS = 20_000
 
 
@@ -67,18 +64,6 @@ class SourceChange:
     absent: tuple[str, ...]
 
 
-def _check_archive(payload: bytes) -> None:
-    if len(payload) > MAX_BYTES:
-        raise InvalidError(f"El fichero supera los {MAX_BYTES // 1024 // 1024} MB.")
-    try:
-        with zipfile.ZipFile(io.BytesIO(payload)) as archive:
-            size = sum(info.file_size for info in archive.infolist())
-    except zipfile.BadZipFile as exc:
-        raise InvalidError("El fichero no es un Excel válido (.xlsx).") from exc
-    if size > _MAX_UNCOMPRESSED:
-        raise InvalidError("El fichero es demasiado grande al descomprimirlo.")
-
-
 def _scale_progress(rows: Sequence[Any]) -> tuple[Any, ...]:
     """Excel guarda «50 %» como 0,5. La escala se decide por columna, no por celda."""
     values = [r.progress_pct for r in rows if r.progress_pct is not None]
@@ -98,7 +83,7 @@ def _scale_progress(rows: Sequence[Any]) -> tuple[Any, ...]:
 
 def read_workbook(payload: bytes) -> dict[str, ParseResult]:
     """Detecta qué contiene el libro. Una hoja solo alimenta un bloque."""
-    _check_archive(payload)
+    check_archive(payload, "un Excel válido (.xlsx)")
     found: dict[str, ParseResult] = {}
     problems: list[str] = []
     for source in SOURCES:

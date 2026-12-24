@@ -101,6 +101,11 @@ implementarían como acciones explícitas confirmadas por el usuario.
 están confirmados. También protege frente a la rotación de modelos.
 **Consecuencia.** Los identificadores de modelo son **configuración**, nunca literales en el
 código.
+**Implementado.** `app/llm/`: Claude (SDK oficial), OpenAI, Azure OpenAI y cualquier servidor
+compatible con Chat Completions, incluido uno propio con `LLM_BASE_URL`. Sin proveedor
+(`LLM_PROVIDER=local`, el valor por defecto) la aplicación funciona entera con el motor incluido.
+El bucle de herramientas lo lleva la aplicación y no el proveedor: así la autorización, el
+validador y los límites son los mismos con todos.
 
 ---
 

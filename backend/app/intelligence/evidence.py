@@ -78,7 +78,9 @@ class Evidence(BaseModel):
 
     def citation(self) -> str:
         if self.document and self.locator:
-            return f"{self.document}!{self.locator}"
+            # «Plan.xlsx!Hoja1», como en Excel; «Acta.docx, Acuerdos» en un documento.
+            link = ", " if self.source_kind == "document" else "!"
+            return f"{self.document}{link}{self.locator}"
         if self.document:
             return self.document
         if self.model_id:
@@ -147,6 +149,17 @@ class EvidenceLedger:
             modified_at=source.modified_at,
             **extra,
         )
+
+    def adopt(self, evidence: Evidence, **changes: Any) -> Evidence:
+        """Incorpora una evidencia de otro registro con un identificador propio.
+
+        `changes` completa lo que fuera de aquel registro ya no se sobreentiende,
+        como el proyecto al que pertenece.
+        """
+        evidence_id = f"{self._prefix}_{next(self._counter):04d}"
+        adopted = evidence.model_copy(update={**changes, "evidence_id": evidence_id})
+        self._items[evidence_id] = adopted
+        return adopted
 
     def get(self, evidence_id: str) -> Evidence | None:
         return self._items.get(evidence_id)

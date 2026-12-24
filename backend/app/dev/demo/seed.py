@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import datetime as dt
+import hashlib
 import uuid
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
@@ -19,8 +20,10 @@ from sqlalchemy import delete, insert, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.context import AppContext
+from app.dev.demo.papers import PAPERS, Paper
 from app.dev.demo.portfolio import STORIES
 from app.dev.demo.story import Story, Timeline
+from app.ingestion.documents.extract import kind_of, read_document
 from app.intelligence.analysis import ProjectAnalysis, analyze
 from app.intelligence.evidence import APP_SOURCES
 from app.intelligence.health.engine import ProjectData
@@ -31,6 +34,8 @@ from app.models import (
     AppUser,
     AuditLog,
     BudgetEntry,
+    Document,
+    DocumentChunk,
     KpiDefinition,
     Project,
     ProjectAccess,
@@ -99,6 +104,8 @@ class DemoProject:
     children: Mapping[str, list[dict[str, Any]]]
     snapshots: list[dict[str, Any]]
     alerts: list[dict[str, Any]]
+    # (documento, sus fragmentos)
+    documents: list[tuple[dict[str, Any], list[dict[str, Any]]]]
 
 
 def _at(day: dt.date, hour: int = 7, minute: int = 30) -> dt.datetime:
@@ -154,6 +161,33 @@ def _replay_alerts(
                     alert, "acknowledged", alert.created_at + dt.timedelta(hours=26), by=manager
                 )
     return alerts
+
+
+def _file(paper: Paper, timeline: Timeline) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+    """Pasa por el mismo lector que un documento subido, detección incluida."""
+    payload = paper.render(timeline.today, timeline.target_end).encode()
+    chunks = read_document(paper.name, payload)
+    added = _at(timeline.today + dt.timedelta(days=paper.added), 10)
+    fields = {
+        "name": paper.name,
+        "kind": kind_of(paper.name),
+        "content_hash": hashlib.sha256(payload).hexdigest(),
+        "size_bytes": len(payload),
+        "chunk_count": len(chunks),
+        "injection_flag": any(c.is_suspicious for c in chunks),
+        "created_at": added,
+        "updated_at": added,
+    }
+    return fields, [
+        {
+            "ordinal": ordinal,
+            "locator": chunk.locator,
+            "text": chunk.text,
+            "injection_flag": chunk.is_suspicious,
+            "created_at": added,
+        }
+        for ordinal, chunk in enumerate(chunks)
+    ]
 
 
 def build_project(story: Story, today: dt.date) -> DemoProject:
@@ -216,6 +250,7 @@ def build_project(story: Story, today: dt.date) -> DemoProject:
         },
         snapshots=snapshots,
         alerts=[_columns(a, alert_columns) for a in alerts],
+        documents=[_file(paper, timeline) for paper in PAPERS.get(story.code, ())],
     )
 
 
@@ -303,11 +338,20 @@ async def create_demo(context: AppContext, db: AsyncSession) -> tuple[Tenant, Ap
         await db.flush()
         linked = {**owned, "project_id": project.id}
         activity = [{**row, "user_id": manager} for row in _activity(item, today)]
+        papers = [
+            ({**fields, "id": uuid.uuid4(), "uploaded_by": manager}, chunks)
+            for fields, chunks in item.documents
+        ]
         blocks: list[tuple[Any, list[dict[str, Any]]]] = [
             *((model, item.children[name]) for name, model in _CHILDREN),
             (ProjectSnapshot, item.snapshots),
             (Alert, item.alerts),
             (AuditLog, activity),
+            (Document, [fields for fields, _ in papers]),
+            (
+                DocumentChunk,
+                [{**c, "document_id": fields["id"]} for fields, chunks in papers for c in chunks],
+            ),
         ]
         for model, rows in blocks:
             if rows:

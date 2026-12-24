@@ -7,10 +7,10 @@ import re
 import unicodedata
 import uuid
 from collections.abc import Sequence
-from typing import Annotated, Any
+from typing import Annotated
 
 from fastapi import APIRouter
-from pydantic import StringConstraints, model_validator
+from pydantic import Field, StringConstraints, model_validator
 from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -29,7 +29,6 @@ from app.context import AppContext, Ctx, Db
 from app.errors import ConflictError, ForbiddenError, InvalidError, NotFoundError
 from app.intelligence.analysis import ProjectAnalysis
 from app.intelligence.kpi.catalog import builtin_kpis
-from app.intelligence.kpi.metrics import aggregate_metrics
 from app.models import (
     Alert,
     AlertStatus,
@@ -39,12 +38,16 @@ from app.models import (
     ProjectRole,
     ProjectSnapshot,
     ProjectStatus,
+    Resource,
+    Risk,
     utcnow,
 )
 from app.schemas.domain import HealthDimension, HealthStatus
+from app.schemas.inputs import RiskIn, TaskIn
 from app.services import audit
 from app.services.events import Event
-from app.services.mutations import commit_change, editable_project
+from app.services.kpis import current_metrics, has_mixed_currency
+from app.services.mutations import commit_change, editable_project, new_plan
 from app.services.projects import analyze_projects
 from app.services.snapshots import load_history
 from app.services.workspace import WorkspaceSettings
@@ -158,6 +161,11 @@ class ProjectIn(Input):
         if self.start_date and self.target_end and self.target_end < self.start_date:
             raise ValueError("La fecha comprometida es anterior al inicio.")
         return self
+
+
+class PlannedProjectIn(ProjectIn):
+    tasks: list[TaskIn] = Field(min_length=1, max_length=500)
+    risks: list[RiskIn] = Field(default_factory=list, max_length=100)
 
 
 class ProjectPatch(Input):
@@ -329,48 +337,20 @@ async def summaries(
     ]
 
 
-def has_mixed_currency(projects: Sequence[Project]) -> bool:
-    return len({p.currency for p in projects}) > 1
-
-
-async def portfolio_history(
-    context: AppContext, db: AsyncSession, projects: Sequence[Project]
-) -> list[tuple[str, dict[str, float | None]]]:
-    """Métricas de cartera por semana, solo donde hay datos de casi todos."""
-    history = await load_history(db, [p.id for p in projects], before=context.today())
-    weeks: dict[str, list[Any]] = {}
-    for snapshots in history.values():
-        for snapshot in snapshots:
-            weeks.setdefault(snapshot.iso_week, []).append(snapshot.metrics)
-    # Una semana con la mitad de los proyectos dibujaría una caída que no existió.
-    needed = max(1, round(0.8 * len(history)))
-    mixed = has_mixed_currency(projects)
-    return [
-        (week, aggregate_metrics(items, mixed_currency=mixed))
-        for week, items in sorted(weeks.items())
-        if len(items) >= needed
-    ]
-
-
 @router.get("/portfolio")
 async def read_portfolio(principal: CurrentUser, context: Ctx, db: Db) -> PortfolioOut:
     projects = await list_projects(db, principal)
     items = await summaries(context, db, principal, projects)
-    analyses = await analyze_projects(context, db, principal.tenant, projects)
-    mixed = has_mixed_currency(projects)
-    metrics = aggregate_metrics([a.metrics for a in analyses.values()], mixed_currency=mixed)
-    history = await portfolio_history(context, db, projects)
+    metrics, history = await current_metrics(context, db, principal.tenant, projects)
     counts = dict.fromkeys(HealthStatus, 0)
     for item in items:
         counts[item.health] += 1
     return PortfolioOut(
         as_of=context.today(),
         currency=(
-            projects[0].currency
-            if projects
-            else WorkspaceSettings.of(principal.tenant).currency
+            projects[0].currency if projects else WorkspaceSettings.of(principal.tenant).currency
         ),
-        has_single_currency=not mixed,
+        has_single_currency=not has_mixed_currency(projects),
         projects=items,
         kpis=kpi_outputs(list(builtin_kpis().values()), metrics, history),
         health_counts=counts,
@@ -393,6 +373,37 @@ async def read_projects(principal: CurrentUser, db: Db, archived: bool = False) 
 async def add_project(body: ProjectIn, principal: Writer, context: Ctx, db: Db) -> ProjectOut:
     project = await create_project(db, principal, body)
     await commit_change(context, db, principal, project, "project.created")
+    return ProjectOut.of(project, can_edit=True)
+
+
+@router.post("/projects/from-plan", status_code=201)
+async def add_planned_project(
+    body: PlannedProjectIn, principal: Writer, context: Ctx, db: Db
+) -> ProjectOut:
+    """Crea un proyecto con su plan y sus riesgos: todo o nada."""
+    project = await create_project(
+        db, principal, ProjectIn.model_validate(body.model_dump(exclude={"tasks", "risks"}))
+    )
+    today, tenant_id = context.today(), project.tenant_id
+    db.add_all(new_plan(project, body.tasks, today))
+    # Quien figura como responsable pasa a formar parte del equipo.
+    owners = dict.fromkeys(t.owner for t in body.tasks if t.owner)
+    db.add_all(
+        Resource(tenant_id=tenant_id, project_id=project.id, name=name, allocation_pct=100.0)
+        for name in owners
+    )
+    for number, risk in enumerate(body.risks, start=1):
+        fields = {**risk.model_dump(), "identified_on": risk.identified_on or today}
+        db.add(Risk(tenant_id=tenant_id, project_id=project.id, key=f"R-{number}", **fields))
+    await commit_change(
+        context,
+        db,
+        principal,
+        project,
+        "project.created",
+        tasks=len(body.tasks),
+        risks=len(body.risks),
+    )
     return ProjectOut.of(project, can_edit=True)
 
 

@@ -14,6 +14,7 @@ from typing import Literal
 
 import numpy as np
 
+from app import formatting as fmt
 from app.intelligence.schedule.calendar import FloatArray, TimeGrid, WorkCalendar
 from app.schemas.domain import ResourceRow, TaskRow, TaskStatus
 
@@ -315,7 +316,8 @@ def build_network(
                 PlanIssue(
                     "owner_unavailable",
                     key,
-                    f"{task.owner} deja el proyecto el {leave:%d/%m/%Y}, antes del fin previsto.",
+                    f"{task.owner} deja el proyecto el {fmt.short_date(leave)}, "
+                    "antes del fin previsto.",
                 )
             )
         blocked_age = None

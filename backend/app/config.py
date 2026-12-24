@@ -166,6 +166,9 @@ class Settings(BaseSettings):
             )
         if self.llm_provider == "azure_openai" and not self.llm_base_url:
             raise ValueError("LLM_PROVIDER=azure_openai exige LLM_BASE_URL.")
+        if self.llm_provider in ("openai", "azure_openai") and not self.llm_model_synthesis:
+            # Con Azure es el nombre del despliegue, que solo conoce quien lo creó.
+            raise ValueError(f"LLM_PROVIDER={self.llm_provider} exige LLM_MODEL_SYNTHESIS.")
 
 
 @lru_cache(maxsize=1)

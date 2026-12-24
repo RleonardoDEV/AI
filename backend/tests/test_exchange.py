@@ -8,7 +8,7 @@ from typing import Any
 import pytest
 from openpyxl import Workbook, load_workbook
 
-from app.services import exchange
+from app.ingestion import uploads
 from tests.api import Api
 from tests.test_api_projects import iso, sample
 
@@ -165,7 +165,7 @@ async def test_files_that_are_not_excel_get_a_clear_message(admin: Api) -> None:
 
 async def test_oversized_archives_are_rejected(admin: Api, monkeypatch: pytest.MonkeyPatch) -> None:
     project = await admin.project()
-    monkeypatch.setattr(exchange, "_MAX_UNCOMPRESSED", 1000)
+    monkeypatch.setattr(uploads, "_MAX_UNCOMPRESSED", 1000)
     error = await upload(admin, project, book({"Tareas": [["x"] * 50] * 50}), expect=422)
     assert "descomprimirlo" in error["detail"]
 

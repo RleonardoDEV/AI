@@ -17,8 +17,8 @@ from app.authz.projects import require_project
 from app.context import Ctx, Db
 from app.errors import InvalidError
 from app.ingestion.excel.parser import ParseResult
+from app.ingestion.uploads import MAX_BYTES, base_name
 from app.services.exchange import (
-    MAX_BYTES,
     SourceChange,
     apply_import,
     export_workbook,
@@ -88,11 +88,8 @@ def attachment(content: bytes, name: str, media_type: str) -> Response:
 async def _read(file: UploadFile) -> tuple[str, bytes, dict[str, ParseResult]]:
     # Un byte de más basta para saber que se pasa, sin leerlo entero.
     payload = await file.read(MAX_BYTES + 1)
-    if not payload:
-        raise InvalidError("El fichero está vacío.")
     results = await anyio.to_thread.run_sync(read_workbook, payload)
-    name = re.split(r"[\\/]", file.filename or "")[-1][:200] or "fichero.xlsx"
-    return name, payload, results
+    return base_name(file.filename, "fichero.xlsx"), payload, results
 
 
 def _out(change: SourceChange, limit: float) -> SourcePreviewOut:

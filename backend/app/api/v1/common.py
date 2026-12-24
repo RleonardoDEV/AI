@@ -13,20 +13,15 @@ from app.intelligence.evidence import Evidence
 from app.intelligence.health.engine import HealthResult
 from app.intelligence.kpi.catalog import Kpi, KpiValue, kpi_value
 from app.intelligence.kpi.metrics import metric_catalog
-from app.models import Alert, ProjectSnapshot
+from app.models import Alert
 from app.schemas.domain import ClaimType, HealthDimension, HealthStatus
+from app.schemas.inputs import Input as Input
 
 
 class ApiModel(BaseModel):
     """Respuesta de la API. Se construye desde dataclasses u objetos ORM."""
 
     model_config = ConfigDict(from_attributes=True)
-
-
-class Input(BaseModel):
-    """Cuerpo de una petición. Un campo desconocido es un error, no se ignora."""
-
-    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
 
 class Message(ApiModel):
@@ -163,12 +158,6 @@ def kpi_outputs(
     history: Sequence[tuple[str, Mapping[str, float | None]]] = (),
 ) -> list[KpiOut]:
     return [KpiOut.of(kpi_value(k, metrics, history), metrics) for k in kpis]
-
-
-def metric_history(
-    snapshots: Sequence[ProjectSnapshot],
-) -> list[tuple[str, Mapping[str, float | None]]]:
-    return [(s.iso_week, s.metrics) for s in snapshots]
 
 
 class AlertOut(ApiModel):

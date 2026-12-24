@@ -26,6 +26,7 @@ from app.config import AppEnv, Settings, get_settings
 from app.context import AppContext
 from app.db import Database
 from app.errors import install_error_handlers
+from app.llm.factory import build_llm
 from app.migrate import upgrade_database
 from app.models import AppUser, Tenant
 from app.observability.logging import configure_logging
@@ -54,7 +55,9 @@ async def _prepare_setup_code(context: AppContext) -> None:
 def create_app(context: AppContext | None = None, *, background: bool = True) -> FastAPI:
     settings: Settings = context.settings if context else get_settings()
     configure_logging(settings.log_level, json_output=settings.app_env is not AppEnv.LOCAL)
-    ctx = context or AppContext(settings=settings, db=Database(settings.database_url))
+    ctx = context or AppContext(
+        settings=settings, db=Database(settings.database_url), llm=build_llm(settings)
+    )
 
     @contextlib.asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
@@ -66,6 +69,8 @@ def create_app(context: AppContext | None = None, *, background: bool = True) ->
             worker.cancel()
             with contextlib.suppress(asyncio.CancelledError):
                 await worker
+        if ctx.llm is not None:
+            await ctx.llm.close()
         await ctx.db.dispose()
 
     app = FastAPI(

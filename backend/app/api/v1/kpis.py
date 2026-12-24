@@ -19,27 +19,22 @@ from app.api.v1.common import (
     KpiOut,
     Message,
     kpi_outputs,
-    metric_history,
 )
-from app.api.v1.projects import has_mixed_currency, portfolio_history
 from app.auth.deps import CurrentUser, Principal, Writer
 from app.authz.projects import list_projects, require_project
 from app.context import AppContext, Ctx, Db
 from app.errors import ForbiddenError, InvalidError, NotFoundError
 from app.intelligence.kpi.catalog import UNITS, builtin_kpis
 from app.intelligence.kpi.formula import FUNCTION_NAMES, FormulaError, parse_formula
-from app.intelligence.kpi.metrics import aggregate_metrics, metric_catalog
+from app.intelligence.kpi.metrics import metric_catalog
 from app.models import KpiDefinition
 from app.schemas.domain import ClaimType
 from app.services import audit
-from app.services.kpis import to_kpi, workspace_kpis
-from app.services.projects import analyze_project, analyze_projects
-from app.services.snapshots import load_history
+from app.services.kpis import MetricHistory, current_metrics, to_kpi, workspace_kpis
 
 router = APIRouter(prefix="/kpis", tags=["kpis"])
 
 Unit = Literal["pct", "points", "ratio", "currency", "hours", "days", "count", "number"]
-History = list[tuple[str, Mapping[str, float | None]]]
 
 
 class MetricOut(ApiModel):
@@ -118,20 +113,14 @@ class CatalogKpiOut(ApiModel):
 
 async def kpi_scope(
     context: AppContext, db: AsyncSession, principal: Principal, project_id: uuid.UUID | None
-) -> tuple[dict[str, float | None], History]:
+) -> tuple[Mapping[str, float | None], MetricHistory]:
     """Métricas de hoy y su histórico, de un proyecto o de toda la cartera."""
-    if project_id is not None:
-        project = await require_project(db, principal, project_id)
-        analysis = await analyze_project(context, db, principal.tenant, project)
-        history = await load_history(db, [project.id], before=context.today())
-        return analysis.metrics, metric_history(history[project.id])
-    projects = await list_projects(db, principal)
-    analyses = await analyze_projects(context, db, principal.tenant, projects)
-    past = await portfolio_history(context, db, projects)
-    metrics = aggregate_metrics(
-        [a.metrics for a in analyses.values()], mixed_currency=has_mixed_currency(projects)
+    projects = (
+        [await require_project(db, principal, project_id)]
+        if project_id is not None
+        else await list_projects(db, principal)
     )
-    return metrics, list(past)
+    return await current_metrics(context, db, principal.tenant, projects)
 
 
 @router.get("/metrics")

@@ -152,6 +152,14 @@ class Timeline:
     def _day(self, offset: int) -> dt.date:
         return self.today + dt.timedelta(days=offset)
 
+    def _pace(self, job: Job, planned_start: dt.date) -> float:
+        """Los retrasos no están desde el primer día: se van acumulando."""
+        pace = job.pace or self.story.pace
+        if job.pace is not None or pace <= 1:
+            return pace
+        elapsed = (planned_start - self.start).days / max(1, (self.today - self.start).days)
+        return 0.93 + (pace - 0.93) * min(1.5, 2 * elapsed)
+
     def _execute(self, job: Job) -> _Run:
         previous = [self.runs[k] for k in job.after]
         shift = 1 + job.lag
@@ -166,7 +174,7 @@ class Timeline:
             reached = max((p.actual_end for p in previous), default=self.start)
             return _Run(planned, planned, reached, reached, 0)
 
-        pace = (job.pace or self.story.pace) * self._noise.uniform(0.9, 1.1)
+        pace = self._pace(job, planned_start) * self._noise.uniform(0.9, 1.1)
         duration = max(1, round(job.days * pace))
         actual_end = _CALENDAR.shift(actual_start, duration - 1)
         if job.block is not None:

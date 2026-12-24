@@ -15,6 +15,7 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from app import formatting as fmt
 from app.intelligence.analysis import ProjectAnalysis, analyze
 from app.intelligence.grading import plural
 from app.intelligence.health.engine import ProjectData
@@ -162,14 +163,14 @@ class _Builder:
                 self._note("Las tareas que dependían de una eliminada dejan de esperarla.")
             case MoveDeadline():
                 self.committed_end = change.end
-                self.described.append(f"La fecha comprometida pasa al {change.end:%d/%m/%Y}")
+                self.described.append(f"La fecha comprometida pasa al {fmt.short_date(change.end)}")
 
     def _remove_resource(self, change: RemoveResource) -> None:
         team = [r.resource for r in self.data.resources]
         owners = {t.owner for t in self.tasks.values() if t.owner}
         if change.resource not in team and change.resource not in owners:
             raise ScenarioError(f"«{change.resource}» no forma parte del equipo del proyecto.")
-        period = f"del {change.start:%d/%m/%Y} al {change.end:%d/%m/%Y}"
+        period = f"del {fmt.short_date(change.start)} al {fmt.short_date(change.end)}"
         others = [name for name in team if name != change.resource]
         if change.mode == "pause" or not others:
             self._share([change.resource], CapacityWindow(change.start, change.end, 0.0))
@@ -202,7 +203,7 @@ class _Builder:
         self.headcount += 1
         who = f"una persona más de {change.role}" if change.role else "una persona más"
         self.described.append(
-            f"Se incorpora {who} del {change.start:%d/%m/%Y} al {change.end:%d/%m/%Y}"
+            f"Se incorpora {who} del {fmt.short_date(change.start)} al {fmt.short_date(change.end)}"
         )
         self._note(
             f"Quien se incorpora rinde al {RAMP_UP_RATE:.0%} los primeros "
@@ -221,7 +222,7 @@ class _Builder:
         if change.on > self.data.as_of:
             wait = self.calendar.count(self.data.as_of, change.on) - 1
             self.hold[change.task] = self.hold.get(change.task, 0) + max(0, wait)
-        self.described.append(f"«{task.task}» se desbloquea el {change.on:%d/%m/%Y}")
+        self.described.append(f"«{task.task}» se desbloquea el {fmt.short_date(change.on)}")
 
     def _scale_effort(self, change: ScaleEffort) -> None:
         opened = [t for t in self.tasks.values() if t.is_open and not t.milestone]

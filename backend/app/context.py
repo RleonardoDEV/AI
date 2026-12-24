@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import datetime as dt
 from collections.abc import AsyncIterator
 from dataclasses import dataclass, field
@@ -14,6 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.auth.ratelimit import RateLimiter
 from app.config import Settings
 from app.db import Database
+from app.llm.base import LLMClient
 from app.services.cache import ComputeCache
 from app.services.events import EventBus
 
@@ -26,6 +28,10 @@ class AppContext:
     cache: ComputeCache = field(default_factory=ComputeCache)
     login_limiter: RateLimiter = field(default_factory=lambda: RateLimiter(10, 15 * 60))
     ai_limiter: RateLimiter = field(default_factory=lambda: RateLimiter(60, 60 * 60))
+    # None = sin proveedor de IA: responde el motor incluido.
+    llm: LLMClient | None = None
+    # Confirmar dos veces la misma propuesta no puede aplicarla dos veces.
+    apply_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
     # Exigido para crear la primera cuenta fuera de local: sin él, cualquiera que
     # llegue antes que el dueño a un servidor recién publicado se lo quedaría.
     setup_code: str | None = None

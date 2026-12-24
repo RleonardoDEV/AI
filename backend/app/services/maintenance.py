@@ -13,6 +13,7 @@ from app.dev.demo.seed import purge_demos
 from app.models import (
     AuditLog,
     Conversation,
+    Document,
     Invitation,
     Project,
     ProjectStatus,
@@ -68,6 +69,7 @@ async def _purge(context: AppContext) -> None:
         for model, column, days in (
             (AuditLog, AuditLog.created_at, settings.audit_retention_days),
             (Conversation, Conversation.updated_at, settings.conversation_retention_days),
+            (Document, Document.updated_at, settings.chunk_retention_days),
         ):
             await db.execute(delete(model).where(column < now - dt.timedelta(days=days)))
         await purge_demos(db)

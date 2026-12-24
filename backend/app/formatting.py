@@ -9,6 +9,7 @@ from __future__ import annotations
 import datetime as dt
 
 NBSP = "\u00a0"
+_WEEKDAYS = ("lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo")
 _MONTHS = (
     "enero",
     "febrero",
@@ -70,6 +71,20 @@ def quantity(value: float | None, unit: str, currency: str | None = "EUR") -> st
             return _compact(value, 1)
 
 
+def chance(value: float | None) -> str:
+    """Probabilidad en porcentaje, sin más precisión de la que tiene una simulación.
+
+    Que ocurra en todas las muestras no lo convierte en seguro: nunca es 0 ni 100 %.
+    """
+    if value is None:
+        return "sin datos"
+    if value >= 99.5:
+        return f"más del 99{NBSP}%"
+    if 0 <= value < 0.5:
+        return f"menos del 1{NBSP}%"
+    return f"{number(value)}{NBSP}%"
+
+
 def signed(value: float, unit: str, currency: str | None = "EUR") -> str:
     text = quantity(value, unit, currency)
     return text if value <= 0 else f"+{text}"
@@ -89,3 +104,7 @@ def month_year(day: dt.date) -> str:
 
 def long_date(day: dt.date) -> str:
     return f"{day.day} de {_MONTHS[day.month - 1]} de {day.year}"
+
+
+def weekday(day: dt.date) -> str:
+    return _WEEKDAYS[day.weekday()]

@@ -6,9 +6,11 @@ from fastapi import APIRouter
 
 from app.api.v1 import (
     alerts,
+    assistant,
     auth,
     charts,
     dashboards,
+    documents,
     events,
     exchange,
     insights,
@@ -29,7 +31,9 @@ for module in (
     kpis,
     charts,
     dashboards,
+    documents,
     alerts,
+    assistant,
     events,
 ):
     api_router.include_router(module.router)

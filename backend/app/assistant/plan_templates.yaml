@@ -1,0 +1,195 @@
+# Planes de partida, para cuando no hay proveedor de IA configurado.
+#
+# Duraciones en días laborables y esfuerzo en horas para un equipo pequeño. Si se
+# indica una fecha de fin, las duraciones se ajustan a ella.
+version: "1.0.0"
+templates:
+  - key: software
+    name: Desarrollo de software
+    category: Desarrollo a medida
+    words: [software, aplicacion, app, web, portal, plataforma, desarrollo, desarrollar, movil, sistema, api, intranet, programa]
+    tasks:
+      - {key: A1, title: Entrevistas y objetivos, phase: Descubrimiento, days: 5, hours: 36, role: Análisis}
+      - {key: A2, title: Requisitos y prioridades, phase: Descubrimiento, days: 6, hours: 44, role: Análisis, after: [A1]}
+      - {key: A3, title: Requisitos de seguridad y privacidad, phase: Descubrimiento, days: 3, hours: 18, role: Seguridad, after: [A1]}
+      - {key: H1, title: Alcance aprobado, phase: Descubrimiento, milestone: true, after: [A2, A3]}
+      - {key: B1, title: Diseño de la experiencia, phase: Diseño, days: 8, hours: 56, role: Diseño, after: [H1]}
+      - {key: B2, title: Arquitectura técnica, phase: Diseño, days: 5, hours: 38, role: Arquitectura, after: [H1]}
+      - {key: C1, title: Base del proyecto y entornos, phase: Desarrollo, days: 4, hours: 30, role: Desarrollo, after: [B2]}
+      - {key: C2, title: Funciones principales, phase: Desarrollo, days: 18, hours: 140, role: Desarrollo, after: [C1, B1]}
+      - {key: C3, title: Integraciones con otros sistemas, phase: Desarrollo, days: 10, hours: 74, role: Desarrollo, after: [C1]}
+      - {key: C4, title: Funciones secundarias, phase: Desarrollo, days: 10, hours: 72, role: Desarrollo, after: [C2]}
+      - {key: H2, title: Versión completa, phase: Desarrollo, milestone: true, after: [C3, C4]}
+      - {key: D1, title: Pruebas funcionales, phase: Pruebas, days: 8, hours: 58, role: Calidad, after: [H2]}
+      - {key: D2, title: Pruebas de rendimiento y seguridad, phase: Pruebas, days: 5, hours: 34, role: Calidad, after: [H2]}
+      - {key: D3, title: Validación con usuarios, phase: Pruebas, days: 5, hours: 28, role: Análisis, after: [D1]}
+      - {key: E1, title: Documentación y formación, phase: Lanzamiento, days: 5, hours: 30, role: Análisis, after: [D1]}
+      - {key: E2, title: Puesta en producción, phase: Lanzamiento, days: 2, hours: 16, role: Desarrollo, after: [D2, D3]}
+      - {key: H3, title: Salida a producción, phase: Lanzamiento, milestone: true, after: [E1, E2]}
+    risks:
+      - {description: Cambios de alcance durante el desarrollo, probability: HIGH, impact: MEDIUM, mitigation: Registrar cada cambio con su efecto en plazo y coste antes de aceptarlo}
+      - {description: Un sistema con el que hay que integrarse no está disponible a tiempo, probability: MEDIUM, impact: HIGH, mitigation: Pedir los accesos al empezar y preparar un simulador}
+      - {description: Los usuarios que deben validar no tienen disponibilidad, probability: MEDIUM, impact: MEDIUM, mitigation: Reservar sus agendas desde la aprobación del alcance}
+
+  - key: launch
+    name: Lanzamiento de producto
+    category: Producto
+    words: [lanzamiento, lanzar, producto, comercializar, mercado, tienda, venta, negocio, marca]
+    tasks:
+      - {key: A1, title: Investigación de mercado, phase: Estrategia, days: 8, hours: 52, role: Producto}
+      - {key: A2, title: Propuesta de valor y precio, phase: Estrategia, days: 5, hours: 34, role: Producto, after: [A1]}
+      - {key: H1, title: Estrategia aprobada, phase: Estrategia, milestone: true, after: [A2]}
+      - {key: B1, title: Producto listo para vender, phase: Preparación, days: 18, hours: 130, role: Producto, after: [H1]}
+      - {key: B2, title: Condiciones legales y contratos, phase: Preparación, days: 8, hours: 36, role: Legal, after: [H1]}
+      - {key: B3, title: Canales de venta y logística, phase: Preparación, days: 10, hours: 64, role: Operaciones, after: [H1]}
+      - {key: C1, title: Mensajes y materiales, phase: Comunicación, days: 9, hours: 60, role: Marketing, after: [H1]}
+      - {key: C2, title: Página del producto, phase: Comunicación, days: 7, hours: 48, role: Marketing, after: [C1]}
+      - {key: C3, title: Plan de medios y prensa, phase: Comunicación, days: 6, hours: 32, role: Marketing, after: [C1]}
+      - {key: D1, title: Prueba con clientes piloto, phase: Lanzamiento, days: 8, hours: 40, role: Producto, after: [B1]}
+      - {key: D2, title: Formación de ventas y atención, phase: Lanzamiento, days: 4, hours: 26, role: Operaciones, after: [B3, C1]}
+      - {key: H2, title: Todo listo para lanzar, phase: Lanzamiento, milestone: true, after: [B2, C2, C3, D1, D2]}
+      - {key: E1, title: Campaña de lanzamiento, phase: Lanzamiento, days: 10, hours: 56, role: Marketing, after: [H2]}
+      - {key: E2, title: Balance del primer mes, phase: Seguimiento, days: 3, hours: 16, role: Producto, after: [E1]}
+      - {key: H3, title: Lanzamiento cerrado, phase: Seguimiento, milestone: true, after: [E2]}
+    risks:
+      - {description: El producto no está listo en la fecha anunciada, probability: MEDIUM, impact: HIGH, mitigation: No anunciar la fecha hasta terminar la prueba con clientes piloto}
+      - {description: La competencia se adelanta, probability: MEDIUM, impact: MEDIUM, mitigation: Definir qué parte de la oferta es difícil de copiar}
+      - {description: La demanda supera la capacidad de atención, probability: LOW, impact: HIGH, mitigation: Abrir por fases y tener un plan de refuerzo}
+
+  - key: marketing
+    name: Campaña de marketing
+    category: Marketing
+    words: [campana, marketing, publicidad, anuncio, redes, comunicacion, contenidos, promocion, branding]
+    tasks:
+      - {key: A1, title: Objetivos y público, phase: Estrategia, days: 3, hours: 18, role: Marketing}
+      - {key: A2, title: Presupuesto y canales, phase: Estrategia, days: 3, hours: 18, role: Marketing, after: [A1]}
+      - {key: H1, title: Plan aprobado, phase: Estrategia, milestone: true, after: [A2]}
+      - {key: B1, title: Concepto creativo, phase: Creatividad, days: 5, hours: 36, role: Diseño, after: [H1]}
+      - {key: B2, title: Textos, phase: Creatividad, days: 5, hours: 32, role: Contenidos, after: [B1]}
+      - {key: B3, title: Piezas gráficas y vídeo, phase: Creatividad, days: 8, hours: 60, role: Diseño, after: [B1]}
+      - {key: B4, title: Página de destino, phase: Producción, days: 5, hours: 36, role: Desarrollo, after: [B2]}
+      - {key: C1, title: Medición y seguimiento, phase: Producción, days: 3, hours: 18, role: Datos, after: [B4]}
+      - {key: C2, title: Configuración de los canales, phase: Producción, days: 3, hours: 20, role: Marketing, after: [B2, B3]}
+      - {key: H2, title: Campaña en marcha, phase: Difusión, milestone: true, after: [C1, C2]}
+      - {key: D1, title: Difusión y ajustes, phase: Difusión, days: 20, hours: 60, role: Marketing, after: [H2]}
+      - {key: D2, title: Informe de resultados, phase: Difusión, days: 3, hours: 18, role: Datos, after: [D1]}
+      - {key: H3, title: Campaña cerrada, phase: Difusión, milestone: true, after: [D2]}
+    risks:
+      - {description: Las aprobaciones de las piezas se alargan, probability: HIGH, impact: MEDIUM, mitigation: Acordar quién aprueba y en cuántos días}
+      - {description: El coste por contacto es mayor de lo previsto, probability: MEDIUM, impact: MEDIUM, mitigation: Empezar con una prueba pequeña en cada canal}
+
+  - key: event
+    name: Organización de un evento
+    category: Eventos
+    words: [evento, congreso, jornada, feria, conferencia, boda, fiesta, concierto, seminario, encuentro, inauguracion, gala]
+    tasks:
+      - {key: A1, title: Objetivo y formato, phase: Definición, days: 3, hours: 16, role: Coordinación}
+      - {key: A2, title: Presupuesto y patrocinio, phase: Definición, days: 6, hours: 34, role: Coordinación, after: [A1]}
+      - {key: A3, title: Reserva del espacio, phase: Definición, days: 6, hours: 22, role: Producción, after: [A1]}
+      - {key: H1, title: Fecha y lugar confirmados, phase: Definición, milestone: true, after: [A2, A3]}
+      - {key: B1, title: Programa y ponentes, phase: Contenido, days: 12, hours: 56, role: Contenidos, after: [H1]}
+      - {key: B2, title: Imagen y página del evento, phase: Difusión, days: 8, hours: 50, role: Diseño, after: [H1]}
+      - {key: B3, title: Inscripciones, phase: Difusión, days: 20, hours: 40, role: Comunicación, after: [B2]}
+      - {key: C1, title: 'Proveedores: sonido, comida y montaje', phase: Producción, days: 10, hours: 48, role: Producción, after: [H1]}
+      - {key: C2, title: Permisos y seguros, phase: Producción, days: 10, hours: 24, role: Producción, after: [H1]}
+      - {key: C3, title: Plan de emergencia y accesibilidad, phase: Producción, days: 4, hours: 18, role: Producción, after: [C1]}
+      - {key: D1, title: Ensayo general, phase: Celebración, days: 1, hours: 16, role: Coordinación, after: [B1, B3, C2, C3]}
+      - {key: H2, title: Celebración, phase: Celebración, milestone: true, after: [D1]}
+      - {key: E1, title: Pagos y agradecimientos, phase: Cierre, days: 4, hours: 18, role: Coordinación, after: [H2]}
+      - {key: E2, title: Encuesta y balance, phase: Cierre, days: 4, hours: 16, role: Comunicación, after: [H2]}
+      - {key: H3, title: Evento cerrado, phase: Cierre, milestone: true, after: [E1, E2]}
+    risks:
+      - {description: Menos inscripciones de las previstas, probability: MEDIUM, impact: HIGH, mitigation: Fijar un mínimo y una fecha para decidir si se amplía la difusión}
+      - {description: Un ponente o proveedor clave cancela, probability: MEDIUM, impact: MEDIUM, mitigation: Tener una alternativa hablada para cada uno}
+      - {description: Un permiso se retrasa, probability: LOW, impact: HIGH, mitigation: Solicitarlos en cuanto se confirme el lugar}
+
+  - key: works
+    name: Obra o reforma
+    category: Construcción
+    words: [obra, reforma, construccion, construir, edificio, vivienda, local, rehabilitacion, instalacion, nave, oficina]
+    tasks:
+      - {key: A1, title: Mediciones y proyecto técnico, phase: Proyecto, days: 12, hours: 84, role: Arquitectura}
+      - {key: A2, title: Licencias, phase: Proyecto, days: 20, hours: 24, role: Dirección, after: [A1]}
+      - {key: A3, title: Contratación de la obra, phase: Proyecto, days: 10, hours: 40, role: Dirección, after: [A1]}
+      - {key: H1, title: Inicio de obra, phase: Proyecto, milestone: true, after: [A2, A3]}
+      - {key: B1, title: Demoliciones y preparación, phase: Obra, days: 6, hours: 48, role: Constructora, after: [H1]}
+      - {key: B2, title: Albañilería, phase: Obra, days: 14, hours: 112, role: Constructora, after: [B1]}
+      - {key: C1, title: Fontanería y climatización, phase: Instalaciones, days: 9, hours: 72, role: Instaladora, after: [B1]}
+      - {key: C2, title: Electricidad y datos, phase: Instalaciones, days: 8, hours: 64, role: Instaladora, after: [B1]}
+      - {key: D1, title: Revestimientos y suelos, phase: Acabados, days: 10, hours: 80, role: Constructora, after: [B2, C1, C2]}
+      - {key: D2, title: Carpintería, phase: Acabados, days: 6, hours: 48, role: Carpintería, after: [D1]}
+      - {key: D3, title: Pintura, phase: Acabados, days: 6, hours: 48, role: Constructora, after: [D1]}
+      - {key: E1, title: Pruebas de las instalaciones, phase: Entrega, days: 3, hours: 20, role: Instaladora, after: [D2, D3]}
+      - {key: E2, title: Repasos y limpieza, phase: Entrega, days: 4, hours: 28, role: Constructora, after: [D2, D3]}
+      - {key: H2, title: Entrega de la obra, phase: Entrega, milestone: true, after: [E1, E2]}
+    risks:
+      - {description: La licencia tarda más de lo previsto, probability: HIGH, impact: HIGH, mitigation: Presentarla cuanto antes y no comprometer el inicio hasta tenerla}
+      - {description: Aparecen problemas ocultos al demoler, probability: MEDIUM, impact: HIGH, mitigation: Hacer catas previas y reservar un margen del presupuesto}
+      - {description: Retraso en el suministro de materiales, probability: MEDIUM, impact: MEDIUM, mitigation: Pedir los de plazo largo al firmar el contrato}
+
+  - key: migration
+    name: Migración o implantación de un sistema
+    category: Infraestructura
+    words: [migracion, migrar, implantacion, implantar, erp, crm, nube, cloud, servidor, datos, infraestructura, actualizacion, sustituir]
+    tasks:
+      - {key: A1, title: Inventario y dependencias, phase: Análisis, days: 7, hours: 48, role: Sistemas}
+      - {key: A2, title: Diseño de la solución, phase: Análisis, days: 7, hours: 50, role: Arquitectura, after: [A1]}
+      - {key: A3, title: Plan de vuelta atrás, phase: Análisis, days: 3, hours: 18, role: Sistemas, after: [A2]}
+      - {key: H1, title: Diseño aprobado, phase: Análisis, milestone: true, after: [A2, A3]}
+      - {key: B1, title: Preparación de los entornos, phase: Preparación, days: 8, hours: 58, role: Sistemas, after: [H1]}
+      - {key: B2, title: Seguridad y permisos, phase: Preparación, days: 5, hours: 34, role: Seguridad, after: [B1]}
+      - {key: B3, title: Limpieza de datos, phase: Datos, days: 10, hours: 70, role: Datos, after: [H1]}
+      - {key: C1, title: Primera carga de prueba, phase: Datos, days: 5, hours: 36, role: Datos, after: [B1, B3]}
+      - {key: C2, title: Pruebas con usuarios clave, phase: Pruebas, days: 8, hours: 48, role: Calidad, after: [C1, B2]}
+      - {key: C3, title: Formación, phase: Pruebas, days: 6, hours: 36, role: Formación, after: [C2]}
+      - {key: C4, title: Ensayo del cambio, phase: Pruebas, days: 3, hours: 24, role: Sistemas, after: [C2]}
+      - {key: H2, title: Decisión de seguir adelante, phase: Cambio, milestone: true, after: [C3, C4]}
+      - {key: D1, title: Cambio definitivo, phase: Cambio, days: 3, hours: 24, role: Sistemas, after: [H2]}
+      - {key: D2, title: Soporte reforzado, phase: Cambio, days: 10, hours: 56, role: Sistemas, after: [D1]}
+      - {key: H3, title: Sistema anterior apagado, phase: Cambio, milestone: true, after: [D2]}
+    risks:
+      - {description: Los datos de origen tienen más errores de los esperados, probability: HIGH, impact: HIGH, mitigation: Empezar la limpieza cuanto antes y medir los errores en cada carga}
+      - {description: El corte de servicio se alarga, probability: MEDIUM, impact: HIGH, mitigation: Ensayar el cambio completo y tener lista la vuelta atrás}
+      - {description: Resistencia al cambio, probability: MEDIUM, impact: MEDIUM, mitigation: Implicar a usuarios clave desde las primeras pruebas}
+
+  - key: certification
+    name: Certificación o cumplimiento
+    category: Cumplimiento
+    words: [certificacion, certificar, iso, norma, auditoria, cumplimiento, rgpd, calidad, acreditacion, normativa]
+    tasks:
+      - {key: A1, title: Alcance y contexto, phase: Preparación, days: 5, hours: 28, role: Calidad}
+      - {key: A2, title: Análisis de carencias, phase: Preparación, days: 8, hours: 48, role: Calidad, after: [A1]}
+      - {key: A3, title: Análisis de riesgos, phase: Preparación, days: 8, hours: 46, role: Calidad, after: [A1]}
+      - {key: H1, title: Plan de acción aprobado, phase: Preparación, milestone: true, after: [A2, A3]}
+      - {key: B1, title: Políticas y procedimientos, phase: Implantación, days: 14, hours: 78, role: Calidad, after: [H1]}
+      - {key: B2, title: Controles y registros, phase: Implantación, days: 18, hours: 96, role: Operaciones, after: [H1]}
+      - {key: B3, title: Formación a la plantilla, phase: Implantación, days: 6, hours: 28, role: Formación, after: [B1]}
+      - {key: C1, title: Auditoría interna, phase: Certificación, days: 6, hours: 36, role: Auditoría, after: [B2, B3]}
+      - {key: C2, title: Acciones correctivas, phase: Certificación, days: 10, hours: 46, role: Calidad, after: [C1]}
+      - {key: C3, title: Revisión por la dirección, phase: Certificación, days: 2, hours: 8, role: Dirección, after: [C2]}
+      - {key: C4, title: Auditoría de certificación, phase: Certificación, days: 4, hours: 20, role: Auditoría, after: [C3]}
+      - {key: H2, title: Certificado emitido, phase: Certificación, milestone: true, after: [C4]}
+    risks:
+      - {description: Los responsables de área no dedican el tiempo necesario, probability: HIGH, impact: MEDIUM, mitigation: Acordar la dedicación con la dirección antes de empezar}
+      - {description: La auditoría encuentra una no conformidad grave, probability: MEDIUM, impact: HIGH, mitigation: Hacer la auditoría interna con alguien ajeno al proyecto}
+
+  - key: generic
+    name: Proyecto general
+    category: General
+    words: [proyecto, plan, organizar, preparar, mejorar, crear]
+    tasks:
+      - {key: A1, title: Objetivos y criterios de éxito, phase: Inicio, days: 3, hours: 18, role: Dirección}
+      - {key: A2, title: Alcance y entregables, phase: Inicio, days: 5, hours: 32, role: Dirección, after: [A1]}
+      - {key: A3, title: Equipo y presupuesto, phase: Inicio, days: 4, hours: 22, role: Dirección, after: [A1]}
+      - {key: H1, title: Proyecto aprobado, phase: Inicio, milestone: true, after: [A2, A3]}
+      - {key: B1, title: Diseño de la solución, phase: Ejecución, days: 8, hours: 54, role: Equipo, after: [H1]}
+      - {key: B2, title: Primer entregable, phase: Ejecución, days: 12, hours: 84, role: Equipo, after: [B1]}
+      - {key: B3, title: Segundo entregable, phase: Ejecución, days: 12, hours: 84, role: Equipo, after: [B2]}
+      - {key: C1, title: Revisión con los interesados, phase: Validación, days: 4, hours: 20, role: Dirección, after: [B3]}
+      - {key: C2, title: Correcciones, phase: Validación, days: 5, hours: 34, role: Equipo, after: [C1]}
+      - {key: D1, title: Entrega y traspaso, phase: Cierre, days: 3, hours: 18, role: Equipo, after: [C2]}
+      - {key: D2, title: Lecciones aprendidas, phase: Cierre, days: 1, hours: 6, role: Dirección, after: [D1]}
+      - {key: H2, title: Proyecto cerrado, phase: Cierre, milestone: true, after: [D2]}
+    risks:
+      - {description: El alcance crece sin que se ajusten plazo ni presupuesto, probability: HIGH, impact: MEDIUM, mitigation: Registrar y valorar cada cambio antes de aceptarlo}
+      - {description: Las decisiones se retrasan, probability: MEDIUM, impact: MEDIUM, mitigation: Acordar quién decide qué y en qué plazo}

@@ -19,7 +19,6 @@ from app.api.v1.common import (
     Input,
     KpiOut,
     kpi_outputs,
-    metric_history,
 )
 from app.api.v1.projects import ProjectSummaryOut, summaries
 from app.auth.deps import CurrentUser, Principal
@@ -33,6 +32,7 @@ from app.intelligence.schedule.workload import PersonLoad, compute_workload
 from app.intelligence.whatif.engine import Change, ScenarioError, simulate
 from app.models import Alert, AlertStatus, Project
 from app.schemas.domain import HealthDimension, HealthStatus, TaskStatus
+from app.services.kpis import metric_history
 from app.services.projects import analyze_project
 from app.services.snapshots import load_history
 from app.services.workspace import WorkspaceSettings

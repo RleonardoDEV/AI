@@ -9,7 +9,7 @@ from __future__ import annotations
 import datetime as dt
 import re
 import uuid
-from collections.abc import Collection, Iterable, Mapping
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from typing import Any, TypeVar
 
 from sqlalchemy import func, select, update
@@ -22,6 +22,7 @@ from app.errors import ConflictError, InvalidError, NotFoundError
 from app.models import Project, RegisterItem, Resource, Risk, Task, utcnow
 from app.models.project import new_revision
 from app.schemas.domain import RegisterKind, RegisterStatus, TaskStatus
+from app.schemas.inputs import TaskIn
 from app.services import audit
 from app.services.events import Event
 
@@ -188,6 +189,35 @@ async def check_dependencies(
     if cycle:
         raise InvalidError(f"Esa dependencia crea un ciclo: {' → '.join(cycle)}.")
     return wanted
+
+
+def new_plan(project: Project, plan: Sequence[TaskIn], today: dt.date) -> list[Task]:
+    """Tareas de un plan que se crea de una vez. Se valida entero antes de guardar nada."""
+    keys = [t.key or f"T-{number}" for number, t in enumerate(plan, start=1)]
+    repeated = next((k for k in keys if keys.count(k) > 1), None)
+    if repeated:
+        raise InvalidError(f"El código {repeated} está repetido en el plan.")
+    graph = {k: list(dict.fromkeys(t.depends_on)) for k, t in zip(keys, plan, strict=True)}
+    for key, wanted in graph.items():
+        unknown = next((d for d in wanted if d not in graph), None)
+        if unknown:
+            raise InvalidError(f"{key} depende de {unknown}, que no está en el plan.")
+        if cycle := _find_cycle(graph, key):
+            raise InvalidError(f"Esa dependencia crea un ciclo: {' → '.join(cycle)}.")
+    tasks = []
+    for position, (key, body) in enumerate(zip(keys, plan, strict=True), start=1):
+        task = Task(
+            tenant_id=project.tenant_id,
+            project_id=project.id,
+            key=key,
+            status=TaskStatus.NOT_STARTED,
+            position=float(position),
+            depends_on=graph[key],
+        )
+        fields = body.model_dump(exclude={"key", "depends_on"}, exclude_none=True)
+        apply_task_changes(task, fields, today)
+        tasks.append(task)
+    return tasks
 
 
 async def next_position(db: AsyncSession, project_id: uuid.UUID) -> float:

@@ -33,7 +33,7 @@ dependencies = [
 
 [project.optional-dependencies]
 # Solo si LLM_PROVIDER=anthropic. El resto de proveedores usa httpx.
-anthropic = ["anthropic>=1.0"]
+anthropic = ["anthropic>=2.25"]
 dev = [
     "ai-pm-assistant[anthropic]",
     "pytest>=8.3",
@@ -85,3 +85,9 @@ module = [
     "openpyxl.*", "msal.*", "pgvector.*", "reportlab.*", "pptx.*", "docx.*", "argon2.*",
 ]
 ignore_missing_imports = true
+
+# Casi cuatro mil ficheros de tipos generados: analizarlos lleva minutos. El uso
+# del SDK lo cubren los tests de app/llm, contra respuestas reales del protocolo.
+[[tool.mypy.overrides]]
+module = ["anthropic.*"]
+follow_imports = "skip"

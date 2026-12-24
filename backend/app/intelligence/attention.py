@@ -60,7 +60,7 @@ def _tasks(analysis: ProjectAnalysis) -> list[AttentionItem]:
         if task.status is TaskStatus.BLOCKED:
             age = (today - task.blocked_since).days if task.blocked_since else None
             since = f"Bloqueada desde hace {_days(age)}" if age else "Bloqueada"
-            reason = f": {task.blocked_reason}" if task.blocked_reason else ""
+            reason = f" ({task.blocked_reason})" if task.blocked_reason else ""
             items.append(
                 AttentionItem(
                     kind="blocked",
@@ -125,9 +125,9 @@ def _milestones(analysis: ProjectAnalysis) -> list[AttentionItem]:
                 urgency="critical" if milestone.delay_probability >= 75 else "warning",
                 title=milestone.title,
                 detail=(
-                    f"Previsto el {fmt.short_date(milestone.planned)}, con un "
-                    f"{fmt.quantity(milestone.delay_probability, 'pct')} de probabilidad de "
-                    f"retraso. Fecha prudente: {fmt.short_date(milestone.p80)}."
+                    f"Previsto el {fmt.short_date(milestone.planned)}. Probabilidad de retraso: "
+                    f"{fmt.chance(milestone.delay_probability)}. Fecha prudente: "
+                    f"{fmt.short_date(milestone.p80)}."
                 ),
                 action="Avisar del desvío o simular alternativas",
                 ref_type="task",
