@@ -62,6 +62,15 @@ async def test_charts_only_use_projects_the_person_can_see(admin: Api) -> None:
     assert denied["code"] == "project_denied"
 
 
+async def test_an_archived_project_no_longer_counts_but_can_still_be_read(admin: Api) -> None:
+    await sample(admin)
+    old = await sample(admin)
+    await admin.post(f"/projects/{old}/archive")
+    assert (await admin.post("/charts/query", {"spec": BY_STATUS}))["row_count"] == 3
+    alone = await admin.post("/charts/query", {"spec": BY_STATUS, "project_ids": [old]})
+    assert alone["row_count"] == 3
+
+
 async def test_a_wrong_chart_is_explained_in_spanish(admin: Api) -> None:
     error = await admin.post(
         "/charts/query", {"spec": {**BY_STATUS, "dataset": "tareas"}}, expect=422

@@ -242,7 +242,7 @@ function Row({
           />
         </td>
       )}
-      <td className="max-w-0 w-full min-w-48">
+      <td className="max-w-0 w-full min-w-32 sm:min-w-48">
         <span className="flex items-center gap-1.5">
           <StatusMenu project_id={project.id} task={task} canEdit={project.can_edit} />
           <button

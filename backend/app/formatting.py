@@ -109,6 +109,20 @@ def chance(value: float | None) -> str:
     return f"{number(value)}{NBSP}%"
 
 
+def _is_percent(text: str) -> bool:
+    return text.endswith("%") and text[0] in "-0123456789"
+
+
+def of(text: str) -> str:
+    """«del 97 %», pero «de más del 99 %» y «de 0,83»."""
+    return f"del {text}" if _is_percent(text) else f"de {text}"
+
+
+def to(text: str) -> str:
+    """«al 97 %», pero «a más del 99 %» y «a 0,72»."""
+    return f"al {text}" if _is_percent(text) else f"a {text}"
+
+
 def signed(value: float, unit: str, currency: str | None = "EUR") -> str:
     text = quantity(value, unit, currency)
     return text if value <= 0 else f"+{text}"

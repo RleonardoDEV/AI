@@ -223,6 +223,22 @@ async def test_refresh_brings_new_data_and_keeps_what_people_wrote(admin: Api) -
     ]
 
 
+async def test_an_archived_project_can_still_be_reported(admin: Api) -> None:
+    """El informe de cierre se suele escribir cuando el proyecto ya no cuenta."""
+    await sample(admin)
+    old = await sample(admin)
+    portfolio = await make(admin, "portfolio")
+    await admin.post(f"/projects/{old}/archive")
+    closing = await make(admin, "weekly", old)
+    await admin.post(f"/reports/{closing['id']}/refresh", {"version": closing["version"]})
+    # En el de la cartera, en cambio, desaparece al ponerlo al día.
+    assert len(blocks(portfolio, "health")[0]["rows"]) == 2
+    fresh = await admin.post(
+        f"/reports/{portfolio['id']}/refresh", {"version": portfolio["version"]}
+    )
+    assert len(blocks(fresh, "health")[0]["rows"]) == 1
+
+
 async def test_unknown_pieces_are_refused(admin: Api) -> None:
     report = await make(admin, "blank", await sample(admin))
     path = f"/reports/{report['id']}"

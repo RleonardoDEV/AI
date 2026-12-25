@@ -4,7 +4,7 @@ import { Link } from "react-router";
 import { q } from "@/api/queries";
 import type { ForecastOut, ProjectOut } from "@/api/schema";
 import { ChartFigure } from "@/charts/figure";
-import { chance, daysText, longDate, nearDate, number } from "@/lib/format";
+import { chance, daysText, longDate, nearDate, number, of } from "@/lib/format";
 import { useProject } from "@/project/use";
 import { Bones, Empty, Loaded, Section } from "@/ui/page";
 import { Claim } from "@/ui/status";
@@ -57,8 +57,7 @@ function Forecast({ project, data }: { project: ProjectOut; data: ForecastOut })
           <p className="mt-1.5 max-w-[75ch] text-ink-2">
             La mitad de los finales simulados caen antes del {longDate(data.p50)}. La probabilidad de pasarse
             más de {daysText(data.tolerance_workdays)} laborables de la fecha comprometida es{" "}
-            {data.delay_probability > 99 || data.delay_probability < 1 ? "" : "del "}
-            <b className="font-[600] text-ink">{chance(data.delay_probability)}</b>.
+            <b className="font-[600] text-ink">{of(chance(data.delay_probability))}</b>.
           </p>
         </div>
         <ChartFigure level={2} data={chart} project_id={project.id} />
@@ -133,8 +132,7 @@ function Factors({ data }: { data: ForecastOut }) {
     <Section title="Qué empuja la fecha" actions={<Claim type="PREDICTION" />}>
       <p className="mb-3 text-ink-2">
         Si todo fuera como está escrito en el plan, la probabilidad de retraso sería{" "}
-        {data.base_probability > 99 || data.base_probability < 1 ? "" : "del "}
-        {chance(data.base_probability)}. Esto es lo que suma puntos:
+        {of(chance(data.base_probability))}. Esto es lo que suma puntos:
       </p>
       <ul className="border-line border-t">
         {factors.map((factor) => (

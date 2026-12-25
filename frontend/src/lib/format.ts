@@ -96,6 +96,10 @@ export function chance(value: number | null | undefined): string {
   return `${number(value)}${NBSP}%`;
 }
 
+/** «del 97 %», pero «de más del 99 %». */
+export const of = (text: string) =>
+  /^[-\d]/.test(text) && text.endsWith("%") ? `del ${text}` : `de ${text}`;
+
 export const daysText = (count: number) => quantity(count, "days");
 
 export function signed(value: number, unit: string, currency?: string | null): string {

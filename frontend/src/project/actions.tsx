@@ -208,6 +208,8 @@ function DuplicateProject({ project, onClose }: { project: ProjectOut; onClose: 
         label="Nombre"
         required
         maxLength={160}
+        defaultValue={`${project.name.slice(0, 152)} (copia)`}
+        onFocus={(event) => event.currentTarget.select()}
         missing="Escribe el nombre del proyecto."
       />
       <div className="grid gap-4 sm:grid-cols-2">
@@ -276,7 +278,7 @@ function Members({
                   <>
                     <select
                       aria-label={`Permiso de ${member.name}`}
-                      className={`${inputClass} w-36`}
+                      className={`${inputClass} w-36!`}
                       value={member.role}
                       onChange={(event) =>
                         set.mutate({ user_id: member.user_id, role: event.target.value as ProjectRole })

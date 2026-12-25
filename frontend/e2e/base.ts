@@ -3,7 +3,8 @@ import { createRequire } from "node:module";
 import { type Browser, test as base, expect, type Page } from "@playwright/test";
 
 export { expect };
-export const DEMO = "node_modules/.cache/e2e-demo.json";
+/** La sesión de la visita. Una por servidor, para poder lanzar dos tandas a la vez con `E2E_PORT`. */
+export const DEMO = `node_modules/.cache/e2e-demo${process.env.E2E_PORT ?? ""}.json`;
 /** Lo que exige el servidor a cada petición que cambia algo. */
 export const CLIENT = { "X-Atalaya-Client": "web" };
 
@@ -13,8 +14,11 @@ export const test = base.extend({
     const problems: string[] = [];
     page.on("pageerror", (error) => problems.push(String(error)));
     page.on("console", (message) => {
-      // Que el servidor rechace algo es parte de la prueba.
-      const isExpected = /Failed to load resource|ERR_INTERNET_DISCONNECTED/.test(message.text());
+      // Que el servidor rechace algo es parte de la prueba. Y Safari avisa de lo que no entiende
+      // de la etiqueta «viewport», que es solo para los otros.
+      const isExpected = /Failed to load resource|ERR_INTERNET_DISCONNECTED|"interactive-widget"/.test(
+        message.text(),
+      );
       if (["error", "warning"].includes(message.type()) && !isExpected) problems.push(message.text());
     });
     await use(page);

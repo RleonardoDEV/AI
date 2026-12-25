@@ -7,7 +7,7 @@ autorización se resuelve en código antes de que el modelo vea nada (docs/04).
 from __future__ import annotations
 
 import uuid
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 
 from sqlalchemy import Select, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -38,6 +38,23 @@ async def list_projects(
     if not include_archived:
         query = query.where(Project.archived_at.is_(None))
     return (await db.scalars(query)).all()
+
+
+async def choose_projects(
+    db: AsyncSession, principal: Principal, ids: Collection[uuid.UUID]
+) -> list[Project]:
+    """Los proyectos pedidos o, si no se pide ninguno, los que cuentan en la cartera.
+
+    Pedir uno ajeno es un error. Uno archivado ya no cuenta, pero quien lo pide lo puede leer.
+    """
+    wanted = set(ids)
+    visible = await list_projects(db, principal, include_archived=bool(wanted))
+    chosen = [p for p in visible if not wanted or p.id in wanted]
+    if len(chosen) < len(wanted):
+        raise ForbiddenError(
+            "Alguno de los proyectos no existe o no tienes acceso a él.", code="project_denied"
+        )
+    return chosen
 
 
 async def require_project(

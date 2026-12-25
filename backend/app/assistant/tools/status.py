@@ -429,7 +429,9 @@ async def get_recent_changes(box: Toolbox, args: ChangesArgs) -> ToolOutput:
         before, now = (fmt.quantity(v, kpi.kpi.unit, item.currency) for v in (kpi.before, kpi.now))
         if before != now:
             out.findings.append(
-                box.say(f"{kpi.kpi.name}: {moved} de {before} a {now}.", state, kpi.kpi.claim)
+                box.say(
+                    f"{kpi.kpi.name}: {moved} {fmt.of(before)} {fmt.to(now)}.", state, kpi.kpi.claim
+                )
             )
 
     def count(items: Sequence[Any], one: str, many: str) -> str:

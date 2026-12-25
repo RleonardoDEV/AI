@@ -10,6 +10,7 @@ from __future__ import annotations
 import asyncio
 import datetime as dt
 import hashlib
+import unicodedata
 import uuid
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
@@ -330,6 +331,12 @@ def _activity(project: DemoProject, today: dt.date) -> list[dict[str, Any]]:
     ]
 
 
+def _account(name: str) -> str:
+    """«Elena Vidaurre» → «elena.vidaurre»."""
+    plain = unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode()
+    return ".".join(plain.lower().split())
+
+
 async def _insert_people(db: AsyncSession, tenant: Tenant) -> dict[str, AppUser]:
     """Cuentas de quienes dirigen los proyectos y de quienes los comentan.
 
@@ -339,7 +346,7 @@ async def _insert_people(db: AsyncSession, tenant: Tenant) -> dict[str, AppUser]
     people = {
         name: AppUser(
             tenant_id=tenant.id,
-            email=f"persona{number}@{tenant.id.hex[:12]}.demo.invalid",
+            email=f"{_account(name)}@{tenant.id.hex[:12]}.demo.invalid",
             name=name,
             role=UserRole.ADMIN if name == VISITOR else UserRole.MEMBER,
             # Ninguna contraseña da esto: cuentas en uso en las que nadie puede entrar.

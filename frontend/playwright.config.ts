@@ -19,7 +19,7 @@ const database = process.env.E2E_DATABASE_URL ?? `sqlite+aiosqlite:///${join(fol
  */
 export default defineConfig({
   testDir: "e2e",
-  outputDir: "node_modules/.cache/e2e",
+  outputDir: `node_modules/.cache/e2e${process.env.E2E_PORT ?? ""}`,
   fullyParallel: true,
   forbidOnly: Boolean(process.env.CI),
   retries: process.env.CI ? 1 : 0,
@@ -31,6 +31,9 @@ export default defineConfig({
     locale: "es-ES",
     timezoneId: "Europe/Madrid",
     actionTimeout: 8_000,
+    // Un menú que todavía se está abriendo «no está quieto»: Playwright desplaza la página para
+    // reintentarlo, el menú se va con su botón y el clic cae en otro sitio.
+    contextOptions: { reducedMotion: "reduce" },
     trace: process.env.CI ? "on-first-retry" : "off",
     screenshot: "only-on-failure",
   },

@@ -38,14 +38,12 @@ def describe(signal: WarningSignal, currency: str | None) -> str:
     if signal.rule.label.startswith(("Las ", "Los ")):
         verb = verb.replace("ha ", "han ")
     weeks = plural(len(signal.series) - 1, "semana", "semanas")
-    text = (
-        f"{signal.rule.label} {verb} de {fmt.quantity(first, unit, currency)} "
-        f"a {fmt.quantity(last, unit, currency)} en {weeks}."
-    )
+    before, now = fmt.quantity(first, unit, currency), fmt.quantity(last, unit, currency)
+    text = f"{signal.rule.label} {verb} {fmt.of(before)} {fmt.to(now)} en {weeks}."
     if signal.contributors:
         moves = "; ".join(
-            f"{fmt.lower_first(c.label)} de {fmt.quantity(c.before, c.unit, currency)} "
-            f"a {fmt.quantity(c.now, c.unit, currency)}"
+            f"{fmt.lower_first(c.label)} {fmt.of(fmt.quantity(c.before, c.unit, currency))} "
+            f"{fmt.to(fmt.quantity(c.now, c.unit, currency))}"
             for c in signal.contributors[:3]
         )
         text += f" En el mismo periodo: {moves}."

@@ -15,7 +15,7 @@ from sqlalchemy.orm import defer
 
 from app.auth.deps import Principal
 from app.authz.access import DataAccess
-from app.authz.projects import list_projects
+from app.authz.projects import choose_projects
 from app.context import AppContext
 from app.errors import ConflictError, ForbiddenError, InvalidError, NotFoundError
 from app.models import AppUser, Project, Report, ReportStatus, Tenant
@@ -145,21 +145,6 @@ def file_name(title: str, as_of: dt.date, extension: str) -> str:
     return f"{slug}-{as_of.isoformat()}.{extension}"
 
 
-async def _choose(
-    db: AsyncSession, principal: Principal, ids: Sequence[uuid.UUID]
-) -> list[Project]:
-    visible = list(await list_projects(db, principal))
-    wanted = set(ids)
-    projects = [p for p in visible if p.id in wanted] if ids else visible
-    if len(projects) < len(wanted):
-        raise ForbiddenError(
-            "Alguno de los proyectos no existe o no tienes acceso a él.", code="project_denied"
-        )
-    if not projects:
-        raise InvalidError("Todavía no hay ningún proyecto del que informar.")
-    return projects
-
-
 def _new(
     context: AppContext, principal: Principal, projects: Sequence[Project], scope: Scope
 ) -> Report:
@@ -182,7 +167,9 @@ async def create_report(
     scope = template.scope_for(len(set(body.project_ids)))
     if scope is None:
         raise InvalidError("Esta plantilla es para un solo proyecto. Elige cuál.")
-    projects = await _choose(db, principal, body.project_ids)
+    projects = await choose_projects(db, principal, body.project_ids)
+    if not projects:
+        raise InvalidError("Todavía no hay ningún proyecto del que informar.")
     report = _new(context, principal, projects, scope)
     report.template = template.key
     report.title = body.title or template.title_for(
@@ -200,9 +187,11 @@ async def open_builder(
     context: AppContext, db: AsyncSession, principal: Principal, report: Report
 ) -> tuple[Builder, list[Project]]:
     """Para calcular sobre un informe que ya existe, con los proyectos que siguen ahí."""
-    projects = [p for p in await report_projects(db, report) if p.archived_at is None]
+    found = await report_projects(db, report)
+    # Un archivado ya no cuenta en la cartera, salvo que el informe sea justo de él.
+    projects = [p for p in found if p.archived_at is None] or found
     if not projects:
-        raise ConflictError("Los proyectos de este informe están archivados o ya no existen.")
+        raise ConflictError("Los proyectos de este informe ya no existen.")
     scope: Scope = "project" if report.project_id else "portfolio"
     builder = await Builder.open(context, principal, projects, scope=scope, days=report.days)
     return builder, projects

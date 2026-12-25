@@ -12,6 +12,7 @@ import pytest
 from fastapi import FastAPI
 
 from app.web import mount_web
+from tests.api import Api
 
 THEME = 'document.title = "a";'
 PAGE = f"<!doctype html><script>{THEME}</script><script type=module src=/assets/a-1.js></script>"
@@ -55,6 +56,16 @@ async def test_files_keep_their_type_and_cache(web: httpx.AsyncClient) -> None:
     manifest = await web.get("/manifest.webmanifest")
     assert manifest.headers["content-type"] == "application/manifest+json"
     assert manifest.headers["cache-control"] == "no-cache"
+
+
+async def test_only_the_api_answers_to_other_origins(anon: Api) -> None:
+    native = {"Origin": "tauri://localhost"}
+    called = await anon.http.get("/api/v1/config", headers=native)
+    assert called.headers["access-control-allow-origin"] == "tauri://localhost"
+    # Con `Vary: Origin`, Safari descarga dos veces la letra que ya ha pedido por adelantado.
+    other = await anon.http.get("/healthz", headers=native)
+    assert other.status_code == 200
+    assert not {"access-control-allow-origin", "vary"} & set(other.headers)
 
 
 async def test_nothing_outside_the_folder_is_served(web: httpx.AsyncClient) -> None:

@@ -198,7 +198,7 @@ async def get_metric_trend(box: Toolbox, args: TrendArgs) -> ToolOutput:
         lead = f"{kpi.name} {where} está igual que hace {weeks}: {now}."
     else:
         verb = "ha subido" if last > first else "ha bajado"
-        lead = f"{kpi.name} {where} {verb} de {before} a {now} en {weeks}."
+        lead = f"{kpi.name} {where} {verb} {fmt.of(before)} {fmt.to(now)} en {weeks}."
     out = box.listing(lead, place, rows, kpi.claim)
     values = [v for _, v in series]
     top, low = max(values), min(values)

@@ -44,7 +44,7 @@ def _evolution(data: ChartData, series: Series) -> str | None:
     if before == now:
         return f"{series.label} sigue en {now} entre {start} y {end}"
     verb = "sube" if last > first else "baja"
-    return f"{series.label} {verb} de {before} ({start}) a {now} ({end})"
+    return f"{series.label} {verb} {fmt.of(before)} ({start}) {fmt.to(now)} ({end})"
 
 
 def _compared(data: ChartData) -> str:

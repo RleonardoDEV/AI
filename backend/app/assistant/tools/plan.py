@@ -268,12 +268,6 @@ async def list_milestones(box: Toolbox, args: MilestonesArgs) -> ToolOutput:
     return out
 
 
-def _of(probability: float) -> str:
-    """«del 97 %», «de más del 99 %»."""
-    text = fmt.chance(probability)
-    return f"del {text}" if text[0].isdigit() else f"de {text}"
-
-
 def _shift(days: int) -> str:
     if days == 0:
         return "justo en la fecha comprometida"
@@ -316,7 +310,7 @@ async def get_delay_prediction(box: Toolbox, args: ProjectArgs) -> ToolOutput:
     out = box.listing(
         f"La probabilidad de que {item.name} termine más tarde del "
         f"{fmt.short_date(forecast.committed_end)}, la fecha comprometida, es "
-        f"{_of(forecast.delay_probability)}.",
+        f"{fmt.of(fmt.chance(forecast.delay_probability))}.",
         place,
         data,
         PREDICTION,
@@ -363,7 +357,7 @@ class WhatIfArgs(ProjectArgs):
 def _compare(label: str, before: str, after: str) -> str:
     if before == after:
         return f"{label} no cambia ({after})"
-    return f"{label} pasa de {before} a {after}"
+    return f"{label} pasa {fmt.of(before)} {fmt.to(after)}"
 
 
 @tool(

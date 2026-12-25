@@ -16,6 +16,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import JSONResponse
 from sqlalchemy import func, select, text
+from starlette.types import Receive, Scope, Send
 
 from app.api.mcp import router as mcp_router
 from app.api.share import router as share_router
@@ -38,6 +39,20 @@ from app.stopping import on_stop_signal
 from app.web import mount_web
 
 log = structlog.get_logger(__name__)
+
+
+class ApiCors(CORSMiddleware):
+    """Permisos para las aplicaciones nativas, que llaman a la API desde otro origen.
+
+    Solo en la API: añade `Vary: Origin` a cada respuesta, y con esa cabecera Safari no
+    aprovecha la letra que ya ha pedido por adelantado y la descarga otra vez.
+    """
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] == "http" and scope["path"].startswith("/api/"):
+            await super().__call__(scope, receive, send)
+        else:
+            await self.app(scope, receive, send)
 
 
 async def _prepare_setup_code(context: AppContext) -> None:
@@ -97,7 +112,7 @@ def create_app(context: AppContext | None = None, *, background: bool = True) ->
     install_error_handlers(app)
     app.add_middleware(GZipMiddleware, minimum_size=1024)
     app.add_middleware(
-        CORSMiddleware,
+        ApiCors,
         allow_origins=settings.cors_origin_list,
         # Las apps nativas se identifican con cabecera, no con cookie.
         allow_credentials=False,

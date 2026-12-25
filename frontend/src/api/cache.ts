@@ -70,7 +70,13 @@ export const persistence: Omit<PersistQueryClientOptions, "queryClient"> = {
       latest = state;
       timer ??= setTimeout(save, 2000);
     },
-    restoreClient: () => get(STORE).catch(() => undefined),
+    // Lo guardado se enseña al momento, pero nunca se da por bueno: al abrir se vuelve a pedir
+    // todo. Si no, recargar justo después de un cambio podría enseñar lo de antes.
+    restoreClient: async () => {
+      const kept = await get<PersistedClient>(STORE).catch(() => undefined);
+      for (const query of kept?.clientState.queries ?? []) query.state.isInvalidated = true;
+      return kept;
+    },
     removeClient: () => del(STORE).catch(() => undefined),
   },
   dehydrateOptions: {

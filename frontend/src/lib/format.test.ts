@@ -58,6 +58,12 @@ describe("cifras", () => {
   });
 });
 
+test("una cifra después de «de»", () => {
+  expect(plain(f.of(f.chance(97)))).toBe("del 97 %");
+  expect(plain(f.of(f.chance(99.9)))).toBe("de más del 99 %");
+  expect(f.of("0,83")).toBe("de 0,83");
+});
+
 describe("día y hora", () => {
   const at = (day: string, time: string) =>
     plain(f.dayAndTime(new Date(`${day}T${time}`).toISOString(), "2026-12-25"));

@@ -42,23 +42,33 @@ test("una barra del cronograma se mueve arrastrando, con el teclado, y se deshac
 
 test("una tarea se crea, se cambia y se borra", async ({ page }) => {
   await open(page, await projectPath(page, "SEDE", "/plan?view=table"));
+  // Si la prueba se repite, la tarea de la vez anterior puede seguir ahí.
+  const title = `Pedir ${test.info().retry + 1} juegos de llaves`;
   await page.getByRole("button", { name: "Nueva tarea" }).click();
   const dialog = page.getByRole("dialog");
-  await dialog.getByLabel("Qué hay que hacer").fill("Pedir las llaves");
+  await dialog.getByLabel("Qué hay que hacer").fill(title);
   await dialog.getByRole("button", { name: /^(Añadir|Crear)/ }).click();
-  const row = page.getByRole("row", { name: /Pedir las llaves/ });
+  const row = page.getByRole("row", { name: title });
   await expect(row).toBeVisible();
 
-  await row.getByRole("button", { name: /^Estado de «Pedir las llaves»/ }).click();
+  await row.getByRole("button", { name: `Estado de «${title}»` }).click();
   await page.locator(".menu:visible button", { hasText: "En curso" }).click();
   await expect(row.getByRole("button", { name: /: En curso$/ })).toBeVisible();
 
-  await row.getByRole("button", { name: "Pedir las llaves", exact: true }).click();
-  await expect(dialog.getByLabel("Título")).toHaveValue("Pedir las llaves");
-  await dialog.getByLabel("Título").fill("Pedir las llaves y el mando");
+  await row.getByRole("button", { name: title, exact: true }).click();
+  await expect(dialog.getByLabel("Título")).toHaveValue(title);
+  await dialog.getByLabel("Título").fill(`${title} y el mando`);
   await page.keyboard.press("Tab");
   await dialog.getByRole("button", { name: "Cerrar" }).click();
-  await expect(page.getByRole("row", { name: /y el mando/ })).toBeVisible();
+  await expect(page.getByRole("row", { name: `${title} y el mando` })).toBeVisible();
+
+  await page.getByRole("button", { name: `${title} y el mando`, exact: true }).click();
+  await dialog
+    .getByRole("button", { name: /Borrar/ })
+    .first()
+    .click();
+  await page.getByRole("dialog").last().getByRole("button", { name: "Borrar" }).click();
+  await expect(row).toHaveCount(0);
 });
 
 test("el reajuste enseña lo que cambiaría antes de tocar nada", async ({ page }) => {

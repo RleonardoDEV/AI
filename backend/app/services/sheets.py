@@ -48,8 +48,7 @@ def axis_format_of(unit: str, currency: str) -> str:
             symbol = _symbol(currency)
             millions = "M" if symbol == "€" else "M "
             return (
-                f'[>=1000000]0.0,," {millions}{symbol}";'
-                f'[>=10000]0," mil {symbol}";#,##0 "{symbol}"'
+                f'[>=1000000]0.0,," {millions}{symbol}";[>=10000]0," mil {symbol}";#,##0 "{symbol}"'
             )
         case "pct" | "chance":
             return 'General" %"'

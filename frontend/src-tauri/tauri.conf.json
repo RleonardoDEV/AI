@@ -40,6 +40,7 @@
     "active": true,
     "targets": "all",
     "category": "Business",
+    "publisher": "Atalaya",
     "shortDescription": "Gestión de proyectos con IA",
     "longDescription": "Planes, indicadores, previsiones, informes y un copiloto que contesta con los datos de tus proyectos.",
     "icon": [
@@ -48,6 +49,9 @@
       "icons/128x128@2x.png",
       "icons/icon.icns",
       "icons/icon.ico"
-    ]
+    ],
+    "macOS": {
+      "signingIdentity": "-"
+    }
   }
 }
