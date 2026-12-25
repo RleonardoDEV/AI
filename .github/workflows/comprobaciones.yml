@@ -1,0 +1,173 @@
+# Lo que se comprueba en cada subida. Todo se puede pasar igual en local: docs/SETUP.md.
+# Solo usa acciones del propio GitHub, y ninguna puede escribir en el repositorio.
+name: Comprobaciones
+
+on:
+  push:
+    # Las etiquetas de versión las comprueba «Publicar versión», que llama a este fichero.
+    branches: ["**"]
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: comprobaciones-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NODE: "26"
+
+jobs:
+  servidor:
+    name: Servidor · ${{ matrix.base }}, Python ${{ matrix.python }}
+    # Con versión y no `-latest`: un cambio de sistema no debería romper nada sin avisar.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # La versión mínima que se admite, con la base de datos de fábrica…
+          - { base: SQLite, python: "3.11" }
+          # … y la de la imagen, con la de una instalación de verdad.
+          - { base: PostgreSQL, python: "3.13" }
+    services:
+      postgres:
+        # Sin imagen, el servicio no se arranca.
+        image: ${{ matrix.base == 'PostgreSQL' && 'postgres:16' || '' }}
+        env:
+          POSTGRES_PASSWORD: pruebas
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 2s --health-retries 20
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+          cache-dependency-path: backend/constraints.txt
+      - run: pip install -c constraints.txt -e ".[dev]"
+      - run: ruff check
+      - run: mypy app
+        if: matrix.base == 'PostgreSQL'
+      - run: pytest -q -n auto
+        env:
+          TEST_DATABASE_URL: ${{ matrix.base == 'PostgreSQL' && 'postgresql+asyncpg://postgres:pruebas@127.0.0.1:5432/postgres' || '' }}
+
+  interfaz:
+    name: Interfaz
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE }}
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: backend/constraints.txt
+      - run: npm ci --ignore-scripts
+      - run: npm run check
+      - run: npm test
+      - run: pip install -c constraints.txt -e .
+        working-directory: backend
+      # Los tipos de la interfaz salen del contrato de la API: si uno cambia, el otro también.
+      - run: npm run api -- --check
+        env:
+          PYTHON: python
+
+  recorridos:
+    name: Recorridos · ${{ matrix.navegador }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { navegador: chromium, proyectos: --project=escritorio --project=teléfono }
+          - { navegador: webkit, proyectos: --project=safari }
+          - { navegador: firefox, proyectos: --project=firefox }
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE }}
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: backend/constraints.txt
+      - run: pip install -c constraints.txt -e .
+        working-directory: backend
+      - run: npm ci --ignore-scripts
+      - run: npx vite build
+      - run: npx playwright install --with-deps ${{ matrix.navegador }}
+      - run: npx playwright test ${{ matrix.proyectos }}
+        env:
+          E2E_ALL: "1"
+          PYTHON: python
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: recorridos-${{ matrix.navegador }}
+          path: |
+            frontend/playwright-report
+            frontend/node_modules/.cache/e2e
+          include-hidden-files: true
+          retention-days: 7
+
+  imagen:
+    name: Imagen
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Los dos ficheros de compose son válidos
+        run: |
+          docker compose config --quiet
+          SITE_ADDRESS=ejemplo.test docker compose -f compose.yaml -f compose.https.yaml config --quiet
+      - run: docker build --tag atalaya .
+      - name: Arranca sin privilegios, atiende y para limpia
+        run: |
+          docker run --detach --name atalaya --publish 127.0.0.1:8000:8000 \
+            --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges atalaya
+          estado() { docker inspect --format "{{.State.$1}}" atalaya; }
+          for _ in $(seq 60); do
+            [ "$(estado Health.Status)" = healthy ] && break
+            sleep 1
+          done
+          docker logs atalaya
+          web=http://127.0.0.1:8000
+          curl -fsS $web/ | grep --quiet '<title>Atalaya'
+          clave=$(curl -fsS $web/api/v1/auth/demo --json '{"client": "native"}' \
+            --header 'X-Atalaya-Client: native' | jq --exit-status --raw-output .token)
+          echo "::add-mask::$clave"
+          curl -fsS $web/api/v1/projects --header "Authorization: Bearer $clave" \
+            | jq --exit-status 'length == 7'
+          docker stop --timeout 10 atalaya
+          test "$(estado ExitCode)" = 0

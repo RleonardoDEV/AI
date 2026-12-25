@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- El fondo de la página (--surface en src/app.css): se ve al abrir y detrás de las barras. -->
+    <color name="background">#FFFFFFFF</color>
+</resources>

@@ -1,11 +1,18 @@
 from __future__ import annotations
 
+import json
+import re
+import tomllib
+from pathlib import Path
 from typing import ClassVar
 
 import pytest
 from pydantic import ValidationError
 
+from app.brand import APP_VERSION
 from app.config import AppEnv, Settings
+
+ROOT = Path(__file__).parents[2]
 
 
 def _settings(**overrides: object) -> Settings:
@@ -109,6 +116,45 @@ class TestEntra:
     def test_incomplete_is_refused(self, change: dict[str, object], message: str) -> None:
         with pytest.raises(ValueError, match=message):
             _settings(**{**self.GOOD, **change}).validate_runtime()
+
+
+class TestExampleFile:
+    """Copiar .env.example es el primer paso de cualquiera que instala esto."""
+
+    # Reservados para la conexión con SharePoint, que todavía no existe (docs/07).
+    FUTURE: ClassVar[set[str]] = {
+        "AZURE_SPA_CLIENT_ID",
+        "EMBEDDING_DIMENSIONS",
+        "EMBEDDING_MODEL",
+        "GRAPH_SCOPES",
+        "RETRIEVAL_PROVIDER",
+    }
+
+    def test_it_works_untouched(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        for name in Settings.model_fields:
+            monkeypatch.delenv(name.upper(), raising=False)
+        example = Settings(_env_file=ROOT / ".env.example")  # type: ignore[call-arg]
+        example.validate_runtime()
+        assert example == Settings(_env_file=None)  # type: ignore[call-arg]
+
+    def test_it_mentions_every_setting(self) -> None:
+        text = (ROOT / ".env.example").read_text(encoding="utf-8")
+        named = set(re.findall(r"^(?:# )?([A-Z_]+)=", text, re.MULTILINE))
+        assert {name.upper() for name in Settings.model_fields} - named == self.FUTURE
+
+    def test_empty_variables_count_as_not_set(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """Compose pasa «AUTH_PROVIDER=» como una variable vacía, no como una que falta."""
+        monkeypatch.setenv("AUTH_PROVIDER", "")
+        monkeypatch.setenv("SESSION_TTL_DAYS", "")
+        assert _settings().auth_provider is None
+        assert _settings().session_days == 30
+
+
+def test_the_version_is_the_same_everywhere() -> None:
+    """Servidor, interfaz y aplicación nativa se publican juntos, con una sola etiqueta."""
+    package = json.loads((ROOT / "frontend/package.json").read_text(encoding="utf-8"))
+    cargo = tomllib.loads((ROOT / "frontend/src-tauri/Cargo.toml").read_text(encoding="utf-8"))
+    assert package["version"] == cargo["package"]["version"] == APP_VERSION
 
 
 def test_what_is_not_built_yet_is_refused() -> None:

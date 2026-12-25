@@ -1,0 +1,45 @@
+# La parte nativa casi nunca cambia y tarda en compilarse: solo se comprueba cuando se toca.
+name: Aplicación de escritorio
+
+on:
+  push:
+    branches: ["**"]
+    paths:
+      - frontend/src-tauri/**
+      - .github/workflows/escritorio.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: escritorio-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  compila:
+    name: Compila en Linux
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: frontend/src-tauri
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends \
+            libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev
+      - run: rustup toolchain install stable --profile minimal --component clippy,rustfmt --no-self-update
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            frontend/src-tauri/target
+          key: escritorio-${{ hashFiles('frontend/src-tauri/Cargo.lock') }}
+      - run: cargo fmt --check
+      # La interfaz va dentro del ejecutable: para comprobar el código basta con que la carpeta esté.
+      - run: mkdir -p ../dist && cargo clippy --locked --all-targets -- --deny warnings

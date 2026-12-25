@@ -5,7 +5,7 @@
 # Con PostgreSQL, compose.yaml; y con un dominio propio y HTTPS, además compose.https.yaml.
 
 # La interfaz compilada es la misma en cualquier procesador: se hace una sola vez.
-FROM --platform=$BUILDPLATFORM node:22-slim AS web
+FROM --platform=$BUILDPLATFORM node:26-slim AS web
 WORKDIR /web
 COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci --ignore-scripts --no-audit --no-fund

@@ -33,6 +33,8 @@ class Settings(BaseSettings):
         env_file_encoding="utf-8",
         extra="ignore",
         case_sensitive=False,
+        # «AJUSTE=» sin nada detrás es no haberlo rellenado, no pedir un valor vacío.
+        env_ignore_empty=True,
     )
 
     app_env: AppEnv = AppEnv.LOCAL
@@ -82,7 +84,7 @@ class Settings(BaseSettings):
     embedding_dimensions: int = 1536
 
     # ── Base de datos ─────────────────────────────────────────────────
-    # SQLite permite arrancar sin Docker. En servidor, PostgreSQL (infra/).
+    # SQLite permite arrancar sin Docker. En servidor, PostgreSQL (compose.yaml).
     database_url: str = "sqlite+aiosqlite:///./data/atalaya.db"
 
     # ── Calendario ────────────────────────────────────────────────────

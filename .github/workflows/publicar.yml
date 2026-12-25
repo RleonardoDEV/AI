@@ -1,0 +1,207 @@
+# Publica una versión. Con el número ya puesto en el código (docs/SETUP.md):
+#
+#   git tag v1.0.0 && git push origin v1.0.0
+#
+# Pasa todas las comprobaciones, compila las aplicaciones, sube la imagen del servidor a ghcr.io
+# y deja un borrador de lanzamiento, para revisarlo antes de hacerlo público. Lanzado a mano solo
+# compila: las aplicaciones quedan en la propia ejecución y no se publica nada.
+name: Publicar versión
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  NODE: "26"
+
+jobs:
+  version:
+    name: Número de versión
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    outputs:
+      numero: ${{ steps.leer.outputs.numero }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      # Que los demás ficheros lleven el mismo número lo comprueban las pruebas del servidor.
+      - id: leer
+        run: |
+          numero=$(jq --exit-status --raw-output .version frontend/package.json)
+          if [ "$GITHUB_REF_TYPE" = tag ] && [ "$GITHUB_REF_NAME" != "v$numero" ]; then
+            echo "::error::La etiqueta es $GITHUB_REF_NAME y el código dice $numero"
+            exit 1
+          fi
+          echo "numero=$numero" >> "$GITHUB_OUTPUT"
+
+  comprobaciones:
+    name: Comprobaciones
+    needs: version
+    uses: ./.github/workflows/comprobaciones.yml
+
+  escritorio:
+    name: ${{ matrix.nombre }}
+    needs: comprobaciones
+    runs-on: ${{ matrix.sistema }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - nombre: Windows
+            sistema: windows-2025
+            opciones: --bundles nsis
+          # Un solo fichero para los Mac con procesador de Apple y de Intel.
+          - nombre: macOS
+            sistema: macos-26
+            opciones: --bundles dmg --target universal-apple-darwin
+          - nombre: Linux
+            sistema: ubuntu-24.04
+            opciones: --bundles deb,rpm,appimage
+          - nombre: Linux ARM
+            sistema: ubuntu-24.04-arm
+            opciones: --bundles deb,rpm,appimage
+    defaults:
+      run:
+        shell: bash
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE }}
+      - if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends \
+            libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf xdg-utils file
+      - run: rustup toolchain install stable --profile minimal --no-self-update
+      - if: runner.os == 'macOS'
+        run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
+      - run: npm ci --ignore-scripts
+      - run: npx tauri build --ci ${{ matrix.opciones }}
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Atalaya para ${{ matrix.nombre }}
+          if-no-files-found: error
+          path: |
+            frontend/src-tauri/target/**/bundle/nsis/*.exe
+            frontend/src-tauri/target/**/bundle/dmg/*.dmg
+            frontend/src-tauri/target/**/bundle/deb/*.deb
+            frontend/src-tauri/target/**/bundle/rpm/*.rpm
+            frontend/src-tauri/target/**/bundle/appimage/*.AppImage
+
+  android:
+    name: Android
+    needs: [version, comprobaciones]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE }}
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+      - run: |
+          rustup toolchain install stable --profile minimal --no-self-update \
+            --target aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android
+      - run: npm ci --ignore-scripts
+      - name: Clave de firma
+        env:
+          CLAVE: ${{ secrets.ANDROID_KEYSTORE }}
+          ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          CONTRASENA: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -z "$CLAVE" ]; then
+            echo "::warning::Sin el secreto ANDROID_KEYSTORE se firma con una clave de pruebas"
+            exit 0
+          fi
+          base64 --decode <<< "$CLAVE" > "$RUNNER_TEMP/clave.jks"
+          printf 'storeFile=%s\nkeyAlias=%s\npassword=%s\n' \
+            "$RUNNER_TEMP/clave.jks" "$ALIAS" "$CONTRASENA" > src-tauri/gen/android/keystore.properties
+      - run: |
+          export NDK_HOME="$ANDROID_NDK_LATEST_HOME"
+          npx tauri android build --ci --apk --target aarch64 --target armv7 --target x86_64
+          mv src-tauri/gen/android/app/build/outputs/apk/universal/release/app-universal-release.apk \
+            "Atalaya_${NUMERO}_android.apk"
+        env:
+          NUMERO: ${{ needs.version.outputs.numero }}
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Atalaya para Android
+          if-no-files-found: error
+          path: frontend/*.apk
+
+  imagen:
+    name: Imagen del servidor · ${{ matrix.procesador }}
+    needs: [version, comprobaciones]
+    runs-on: ${{ matrix.sistema }}
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      matrix:
+        include:
+          - { procesador: amd64, sistema: ubuntu-24.04 }
+          - { procesador: arm64, sistema: ubuntu-24.04-arm }
+    env:
+      ETIQUETA: ${{ needs.version.outputs.numero }}-${{ matrix.procesador }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: docker build --tag atalaya .
+      - if: github.ref_type == 'tag'
+        env:
+          CLAVE: ${{ github.token }}
+        run: |
+          imagen="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/atalaya:$ETIQUETA"
+          docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin <<< "$CLAVE"
+          docker tag atalaya "$imagen"
+          docker push "$imagen"
+
+  lanzamiento:
+    name: Borrador de lanzamiento
+    if: github.ref_type == 'tag'
+    needs: [version, escritorio, android, imagen]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      packages: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      NUMERO: ${{ needs.version.outputs.numero }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: descargas
+      - name: Una sola imagen para los dos procesadores
+        run: |
+          imagen="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/atalaya"
+          docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin <<< "$GH_TOKEN"
+          docker buildx imagetools create --tag "$imagen:$NUMERO" --tag "$imagen:latest" \
+            "$imagen:$NUMERO-amd64" "$imagen:$NUMERO-arm64"
+      - name: Borrador con las aplicaciones y sus sumas de comprobación
+        run: |
+          mkdir ficheros
+          find descargas -type f -exec mv --target-directory ficheros {} +
+          (cd ficheros && sha256sum -- * > SHA256SUMS.txt)
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --draft \
+            --title "Atalaya $NUMERO" --generate-notes ficheros/*

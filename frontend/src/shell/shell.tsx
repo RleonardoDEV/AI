@@ -43,7 +43,8 @@ export function Shell() {
       <div className="min-h-dvh sm:grid sm:grid-cols-[4rem_minmax(0,1fr)] lg:grid-cols-[14.5rem_minmax(0,1fr)_auto]">
         <Sidebar />
         <div className="min-w-0 border-line bg-surface sm:border-s">
-          <header className="sticky top-0 z-20">
+          {/* En un teléfono con muesca, la página pasa por debajo de la hora y la batería. */}
+          <header className="sticky top-0 z-20 bg-surface pt-[env(safe-area-inset-top)]">
             <Offline />
           </header>
           <Banner />

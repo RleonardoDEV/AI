@@ -47,7 +47,7 @@ def _cheap_passwords() -> None:
 
 
 # SQLite por defecto. Con esta variable, las mismas pruebas sobre PostgreSQL.
-SERVER = os.environ.get("TEST_DATABASE_URL")
+SERVER = os.environ.get("TEST_DATABASE_URL") or None
 
 
 def _open(name: Path | str) -> Database:
