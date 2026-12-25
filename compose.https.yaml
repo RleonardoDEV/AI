@@ -1,0 +1,33 @@
+# Lo que cambia al publicarla con un dominio propio. Caddy pide y renueva el certificado.
+# Con SITE_ADDRESS=proyectos.ejemplo.com en .env:
+#   docker compose -f compose.yaml -f compose.https.yaml up -d --build
+# El dominio tiene que apuntar a este servidor, con los puertos 80 y 443 abiertos.
+services:
+  db:
+    ports: !reset []
+
+  app:
+    environment:
+      APP_ENV: production
+      PUBLIC_URL: https://${SITE_ADDRESS:?pon en SITE_ADDRESS el dominio, sin https}
+      # Solo Caddy llega hasta la aplicación: lo que dice de quién llama es de fiar.
+      FORWARDED_ALLOW_IPS: "*"
+    ports: !reset []
+
+  proxy:
+    image: caddy:2-alpine
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./infra/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy:/data
+    depends_on:
+      - app
+    restart: unless-stopped
+
+volumes:
+  caddy:

@@ -1,6 +1,6 @@
 [project]
 name = "ai-pm-assistant"
-version = "0.1.0"
+dynamic = ["version"]
 description = "AI Project Manager Assistant - backend"
 requires-python = ">=3.11"
 dependencies = [
@@ -27,7 +27,6 @@ dependencies = [
     "pypdf>=5.1",
     "pyyaml>=6.0",
     "structlog>=24.4",
-    "pgvector>=0.3",
     "tzdata>=2024.2",
 ]
 
@@ -49,6 +48,9 @@ dev = [
 [build-system]
 requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
+
+[tool.setuptools.dynamic]
+version = { attr = "app.brand.APP_VERSION" }
 
 [tool.setuptools.packages.find]
 include = ["app*"]
@@ -86,7 +88,7 @@ disallow_untyped_defs = true
 
 [[tool.mypy.overrides]]
 module = [
-    "openpyxl.*", "msal.*", "pgvector.*", "reportlab.*", "pptx.*", "docx.*", "argon2.*",
+    "openpyxl.*", "msal.*", "reportlab.*", "pptx.*", "docx.*", "argon2.*",
     "lxml.*",
 ]
 ignore_missing_imports = true

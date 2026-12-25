@@ -34,6 +34,7 @@ from app.observability.access import AccessLog
 from app.observability.logging import configure_logging
 from app.services.maintenance import maintenance_loop
 from app.services.routine_runs import routine_loop
+from app.stopping import on_stop_signal
 from app.web import mount_web
 
 log = structlog.get_logger(__name__)
@@ -71,7 +72,8 @@ def create_app(context: AppContext | None = None, *, background: bool = True) ->
         await _prepare_setup_code(ctx)
         loops = (maintenance_loop, routine_loop) if background else ()
         workers = [asyncio.create_task(loop(ctx)) for loop in loops]
-        yield
+        with on_stop_signal(ctx.events.close):
+            yield
         for worker in workers:
             worker.cancel()
             with contextlib.suppress(asyncio.CancelledError):

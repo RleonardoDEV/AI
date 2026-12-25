@@ -12,6 +12,7 @@ from collections import defaultdict
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
+from typing import TypeAlias
 
 _QUEUE_SIZE = 200
 
@@ -26,14 +27,21 @@ class Event:
     user_id: uuid.UUID | None = None
 
 
+# Lo que falta por entregar a un cliente. `None` = no habrá más: el servidor se para.
+Queue: TypeAlias = asyncio.Queue[Event | None]
+
+
 class EventBus:
     def __init__(self) -> None:
-        self._subscribers: dict[uuid.UUID, set[asyncio.Queue[Event]]] = defaultdict(set)
+        self._subscribers: dict[uuid.UUID, set[Queue]] = defaultdict(set)
+        self._is_closed = False
 
     @contextmanager
-    def subscribe(self, tenant_id: uuid.UUID) -> Iterator[asyncio.Queue[Event]]:
-        queue: asyncio.Queue[Event] = asyncio.Queue(maxsize=_QUEUE_SIZE)
+    def subscribe(self, tenant_id: uuid.UUID) -> Iterator[Queue]:
+        queue: Queue = asyncio.Queue(maxsize=_QUEUE_SIZE)
         self._subscribers[tenant_id].add(queue)
+        if self._is_closed:
+            queue.put_nowait(None)
         try:
             yield queue
         finally:
@@ -45,6 +53,22 @@ class EventBus:
                 queue.put_nowait(event)
             except asyncio.QueueFull:
                 # Un cliente colgado no puede frenar al resto: que recargue todo.
-                while not queue.empty():
-                    queue.get_nowait()
+                _empty(queue)
                 queue.put_nowait(Event("resync"))
+
+    def close(self) -> None:
+        """Entrega lo pendiente y despide a todos.
+
+        Un canal abierto no termina solo, y el servidor los espera al parar.
+        """
+        self._is_closed = True
+        for queues in self._subscribers.values():
+            for queue in queues:
+                if queue.full():
+                    _empty(queue)
+                queue.put_nowait(None)
+
+
+def _empty(queue: Queue) -> None:
+    while not queue.empty():
+        queue.get_nowait()

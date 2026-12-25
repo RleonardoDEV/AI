@@ -1,0 +1,5 @@
+{$SITE_ADDRESS} {
+	# El navegador recuerda durante un año que a este dominio solo se entra por HTTPS.
+	header Strict-Transport-Security "max-age=31536000"
+	reverse_proxy app:8000
+}

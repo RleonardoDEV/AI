@@ -1,0 +1,88 @@
+# Versiones exactas con las que se prueba y se construye la imagen.
+#   pip install -c constraints.txt -e ".[dev]"
+# Para ponerlas al día:
+#   uv pip compile --universal --python-version 3.11 --all-extras --no-emit-package ai-pm-assistant \
+#     --no-header --annotation-style line --upgrade -o constraints.txt pyproject.toml
+# y volver a poner estas líneas delante.
+aiosqlite==0.22.1         # via ai-pm-assistant (pyproject.toml)
+alembic==1.20.1           # via ai-pm-assistant (pyproject.toml)
+annotated-doc==0.0.7      # via fastapi
+annotated-types==0.8.0    # via pydantic
+anthropic==2.25.0         # via ai-pm-assistant (pyproject.toml)
+anyio==4.16.0             # via anthropic, fastapi, httpx, httpx2, starlette, watchfiles
+argon2-cffi==25.1.0       # via ai-pm-assistant (pyproject.toml)
+argon2-cffi-bindings==26.2.0  # via argon2-cffi
+ast-serialize==0.13.1     # via mypy
+asyncpg==0.32.0           # via ai-pm-assistant (pyproject.toml)
+certifi==2026.11.20       # via httpcore, httpx, requests
+cffi==2.1.1               # via argon2-cffi-bindings, cryptography
+charset-normalizer==3.5.3  # via reportlab, requests
+click==8.5.1              # via uvicorn
+colorama==0.4.6 ; sys_platform == 'win32'  # via pytest
+cryptography==51.0.1      # via msal, pyjwt, ai-pm-assistant (pyproject.toml)
+dnspython==2.9.2          # via email-validator
+docstring-parser==0.18.0  # via anthropic
+email-validator==2.4.0    # via ai-pm-assistant (pyproject.toml)
+et-xmlfile==2.0.0         # via openpyxl
+execnet==2.1.2            # via pytest-xdist
+fastapi==0.168.5          # via ai-pm-assistant (pyproject.toml)
+greenlet==3.5.6           # via sqlalchemy
+h11==0.16.0               # via httpcore, httpcore2, uvicorn
+httpcore==1.0.9           # via httpx
+httpcore2==2.18.2 ; sys_platform != 'emscripten'  # via httpx2
+httptools==0.9.0          # via uvicorn
+httpx==0.29.0             # via respx, ai-pm-assistant (pyproject.toml)
+httpx2==2.18.2            # via anthropic
+httpx2-jsfetch==1.0 ; python_full_version >= '3.12' and sys_platform == 'emscripten'  # via httpx2
+idna==3.22                # via anyio, email-validator, httpx, httpx2, requests
+iniconfig==2.3.1          # via pytest
+jiter==0.21.0             # via anthropic
+librt==0.17.0 ; platform_python_implementation != 'PyPy'  # via mypy
+lxml==6.2.1               # via python-docx, python-pptx
+mako==1.4.3               # via alembic
+markupsafe==3.0.4         # via mako
+msal==1.40.0              # via ai-pm-assistant (pyproject.toml)
+mypy==2.5.0               # via ai-pm-assistant (pyproject.toml)
+mypy-extensions==1.2.0    # via librt, mypy
+numpy==2.4.6 ; python_full_version < '3.12'  # via ai-pm-assistant (pyproject.toml)
+numpy==2.5.5 ; python_full_version >= '3.12'  # via ai-pm-assistant (pyproject.toml)
+openpyxl==3.1.5           # via ai-pm-assistant (pyproject.toml)
+opentelemetry-api==1.46.2  # via anthropic, fastapi
+packaging==26.4           # via pytest
+pathspec==1.1.1           # via mypy
+pillow==13.0.0            # via python-pptx, reportlab, ai-pm-assistant (pyproject.toml)
+pluggy==1.7.0             # via pytest, pytest-xdist
+pycparser==3.12 ; implementation_name != 'PyPy'  # via cffi
+pydantic==2.14.4          # via anthropic, fastapi, pydantic-settings, ai-pm-assistant (pyproject.toml)
+pydantic-core==2.50.5     # via pydantic
+pydantic-settings==2.16.4  # via ai-pm-assistant (pyproject.toml)
+pygments==2.21.1          # via pytest
+pyjwt==2.15.1             # via msal, ai-pm-assistant (pyproject.toml)
+pypdf==7.4.2              # via ai-pm-assistant (pyproject.toml)
+pytest==9.2.0             # via pytest-asyncio, pytest-xdist, ai-pm-assistant (pyproject.toml)
+pytest-asyncio==1.5.0     # via ai-pm-assistant (pyproject.toml)
+pytest-xdist==3.9.0       # via ai-pm-assistant (pyproject.toml)
+python-docx==1.2.0        # via ai-pm-assistant (pyproject.toml)
+python-dotenv==1.2.4      # via pydantic-settings, uvicorn
+python-multipart==0.0.37  # via ai-pm-assistant (pyproject.toml)
+python-pptx==1.0.2        # via ai-pm-assistant (pyproject.toml)
+pyyaml==6.0.5             # via uvicorn, ai-pm-assistant (pyproject.toml)
+reportlab==5.2.0          # via ai-pm-assistant (pyproject.toml)
+requests==2.34.2          # via msal
+respx==0.23.1             # via ai-pm-assistant (pyproject.toml)
+ruff==0.17.8              # via ai-pm-assistant (pyproject.toml)
+sniffio==1.3.1            # via anthropic
+sqlalchemy==2.1.10        # via alembic, ai-pm-assistant (pyproject.toml)
+starlette==1.11.2         # via fastapi
+structlog==26.1.0         # via ai-pm-assistant (pyproject.toml)
+truststore==0.10.5 ; sys_platform != 'emscripten'  # via anthropic, httpcore2, httpx2
+types-pyyaml==6.0.12.20261223  # via ai-pm-assistant (pyproject.toml)
+typing-extensions==4.16.0  # via alembic, anthropic, anyio, fastapi, httpx2, mypy, opentelemetry-api, pydantic, pydantic-core, pydantic-settings, pytest-asyncio, python-docx, python-pptx, sqlalchemy, starlette, typing-inspection
+typing-inspection==0.4.5  # via fastapi, pydantic, pydantic-settings
+tzdata==2026.6            # via ai-pm-assistant (pyproject.toml)
+urllib3==2.8.1            # via requests
+uvicorn==0.58.0           # via ai-pm-assistant (pyproject.toml)
+uvloop==0.24.0 ; platform_python_implementation != 'PyPy' and sys_platform != 'cygwin' and sys_platform != 'win32'  # via uvicorn
+watchfiles==1.3.0         # via uvicorn
+websockets==17.4          # via uvicorn
+xlsxwriter==3.3.7         # via python-pptx

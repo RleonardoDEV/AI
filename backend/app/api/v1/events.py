@@ -14,7 +14,6 @@ from app.auth.deps import CurrentUser, Principal
 from app.authz.projects import visible_projects
 from app.context import AppContext, Ctx, Db
 from app.models import Project
-from app.services.events import Event
 
 router = APIRouter(tags=["eventos"])
 
@@ -41,11 +40,13 @@ async def _stream(
         yield sse("ready", {})
         while not await request.is_disconnected():
             try:
-                event: Event = await asyncio.wait_for(queue.get(), _KEEPALIVE_SECONDS)
+                event = await asyncio.wait_for(queue.get(), _KEEPALIVE_SECONDS)
             except TimeoutError:
                 # Mantiene viva la conexión a través de proxies intermedios.
                 yield ": ping\n\n"
                 continue
+            if event is None:
+                return
             if event.user_id not in (None, principal.user.id):
                 continue
             if event.project_id and not await _can_see(context, principal, event.project_id):

@@ -1,0 +1,16 @@
+*
+!backend/app
+!backend/pyproject.toml
+!backend/constraints.txt
+!frontend
+frontend/node_modules
+frontend/dist
+frontend/src-tauri
+frontend/brand
+frontend/e2e
+frontend/playwright-report
+**/__pycache__
+**/*.test.ts
+**/*.test.tsx
+**/.env*
+**/.DS_Store
