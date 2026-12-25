@@ -1,0 +1,79 @@
+# Rutinas listas para usar. Cada una es una rutina normal: se puede cambiar antes de guardarla.
+# needs_project: solo tiene sentido sobre un proyecto concreto.
+
+- key: weekly_report
+  name: Informe semanal
+  description: Cada lunes a primera hora, un informe con lo que ha cambiado, para todo el equipo.
+  needs_project: true
+  trigger: {kind: calendar, every: week, weekday: 0, at: "08:00"}
+  action: {kind: report, template: weekly, to: team}
+
+- key: committee_report
+  name: Informe para el comité
+  description: El último día laborable del mes, el informe de seguimiento listo para revisar.
+  needs_project: true
+  trigger: {kind: calendar, every: month, day: 0, at: "09:00"}
+  action: {kind: report, template: steering, to: lead}
+
+- key: portfolio_report
+  name: Estado de la cartera
+  description: Cada viernes por la tarde, cómo queda cada proyecto antes del fin de semana.
+  needs_project: false
+  trigger: {kind: calendar, every: week, weekday: 4, at: "15:00"}
+  action: {kind: report, template: portfolio, to: me}
+
+- key: stuck_tasks
+  name: Bloqueos que se alargan
+  description: Avisa a quien dirige el proyecto cuando una tarea lleva tres días parada.
+  needs_project: false
+  trigger: {kind: blocked, days: 3}
+  action: {kind: notify, to: lead}
+
+- key: due_soon
+  name: Vencen pronto
+  description: Dos días antes de que venza una tarea, se lo recuerda a su responsable.
+  needs_project: false
+  trigger: {kind: due, days: 2}
+  action: {kind: notify, to: owner}
+
+- key: late_tasks
+  name: Tareas vencidas
+  description: Al día siguiente de vencer, avisa a su responsable para que ponga una fecha nueva.
+  needs_project: false
+  trigger: {kind: overdue, days: 1}
+  action: {kind: notify, to: owner, message: "Si ya está hecha, ciérrala. Si no, ponle una fecha nueva."}
+
+- key: late_decisions
+  name: Decisiones sin tomar
+  description: Cuando pasa la fecha de una decisión y sigue pendiente, avisa a quien debe tomarla.
+  needs_project: false
+  trigger: {kind: undecided, days: 1}
+  action: {kind: notify, to: owner}
+
+- key: at_risk
+  name: Proyecto en riesgo
+  description: Te avisa en cuanto un proyecto pasa a estar en riesgo o peor.
+  needs_project: false
+  trigger: {kind: health, level: ORANGE}
+  action: {kind: notify, to: me}
+
+- key: schedule_slipping
+  name: Ritmo por debajo del plan
+  description: Te avisa cuando el SPI de un proyecto baja de 0,90.
+  needs_project: false
+  trigger: {kind: kpi, kpi: spi, op: below, value: 0.9}
+  action: {kind: notify, to: me}
+
+- key: update_progress
+  name: Poner al día el avance
+  description: Los jueves recuerda al equipo que actualice sus tareas antes de la reunión.
+  needs_project: true
+  trigger: {kind: calendar, every: week, weekday: 3, at: "16:00"}
+  action: {kind: notify, to: team, message: "Pon al día el avance de tus tareas antes de la reunión de mañana."}
+
+- key: risk_review
+  name: Revisión mensual de riesgos
+  description: El primer día de cada mes añade al plan la revisión del registro de riesgos.
+  needs_project: true
+  trigger: {kind: calendar, every: month, day: 1, at: "08:00"}
+  action: {kind: task, title: "Revisar el registro de riesgos", due_in: 5}

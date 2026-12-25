@@ -11,10 +11,11 @@ import calendar
 import datetime as dt
 import re
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 from app.assistant import spanish
+from app.assistant.routine_words import is_unsupported, read_routine
 from app.assistant.toolbox import ALL, Scoped, Toolbox
 from app.assistant.tools.figures import find_kpi
 from app.charts.suggest import suggest_chart
@@ -308,15 +309,45 @@ def _report(r: Reading) -> Plan | None:
         asks and r.has(r"informes?|reportes?|presentacion\w*|diapositivas|powerpoint")
     ):
         return None
-    key = next((name for name, pattern in _TEMPLATES if r.has(pattern)), "weekly")
-    if r.item is None and key in ("weekly", "steering"):
-        key = "portfolio"
-    args: dict[str, Any] = {"template": key, "projects": [r.project]}
+    args: dict[str, Any] = {"template": _template(r), "projects": [r.project]}
     if days := next((n for n, pattern in _PERIODS if r.has(pattern)), None):
         args["days"] = days
     return Plan(
         (Step("propose_report", args),),
         ("¿Qué es lo más urgente?", "¿Qué ha cambiado esta semana?"),
+    )
+
+
+def _template(r: Reading) -> str:
+    key = next((name for name, pattern in _TEMPLATES if r.has(pattern)), "weekly")
+    return "portfolio" if r.item is None and key in ("weekly", "steering") else key
+
+
+def _routine(r: Reading) -> Plan | None:
+    """«Avísame cuando…», «cada lunes envíame el informe semanal»."""
+    if is_unsupported(r.raw):
+        return Plan(
+            say="Las rutinas se repiten cada día laborable, cada semana o cada mes. "
+            "Dímelo con uno de esos ritmos y te la preparo.",
+            follow_ups=("Cada lunes envíame el informe semanal",),
+        )
+
+    def kpi_in(text: str) -> str | None:
+        found = _kpi(replace(r, text=text))
+        return found.key if found else None
+
+    found = read_routine(r.raw, find_kpi=kpi_in, template=lambda _: _template(r))
+    if found is None:
+        return None
+    trigger, action = found
+    is_shared = action["kind"] == "task" or action.get("to") in ("team", "lead")
+    needs_one = trigger["kind"] == "calendar" or action["kind"] != "notify"
+    if r.item is None and is_shared and needs_one:
+        return _ask_project(r)
+    args = {"trigger": trigger, "action": action, "project": r.project}
+    return Plan(
+        (Step("propose_routine", args),),
+        ("¿Qué tareas están bloqueadas?", "¿Qué alertas hay abiertas?"),
     )
 
 
@@ -819,6 +850,7 @@ def _small_talk(r: Reading) -> Plan | None:
 # De lo más concreto a lo más general: gana la primera que reconoce la pregunta.
 _RULES: tuple[Callable[[Reading], Plan | None], ...] = (
     _small_talk,
+    _routine,
     _propose,
     _report,
     _simulate,

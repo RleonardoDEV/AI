@@ -33,7 +33,7 @@ from app.assistant.plans import (
     outline_with_model,
     schedule_outline,
 )
-from app.assistant.proposals import CreateReport, Proposal, Replan
+from app.assistant.proposals import CreateReport, CreateRoutine, Proposal, Replan
 from app.assistant.toolbox import ChartItem, Toolbox
 from app.auth.deps import CurrentUser, Principal, Writer
 from app.authz.projects import list_projects, require_project
@@ -57,6 +57,7 @@ from app.services.conversations import (
 )
 from app.services.kpis import workspace_kpis
 from app.services.mutations import commit_change, editable_project
+from app.services.routines import create_routine
 from app.services.workspace import WorkspaceSettings
 
 log = structlog.get_logger(__name__)
@@ -426,6 +427,8 @@ async def _apply(proposal: Proposal, principal: Principal, context: AppContext, 
     project_id, item = proposal.project_id, proposal.item
     if isinstance(item, CreateReport):
         return str((await add_report(item.body, principal, context, db)).id)
+    if isinstance(item, CreateRoutine):
+        return str((await create_routine(context, db, principal, item.body)).id)
     if project_id is None:
         raise ConflictError("La propuesta no dice de qué proyecto es.")
     if isinstance(item, Replan):

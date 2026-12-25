@@ -33,7 +33,8 @@ class Database:
     def __init__(self, url: str, *, echo: bool = False) -> None:
         parsed = make_url(url)
         self.is_sqlite = parsed.get_backend_name() == "sqlite"
-        kwargs: dict[str, Any] = {"echo": echo}
+        # Los valores llevan textos de personas: un error de la base no los saca al registro.
+        kwargs: dict[str, Any] = {"echo": echo, "hide_parameters": True}
         if self.is_sqlite:
             if parsed.database in (None, "", ":memory:"):
                 # Una base en memoria vive en una sola conexión.

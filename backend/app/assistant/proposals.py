@@ -24,6 +24,7 @@ from app.schemas.domain import (
     TaskStatus,
 )
 from app.schemas.inputs import RegisterIn, ReportIn, RiskIn, TaskIn, TaskPatch
+from app.schemas.routines import RoutineIn
 
 
 class _Item(BaseModel):
@@ -66,6 +67,13 @@ class CreateReport(_Item):
     body: ReportIn
 
 
+class CreateRoutine(_Item):
+    """Rutina nueva: un aviso, un informe o una tarea que se repite sola."""
+
+    kind: Literal["create_routine"] = "create_routine"
+    body: RoutineIn
+
+
 class Replan(_Item):
     """Reajuste del plan. Al aplicarlo se vuelve a calcular con las mismas opciones."""
 
@@ -81,7 +89,7 @@ ProjectChange = Annotated[
     CreateTask | UpdateTask | CreateRisk | CreateRegister, Field(discriminator="kind")
 ]
 ProposalItem = Annotated[
-    CreateTask | UpdateTask | CreateRisk | CreateRegister | CreateReport | Replan,
+    CreateTask | UpdateTask | CreateRisk | CreateRegister | CreateReport | CreateRoutine | Replan,
     Field(discriminator="kind"),
 ]
 
@@ -98,7 +106,7 @@ class Proposal(BaseModel):
     details: list[tuple[str, str]]
     item: ProposalItem
     status: Literal["pending", "applied"] = "pending"
-    # Código del elemento creado o cambiado. En un informe, su identificador.
+    # Código del elemento creado o cambiado. En un informe o una rutina, su identificador.
     result: str | None = None
 
     @field_serializer("item")

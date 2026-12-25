@@ -22,6 +22,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.context import AppContext
 from app.dev.demo.papers import PAPERS, Paper
 from app.dev.demo.portfolio import CARMEN, STORIES
+from app.dev.demo.routines import add_routines
 from app.dev.demo.story import Story, Timeline
 from app.dev.demo.talk import AUTHORS, add_talk
 from app.ingestion.documents.extract import kind_of, read_document
@@ -408,6 +409,8 @@ async def create_demo(context: AppContext, db: AsyncSession) -> tuple[Tenant, Ap
         # Entre proyectos se cede el turno: son cientos de filas seguidas.
         await asyncio.sleep(0)
     await _announce_alerts(db, created)
+    children = {s.code: item.children for s, item in zip(STORIES, projects, strict=True)}
+    await add_routines(context, db, created, people, children, today)
     await add_talk(db, created, people, today)
     return tenant, visitor
 

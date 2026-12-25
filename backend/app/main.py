@@ -31,6 +31,7 @@ from app.migrate import upgrade_database
 from app.models import AppUser, Tenant
 from app.observability.logging import configure_logging
 from app.services.maintenance import maintenance_loop
+from app.services.routine_runs import routine_loop
 from app.web import mount_web
 
 log = structlog.get_logger(__name__)
@@ -63,9 +64,10 @@ def create_app(context: AppContext | None = None, *, background: bool = True) ->
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
         await upgrade_database(ctx.db)
         await _prepare_setup_code(ctx)
-        worker = asyncio.create_task(maintenance_loop(ctx)) if background else None
+        loops = (maintenance_loop, routine_loop) if background else ()
+        workers = [asyncio.create_task(loop(ctx)) for loop in loops]
         yield
-        if worker is not None:
+        for worker in workers:
             worker.cancel()
             with contextlib.suppress(asyncio.CancelledError):
                 await worker

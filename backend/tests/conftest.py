@@ -94,7 +94,7 @@ async def database(tmp_path: Path, blank_file: Path) -> AsyncIterator[Database]:
     """SQLite por defecto. Con TEST_DATABASE_URL, un esquema propio en PostgreSQL."""
     url = os.environ.get("TEST_DATABASE_URL")
     if url is None:
-        db = _open(shutil.copy(blank_file, tmp_path / "test.db"))
+        db = _open(Path(shutil.copy(blank_file, tmp_path / "test.db")))
         yield db
         await db.dispose()
         return
@@ -136,7 +136,7 @@ async def demo(
         yield anon.use(await anon.post("/auth/demo", {"client": "native"}, expect=201))
         return
     path, session = demo_file
-    db = _open(shutil.copy(path, tmp_path / "demo.db"))
+    db = _open(Path(shutil.copy(path, tmp_path / "demo.db")))
     api = _client(_context(db))
     yield api.use(session)
     await api.http.aclose()

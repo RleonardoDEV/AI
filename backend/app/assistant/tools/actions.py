@@ -5,10 +5,11 @@ from __future__ import annotations
 from functools import lru_cache
 
 import anyio.to_thread
-from pydantic import Field, model_validator
+from pydantic import Field, ValidationError, model_validator
 
 from app.assistant.proposals import (
     CreateReport,
+    CreateRoutine,
     ProjectChange,
     Proposal,
     UpdateTask,
@@ -33,12 +34,17 @@ from app.charts.engine import run_chart
 from app.charts.fields import datasets
 from app.charts.library import chart_library
 from app.charts.spec import ChartSpec
+from app.errors import AppError
 from app.intelligence.grading import plural
 from app.intelligence.kpi.catalog import builtin_kpis
+from app.intelligence.routines import describe_action, describe_trigger
 from app.models import Project
 from app.reports.templates import report_templates
 from app.schemas.inputs import Audience, ReportDays, ReportIn, ReportTitle
+from app.schemas.routines import Action, RoutineIn, RoutineName, Trigger
 from app.services.charts import chart_source
+from app.services.kpis import workspace_kpis
+from app.services.routines import check_routine, default_name
 
 MAX_CHARTS = 4
 MAX_PROPOSALS = 10
@@ -272,6 +278,82 @@ async def propose_report(box: Toolbox, args: ReportArgs) -> ToolOutput:
                 f"{label}, con la plantilla «{template.name}». Confírmalo para crearlo: después "
                 "podrás editarlo y descargarlo.",
                 place or PORTFOLIO,
+                RECOMMENDATION,
+                value=details,
+            )
+        ]
+    )
+
+
+class RoutineArgs(ToolArgs):
+    trigger: Trigger = Field(description="Cuándo: por calendario o al cumplirse algo.")
+    action: Action = Field(description="Qué se hace entonces.")
+    project: str | None = Field(
+        default=None,
+        description="Código de proyecto. Vacío = el que está abierto o, si no hay, todos. "
+        "'*' = todos.",
+    )
+    name: RoutineName | None = Field(default=None, description="Vacío = se pone uno solo.")
+
+
+@tool(
+    "propose_routine",
+    "Preparando una rutina",
+    """Prepara una rutina para que quien pregunta la confirme: algo que la aplicación hará sola
+    cada cierto tiempo (cada lunes, cada mes) o cuando se cumpla una condición (una tarea
+    bloqueada varios días, algo que vence, un KPI que cruza un valor, un proyecto en riesgo).
+    Puede avisar, crear un informe o añadir una tarea. Úsala cuando pidan que algo se repita o
+    que se les avise en el futuro.""",
+    RoutineArgs,
+)
+async def propose_routine(box: Toolbox, args: RoutineArgs) -> ToolOutput:
+    if len(box.proposals) >= MAX_PROPOSALS:
+        raise ToolInputError("Son demasiadas propuestas para una sola respuesta.")
+    chosen = _chosen(box, [args.project] if args.project else [])
+    project = chosen[0] if chosen else None
+    try:
+        body = RoutineIn(
+            name=args.name,
+            project_id=project.id if project else None,
+            trigger=args.trigger,
+            action=args.action,
+        )
+    except ValidationError as error:
+        raise ToolInputError(str(error.errors()[0]["ctx"]["error"])) from error
+    async with box.context.db.sessions() as db:
+        try:
+            await check_routine(db, box.principal, body)
+        except AppError as error:
+            raise ToolInputError(error.message) from error
+        kpis = await workspace_kpis(db, box.principal.tenant.id)
+    currency = project.currency if project else box.settings.currency
+    templates = {t.key: t.name for t in report_templates().values()}
+    when = describe_trigger(body.trigger, kpis, currency)
+    then = describe_action(body.action, templates)
+    name = body.name or default_name(body.trigger, body.action, kpis)
+    details = [
+        ("Cuándo", when),
+        ("Qué hace", f"{then[0].upper()}{then[1:]}"),
+        ("Proyecto", project.name if project else f"Todos ({len(box.projects)})"),
+    ]
+    label = f"Crear la rutina «{name}»"
+    box.proposals.append(
+        Proposal(
+            id=f"p{len(box.proposals) + 1}",
+            project_id=project.id if project else None,
+            project=project.name if project else "Cartera",
+            title=label,
+            details=details,
+            # Entera, con los valores por defecto: es lo que se guarda y se vuelve a leer.
+            item=CreateRoutine(body=RoutineIn.model_validate(body.model_dump())),
+        )
+    )
+    place = Place("Rutinas", "/routines", kind="engine")
+    return ToolOutput(
+        [
+            box.say(
+                f"{when}, {then}. Confírmalo para activarla: podrás pausarla cuando quieras.",
+                place,
                 RECOMMENDATION,
                 value=details,
             )
