@@ -75,7 +75,9 @@ def _tasks(analysis: ProjectAnalysis) -> list[AttentionItem]:
                 )
             )
         elif late > 0:
-            where = " y está en la ruta crítica" if current.critical else ""
+            where = ""
+            if current.critical:
+                where = ", está en la ruta crítica" if chain else " y está en la ruta crítica"
             items.append(
                 AttentionItem(
                     kind="milestone_overdue" if task.milestone else "overdue",

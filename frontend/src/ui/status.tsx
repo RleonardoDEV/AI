@@ -217,13 +217,15 @@ export function Delta({
   currency?: string | undefined;
 }) {
   if (kpi.delta === null || kpi.delta === undefined) return null;
-  if (kpi.delta === 0) return <span className="text-ink-2 text-sm">sin cambios</span>;
+  const text = change(kpi.delta, kpi.unit, currency);
+  // Una variación que se queda en cero al redondear no ha ido a ninguna parte.
+  if (!/[1-9]/.test(text)) return <span className="text-ink-2 text-sm">sin cambios</span>;
   const tone =
     kpi.is_improving === null ? "var(--ink-2)" : kpi.is_improving ? "var(--good)" : "var(--critical)";
   return (
     <span className="inline-flex items-center gap-1 whitespace-nowrap text-ink-2 text-sm">
       <Arrow up={kpi.delta > 0} tone={tone} />
-      {change(kpi.delta, kpi.unit, currency)}
+      {text}
       {kpi.is_improving !== null && (
         <span className="sr-only">
           {kpi.is_improving ? ", a mejor" : ", a peor"} respecto a la semana anterior

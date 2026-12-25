@@ -5,6 +5,9 @@ import { HEALTH } from "@/lib/labels";
 import { StatusIcon } from "./icons";
 import { Delta } from "./status";
 
+/** Los nombres que no caben en una tira de seis. */
+const SHORT: Record<string, string> = { spi: "Plazo (SPI)", cpi: "Coste (CPI)", eac: "Coste final (EAC)" };
+
 /** Un indicador: su nombre, su valor, cómo ha cambiado y la forma de las últimas semanas. */
 export function KpiFigure({ kpi, currency }: { kpi: KpiOut; currency: string }) {
   const { value } = kpi;
@@ -16,7 +19,7 @@ export function KpiFigure({ kpi, currency }: { kpi: KpiOut; currency: string }) 
         : quantity(value, kpi.unit, currency);
   return (
     <div className="grid min-w-0 content-start gap-1" title={kpi.description}>
-      <p className="truncate text-ink-2 text-sm">{kpi.name}</p>
+      <p className="truncate text-ink-2 text-sm">{SHORT[kpi.key] ?? kpi.name}</p>
       <p className="wide flex items-center gap-1.5 whitespace-nowrap font-[620] text-xl">
         {text}
         {kpi.status && kpi.status !== "GREEN" && kpi.status !== "UNKNOWN" && (

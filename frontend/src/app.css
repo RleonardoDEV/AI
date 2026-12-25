@@ -269,6 +269,9 @@
 @utility h-row {
   block-size: var(--row);
 }
+@utility min-h-row {
+  min-block-size: var(--row);
+}
 @utility scroll-x {
   overflow-x: auto;
   overscroll-behavior-x: contain;

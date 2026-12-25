@@ -12,6 +12,18 @@ export function usePeopleNames(): string[] {
   return (people.data ?? []).map((person) => person.name);
 }
 
+/** Quien ya trabaja en el proyecto, delante; detrás, el resto de personas del espacio. */
+export function useTeamNames(project_id: string): string[] {
+  const team = useQuery(q.resources(project_id));
+  const tasks = useQuery(q.tasks(project_id));
+  const people = usePeopleNames();
+  return known([
+    ...(team.data ?? []).map((person) => person.name),
+    ...(tasks.data ?? []).map((task) => task.owner),
+    ...people,
+  ]);
+}
+
 const known = (values: (string | null)[]) => [
   ...new Set(values.filter((value): value is string => Boolean(value))),
 ];

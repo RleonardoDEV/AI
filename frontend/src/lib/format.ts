@@ -96,6 +96,8 @@ export function chance(value: number | null | undefined): string {
   return `${number(value)}${NBSP}%`;
 }
 
+export const daysText = (count: number) => quantity(count, "days");
+
 export function signed(value: number, unit: string, currency?: string | null): string {
   const text = quantity(value, unit, currency);
   return value > 0 ? `+${text}` : text;

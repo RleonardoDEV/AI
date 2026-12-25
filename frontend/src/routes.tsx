@@ -50,6 +50,19 @@ export const routes: RouteObject[] = [
         ErrorBoundary: Crash,
         children: [
           { index: true, lazy: () => import("@/pages/portfolio") },
+          {
+            path: "projects/:id",
+            lazy: () => import("@/pages/project/layout"),
+            children: [
+              {
+                ErrorBoundary: Crash,
+                children: [
+                  { index: true, lazy: () => import("@/pages/project/overview") },
+                  { path: "plan", lazy: () => import("@/pages/project/plan") },
+                ],
+              },
+            ],
+          },
           { path: "*", Component: Missing },
         ],
       },

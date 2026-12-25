@@ -9,7 +9,6 @@ import { HEALTH, HEALTH_ORDER } from "@/lib/labels";
 import { isApple } from "@/lib/platform";
 import { setTheme, type Theme, useTheme } from "@/lib/theme";
 import { leave, useMe } from "@/session";
-import { IconButton } from "@/ui/button";
 import { ConfirmHost, confirm } from "@/ui/dialog";
 import { BrandMark, StatusIcon } from "@/ui/icons";
 import { Menu, MenuChoice, MenuDivider, MenuItem } from "@/ui/menu";
