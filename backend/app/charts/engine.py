@@ -110,11 +110,6 @@ def _suggest(name: str, known: Iterable[str]) -> str:
     return f" ¿Querías decir «{near[0]}»?" if near else ""
 
 
-def _lower_first(text: str) -> str:
-    """«Horas reales» → «horas reales», pero «SPI» se queda como está."""
-    return text if len(text) > 1 and text[1].isupper() else text[:1].lower() + text[1:]
-
-
 # ── Resolución ──────────────────────────────────────────────────────────────
 def find_dataset(key: str) -> DatasetDef:
     found = datasets().get(key)
@@ -499,7 +494,7 @@ class _Runner:
         if grouping.skipped:
             self.notes.append(
                 f"{grouping.skipped} de {len(rows)} {self.dataset.noun} no tienen "
-                f"«{_lower_first(grouping.field.label)}»."
+                f"«{fmt.lower_first(grouping.field.label)}»."
             )
         return grouping
 
@@ -557,7 +552,7 @@ class _Runner:
         limit = self._limit()
         if len(values) <= limit:
             return values
-        self.notes.append(f"Se muestran {limit} de {len(values)} ({_lower_first(what)}).")
+        self.notes.append(f"Se muestran {limit} de {len(values)} ({fmt.lower_first(what)}).")
         return values[:limit]
 
     # Resultado --------------------------------------------------------------
@@ -614,9 +609,9 @@ class _Runner:
             return self.dataset.label
         subject = metrics[0].label
         if spec.type is ChartType.SCATTER and len(metrics) == 2:
-            subject = f"{subject} frente a {_lower_first(metrics[1].label)}"
+            subject = f"{subject} frente a {fmt.lower_first(metrics[1].label)}"
         elif len(metrics) > 1:
-            names = [_lower_first(m.label) for m in metrics[1:]]
+            names = [fmt.lower_first(m.label) for m in metrics[1:]]
             subject = (
                 f"{subject}{', ' if len(names) > 1 else ''}{', '.join(names[:-1])} y {names[-1]}"
             )
@@ -629,7 +624,7 @@ class _Runner:
                 grain = dimension.grain or _auto_grain(field, self.rows)
                 parts.append(_GRAIN_NAME[grain])
             else:
-                parts.append(_lower_first(field.label))
+                parts.append(fmt.lower_first(field.label))
         return f"{subject} por {' y '.join(parts)}" if parts else subject
 
     # Tipos ------------------------------------------------------------------
@@ -735,7 +730,7 @@ class _Runner:
             folded = [v for v in shown if v.key not in keep] if can_fold else []
             if not can_fold:
                 self.notes.append(
-                    f"Se muestran {cap} de {len(shown)} ({_lower_first(field.label)})."
+                    f"Se muestran {cap} de {len(shown)} ({fmt.lower_first(field.label)})."
                 )
             shown = [v for v in shown if v.key in keep]
         slots = self._slots(split, shown)

@@ -1,0 +1,555 @@
+@import "tailwindcss";
+
+/* Los mismos colores que los informes (backend/app/reports/theme.py): lo que se ve en
+   pantalla y lo que se exporta tienen que parecer la misma cosa. */
+
+@font-face {
+  font-family: "Archivo";
+  src: url("@fontsource-variable/archivo/files/archivo-latin-standard-normal.woff2") format("woff2");
+  font-weight: 100 900;
+  font-stretch: 62% 125%;
+  font-display: swap;
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F,
+    U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: "Archivo";
+  src: url("@fontsource-variable/archivo/files/archivo-latin-ext-standard-normal.woff2") format("woff2");
+  font-weight: 100 900;
+  font-stretch: 62% 125%;
+  font-display: swap;
+  unicode-range:
+    U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF,
+    U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+@layer base {
+  :root {
+    color-scheme: light dark;
+
+    --page: light-dark(#f4f6f6, #0b0b0b);
+    --surface: light-dark(#ffffff, #191919);
+    --sunken: light-dark(#f4f6f6, #242626);
+    --raised: light-dark(#ffffff, #202222);
+    --ink: light-dark(#191919, #efefef);
+    --ink-2: light-dark(#5e6466, #a3a8a9);
+    --line: light-dark(#e7e7e7, #303030);
+    --line-2: light-dark(#c2c2c2, #474747);
+    --field: light-dark(#82888a, #7b8183);
+    --hover: light-dark(#1919190d, #efefef12);
+    --accent: light-dark(#0d5c75, #62b9d3);
+    --accent-soft: light-dark(#e4eff3, #17313a);
+    --on-accent: light-dark(#ffffff, #0b0b0b);
+
+    --good: #0aac23;
+    --warning: #fbb315;
+    --serious: #f18a59;
+    --critical: #dc3c3d;
+    --good-soft: light-dark(#e4f6e7, #12301a);
+    --warning-soft: light-dark(#fff3d8, #372a0c);
+    --serious-soft: light-dark(#fdebe2, #3a2418);
+    --critical-soft: light-dark(#fce7e7, #3b1a1b);
+    /* El rojo de estado no llega a contraste de texto sobre blanco; este sí. */
+    --danger: light-dark(#b62526, #f08a8a);
+
+    --s1: light-dark(#257de0, #338ced);
+    --s2: light-dark(#f47230, #e76624);
+    --s3: light-dark(#00b894, #00a888);
+    --s4: light-dark(#f2a600, #d28e05);
+    --s5: light-dark(#ee7fac, #e24d8b);
+    --s6: light-dark(#008a17, #0aac23);
+    --s7: light-dark(#6a4ce2, #9887ef);
+    --s8: light-dark(#ec4647, #eb6263);
+    --muted: light-dark(#c2c2c2, #5a5f60);
+    --low: light-dark(#9dc8f7, #1757ac);
+    --mid: #338ced;
+    --high: light-dark(#0f4a96, #9dc8f7);
+    --h0: light-dark(#cce3fd, #0e3d7e);
+    --h1: light-dark(#b6d5f8, #0f4a96);
+    --h2: light-dark(#9dc8f7, #1757ac);
+    --h3: light-dark(#84b9f3, #1b64be);
+    --h4: light-dark(#6aabf1, #2370cd);
+    --h5: light-dark(#519ced, #257de0);
+    --h6: light-dark(#338ced, #338ced);
+    --h7: light-dark(#257de0, #519ced);
+    --h8: light-dark(#2370cd, #6aabf1);
+    --h9: light-dark(#1b64be, #84b9f3);
+
+    /* Tinta que se lee encima de cada relleno (la misma cuenta que en los informes). */
+    --on-s1: #ffffff;
+    --on-s2: #ffffff;
+    --on-s3: light-dark(#0b0b0b, #ffffff);
+    --on-s4: #0b0b0b;
+    --on-s5: light-dark(#0b0b0b, #ffffff);
+    --on-s6: #ffffff;
+    --on-s7: #ffffff;
+    --on-s8: #ffffff;
+    --on-good: #ffffff;
+    --on-warning: #0b0b0b;
+    --on-serious: #0b0b0b;
+    --on-critical: #ffffff;
+    --on-muted: light-dark(#0b0b0b, #ffffff);
+    --on-low: light-dark(#0b0b0b, #ffffff);
+    --on-mid: #ffffff;
+    --on-high: light-dark(#ffffff, #0b0b0b);
+    --on-h0: light-dark(#0b0b0b, #ffffff);
+    --on-h1: light-dark(#0b0b0b, #ffffff);
+    --on-h2: light-dark(#0b0b0b, #ffffff);
+    --on-h3: light-dark(#0b0b0b, #ffffff);
+    --on-h4: light-dark(#0b0b0b, #ffffff);
+    --on-h5: light-dark(#0b0b0b, #ffffff);
+    --on-h6: #0b0b0b;
+    --on-h7: light-dark(#ffffff, #0b0b0b);
+    --on-h8: light-dark(#ffffff, #0b0b0b);
+    --on-h9: light-dark(#ffffff, #0b0b0b);
+
+    --shadow-1: 0 1px 2px light-dark(#19191914, #00000066);
+    --shadow-2: 0 10px 28px -6px light-dark(#19191933, #000000b3), 0 2px 6px light-dark(#19191914, #00000066);
+
+    /* Alto de un control. Con el dedo hace falta más sitio que con el ratón. */
+    --control: 2.125rem;
+    --row: 2.5rem;
+  }
+
+  @media (pointer: coarse) {
+    :root {
+      --control: 2.75rem;
+      --row: 3rem;
+    }
+  }
+
+  :root:has(> head > meta[name="color-scheme"][content="light"]) {
+    color-scheme: light;
+  }
+  :root:has(> head > meta[name="color-scheme"][content="dark"]) {
+    color-scheme: dark;
+  }
+
+  html {
+    height: 100%;
+    background: var(--page);
+    -webkit-text-size-adjust: none;
+    text-size-adjust: none;
+  }
+
+  /* Dentro de la aplicación, que aparezca la barra de desplazamiento no mueve nada de sitio. */
+  html:has(#content) {
+    scrollbar-gutter: stable;
+  }
+
+  body {
+    height: 100%;
+    color: var(--ink);
+    font: 400 0.875rem / 1.25rem var(--font-sans);
+    font-size-adjust: 0.526;
+    /* El espacio de Archivo es estrecho y se encoge aún más detrás de una P o una K. */
+    word-spacing: 0.045em;
+    -webkit-font-smoothing: antialiased;
+    overflow-wrap: break-word;
+  }
+
+  h1,
+  h2,
+  h3 {
+    font-stretch: 112%;
+    font-weight: 660;
+    text-wrap: balance;
+  }
+
+  p {
+    text-wrap: pretty;
+  }
+
+  a,
+  button,
+  summary,
+  [role="button"],
+  [tabindex] {
+    touch-action: manipulation;
+  }
+
+  button:not(:disabled),
+  summary,
+  label:has(input:not(:disabled):is([type="checkbox"], [type="radio"])) {
+    cursor: pointer;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  ::selection {
+    background: light-dark(#bfe0ea, #1d5668);
+  }
+
+  /* El tamaño mínimo evita que iOS amplíe la página al enfocar un campo. */
+  @media (pointer: coarse) {
+    input,
+    select,
+    textarea {
+      font-size: max(1rem, 1em);
+    }
+  }
+}
+
+@theme inline {
+  --color-*: initial;
+  --color-transparent: transparent;
+  --color-current: currentColor;
+  --color-page: var(--page);
+  --color-surface: var(--surface);
+  --color-sunken: var(--sunken);
+  --color-raised: var(--raised);
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-line: var(--line);
+  --color-line-2: var(--line-2);
+  --color-field: var(--field);
+  --color-hover: var(--hover);
+  --color-accent: var(--accent);
+  --color-accent-soft: var(--accent-soft);
+  --color-on-accent: var(--on-accent);
+  --color-good: var(--good);
+  --color-warning: var(--warning);
+  --color-serious: var(--serious);
+  --color-critical: var(--critical);
+  --color-good-soft: var(--good-soft);
+  --color-warning-soft: var(--warning-soft);
+  --color-serious-soft: var(--serious-soft);
+  --color-critical-soft: var(--critical-soft);
+  --color-danger: var(--danger);
+  --color-muted: var(--muted);
+
+  --font-*: initial;
+  --font-sans: "Archivo", "Helvetica Neue", Arial, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", "Cascadia Mono", Consolas, monospace;
+
+  --text-*: initial;
+  --text-xs: 0.75rem;
+  --text-xs--line-height: 1rem;
+  --text-sm: 0.8125rem;
+  --text-sm--line-height: 1.125rem;
+  --text-base: 0.875rem;
+  --text-base--line-height: 1.25rem;
+  --text-md: 1rem;
+  --text-md--line-height: 1.5rem;
+  --text-lg: 1.125rem;
+  --text-lg--line-height: 1.5rem;
+  --text-xl: 1.375rem;
+  --text-xl--line-height: 1.75rem;
+  --text-2xl: 1.75rem;
+  --text-2xl--line-height: 2.125rem;
+
+  --radius-*: initial;
+  --radius-sm: 0.25rem;
+  --radius-md: 0.5rem;
+  --radius-lg: 0.75rem;
+  --radius-full: 999px;
+
+  --shadow-*: initial;
+  --shadow-sm: var(--shadow-1);
+  --shadow-lg: var(--shadow-2);
+}
+
+@utility wide {
+  font-stretch: 112%;
+}
+@utility tnum {
+  font-variant-numeric: tabular-nums;
+}
+@utility min-h-control {
+  min-block-size: var(--control);
+}
+@utility h-control {
+  block-size: var(--control);
+}
+@utility h-row {
+  block-size: var(--row);
+}
+@utility scroll-x {
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+}
+
+@layer components {
+  /* ── Capas ─────────────────────────────────────────────────────────── */
+
+  dialog:modal {
+    overscroll-behavior: contain;
+  }
+  dialog::backdrop {
+    background: light-dark(#19191966, #000000a6);
+    overflow: hidden;
+    overscroll-behavior: contain;
+  }
+
+  .overlay {
+    background: var(--raised);
+    color: var(--ink);
+    border: 1px solid var(--line);
+    border-radius: 0.75rem;
+    box-shadow: var(--shadow-2);
+  }
+
+  .dialog {
+    margin: auto;
+    inline-size: min(var(--dialog, 32rem), 100dvw - 2rem);
+    max-block-size: min(46rem, 100dvh - 2rem);
+    padding: 0;
+  }
+  .dialog[open] {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .sheet {
+    margin: 0 0 0 auto;
+    inline-size: min(var(--dialog, 34rem), 100dvw);
+    block-size: 100dvh;
+    max-block-size: none;
+    max-inline-size: none;
+    border-radius: 0;
+    border-block: 0;
+    border-inline-end: 0;
+  }
+
+  @media (max-width: 40rem) {
+    .dialog:not(.sheet) {
+      margin: auto 0 0;
+      inline-size: 100%;
+      max-inline-size: none;
+      max-block-size: calc(100dvh - 1.5rem);
+      border-radius: 1rem 1rem 0 0;
+      border-block-end: 0;
+      padding-block-end: env(safe-area-inset-bottom);
+    }
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .dialog,
+    .dialog::backdrop,
+    .popover {
+      transition:
+        opacity 0.14s,
+        translate 0.14s,
+        display 0.14s,
+        overlay 0.14s;
+      transition-behavior: allow-discrete;
+      opacity: 0;
+    }
+    .dialog {
+      translate: 0 0.5rem;
+    }
+    .sheet {
+      translate: 1.5rem 0;
+    }
+    .popover {
+      translate: 0 -0.25rem;
+    }
+    .dialog[open],
+    .dialog[open]::backdrop,
+    .popover:popover-open {
+      opacity: 1;
+      translate: 0 0;
+    }
+    @starting-style {
+      .dialog[open],
+      .dialog[open]::backdrop,
+      .popover:popover-open {
+        opacity: 0;
+      }
+      .dialog[open] {
+        translate: 0 0.5rem;
+      }
+      .sheet[open] {
+        translate: 1.5rem 0;
+      }
+      .popover:popover-open {
+        translate: 0 -0.25rem;
+      }
+    }
+  }
+
+  .popover {
+    padding: 0.25rem;
+    max-inline-size: min(26rem, 100dvw - 1rem);
+    max-block-size: min(28rem, 100dvh - 1rem);
+    overflow: auto;
+    overscroll-behavior: contain;
+  }
+
+  /* Sin anclaje CSS coloca el menú `ui/anchor.ts`; nunca se queda centrado en la ventana. */
+  @supports (position-area: block-end) {
+    .popover {
+      inset: auto;
+      margin: 0.25rem 0;
+      position-area: block-end span-inline-end;
+      position-try-fallbacks:
+        flip-block,
+        flip-inline,
+        flip-block flip-inline;
+    }
+    .popover[data-align="end"] {
+      position-area: block-end span-inline-start;
+    }
+    .popover[data-align="up"] {
+      position-area: block-start span-inline-end;
+    }
+  }
+
+  .menu {
+    display: grid;
+    min-inline-size: 12rem;
+  }
+  .menu > button,
+  .menu > a,
+  .menu > [role="group"] > button {
+    display: flex;
+    align-items: center;
+    gap: 0.625rem;
+    inline-size: 100%;
+    min-block-size: var(--control);
+    padding: 0.25rem 0.75rem 0.25rem 0.625rem;
+    border-radius: 0.5rem;
+    text-align: start;
+  }
+  .menu > button:hover,
+  .menu > a:hover,
+  .menu > button:focus-visible,
+  .menu > a:focus-visible,
+  .menu > [role="group"] > button:hover {
+    background: var(--hover);
+  }
+  .menu > button:focus-visible,
+  .menu > a:focus-visible {
+    outline-offset: -2px;
+  }
+  .menu hr {
+    margin: 0.25rem 0;
+    border-color: var(--line);
+  }
+  .menu svg {
+    flex: none;
+    color: var(--ink-2);
+  }
+  .menu .danger,
+  .menu .danger svg {
+    color: var(--danger);
+  }
+
+  .tip {
+    inset: auto;
+    margin: 0;
+    padding: 0.3125rem 0.5rem;
+    max-inline-size: 18rem;
+    border: 0;
+    border-radius: 0.375rem;
+    background: light-dark(#191919, #efefef);
+    color: light-dark(#ffffff, #0b0b0b);
+    font-size: 0.8125rem;
+    line-height: 1.125rem;
+    text-align: start;
+    white-space: normal;
+  }
+  @supports (position-area: block-end) {
+    .tip {
+      margin: 0.375rem;
+      position-area: block-end;
+      position-try-fallbacks: flip-block, flip-inline;
+    }
+  }
+  /* Valores del dato señalado en un gráfico. Va en la capa superior: nada lo recorta. */
+  .chart-tip {
+    position: fixed;
+    inset: 0 auto auto 0;
+    margin: 0;
+    padding: 0.5rem 0.625rem;
+    max-inline-size: 20rem;
+    border-radius: 0.5rem;
+    pointer-events: none;
+    font-size: 0.8125rem;
+    line-height: 1.125rem;
+  }
+
+  [interestfor] {
+    /* biome-ignore lint/correctness/noUnknownProperty: del borrador de «interest invokers» */
+    interest-delay: 0.4s 0.05s;
+  }
+
+  /* ── Tablas ────────────────────────────────────────────────────────── */
+
+  .table {
+    inline-size: 100%;
+    border-collapse: collapse;
+  }
+  .table th {
+    padding: 0.375rem 0.75rem;
+    color: var(--ink-2);
+    font-size: 0.8125rem;
+    font-weight: 500;
+    text-align: start;
+    white-space: nowrap;
+    border-block-end: 1px solid var(--line-2);
+  }
+  .table td {
+    block-size: var(--row);
+    padding: 0.375rem 0.75rem;
+    border-block-end: 1px solid var(--line);
+    vertical-align: middle;
+  }
+  .table :is(th, td):first-child {
+    padding-inline-start: 0;
+  }
+  .table :is(th, td):last-child {
+    padding-inline-end: 0;
+  }
+  .table .num {
+    text-align: end;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  .table tbody tr:has(> td > .row-link):hover,
+  .table tbody tr[data-on] {
+    background: var(--hover);
+  }
+  .table tbody tr {
+    position: relative;
+  }
+  /* Toda la fila lleva a su ficha, sin meter la fila entera en un enlace. */
+  .row-link::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+  }
+  .table tr :is(button, select, input, a:not(.row-link)) {
+    position: relative;
+    z-index: 1;
+  }
+
+  /* ── Carga ─────────────────────────────────────────────────────────── */
+
+  .bone {
+    border-radius: 0.375rem;
+    background: var(--line);
+    forced-color-adjust: none;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .bone {
+      animation: breathe 1.6s ease-in-out infinite;
+    }
+  }
+}
+
+@keyframes breathe {
+  50% {
+    opacity: 0.45;
+  }
+}
+@keyframes turn {
+  to {
+    rotate: 1turn;
+  }
+}

@@ -122,6 +122,11 @@ def change(value: float, unit: str, currency: str | None = "EUR") -> str:
     return signed(value, "points" if unit == "pct" else unit, currency)
 
 
+def lower_first(text: str) -> str:
+    """Un nombre en mitad de una frase: «Coste real (AC)» → «coste real (AC)»; «SPI» no cambia."""
+    return text if len(text) > 1 and text[1].isupper() else text[:1].lower() + text[1:]
+
+
 def short_date(day: dt.date) -> str:
     return f"{day.day}{NBSP}{_MONTHS[day.month - 1][:3]}{NBSP}{day.year}"
 

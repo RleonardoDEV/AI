@@ -1,0 +1,58 @@
+import { type RouteObject, useRouteError } from "react-router";
+import { Entry } from "@/pages/entry";
+import { SessionGate } from "@/session";
+import { Shell } from "@/shell/shell";
+import { ButtonLink } from "@/ui/button";
+import { Empty, Failure, PageHeader } from "@/ui/page";
+
+function Root() {
+  return (
+    <SessionGate entry={<Entry />}>
+      <Shell />
+    </SessionGate>
+  );
+}
+
+function Missing() {
+  return (
+    <>
+      <PageHeader title="Esta página no existe" />
+      <Empty
+        title="Puede que se haya movido o borrado"
+        action={<ButtonLink to="/">Ir a la cartera</ButtonLink>}
+      >
+        Comprueba la dirección o vuelve al principio.
+      </Empty>
+    </>
+  );
+}
+
+/** Un fallo de programación en una pantalla no se lleva por delante el resto. */
+function Crash() {
+  const error = useRouteError();
+  console.error(error);
+  return (
+    <main className="mx-auto max-w-lg p-6 pt-24">
+      <Failure error={error} retry={() => location.reload()} />
+    </main>
+  );
+}
+
+export const routes: RouteObject[] = [
+  { path: "/invitation/:token", lazy: () => import("@/pages/entry"), ErrorBoundary: Crash },
+  {
+    path: "/",
+    Component: Root,
+    ErrorBoundary: Crash,
+    HydrateFallback: () => null,
+    children: [
+      {
+        ErrorBoundary: Crash,
+        children: [
+          { index: true, lazy: () => import("@/pages/portfolio") },
+          { path: "*", Component: Missing },
+        ],
+      },
+    ],
+  },
+];

@@ -44,7 +44,7 @@ def describe(signal: WarningSignal, currency: str | None) -> str:
     )
     if signal.contributors:
         moves = "; ".join(
-            f"{c.label.lower()} de {fmt.quantity(c.before, c.unit, currency)} "
+            f"{fmt.lower_first(c.label)} de {fmt.quantity(c.before, c.unit, currency)} "
             f"a {fmt.quantity(c.now, c.unit, currency)}"
             for c in signal.contributors[:3]
         )

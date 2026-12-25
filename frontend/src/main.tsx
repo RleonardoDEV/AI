@@ -1,0 +1,26 @@
+import { PersistQueryClientProvider } from "@tanstack/react-query-persist-client";
+import { StrictMode } from "react";
+import { createRoot } from "react-dom/client";
+import { createBrowserRouter } from "react-router";
+import { RouterProvider } from "react-router/dom";
+import { client, persistence } from "@/api/cache";
+import "./app.css";
+import { watchTheme } from "@/lib/theme";
+import { routes } from "./routes";
+
+// Solo donde el navegador todavía no trae estas piezas del estándar.
+if (!("commandForElement" in HTMLButtonElement.prototype)) void import("invokers-polyfill");
+if (!("interestForElement" in HTMLButtonElement.prototype)) void import("interestfor");
+
+watchTheme();
+
+const root = document.getElementById("root");
+if (root) {
+  createRoot(root).render(
+    <StrictMode>
+      <PersistQueryClientProvider client={client} persistOptions={persistence}>
+        <RouterProvider router={createBrowserRouter(routes)} />
+      </PersistQueryClientProvider>
+    </StrictMode>,
+  );
+}
