@@ -1,8 +1,8 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowRight } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router";
-import { api } from "@/api/client";
+import { ApiError, api } from "@/api/client";
 import { q, useAction } from "@/api/queries";
 import type { AppConfigOut } from "@/api/schema";
 import { isNative, serverUrl, setServerUrl } from "@/lib/platform";
@@ -15,7 +15,17 @@ import { Failure } from "@/ui/page";
 const kind = { client: isNative ? "native" : "web" } as const;
 const PASSWORD_HINT = "Al menos 10 caracteres. Una frase corta funciona bien.";
 
-function Frame({ title, intro, children }: { title: string; intro?: ReactNode; children: ReactNode }) {
+function Frame({
+  title,
+  intro,
+  footer,
+  children,
+}: {
+  title: string;
+  intro?: ReactNode;
+  footer?: ReactNode;
+  children: ReactNode;
+}) {
   useEffect(() => {
     document.title = `${title} · Atalaya`;
   }, [title]);
@@ -29,6 +39,7 @@ function Frame({ title, intro, children }: { title: string; intro?: ReactNode; c
         <h1 className="text-xl">{title}</h1>
         {intro && <div className="mt-1.5 text-ink-2">{intro}</div>}
         <div className="mt-6">{children}</div>
+        {footer}
       </main>
       <Tower />
     </div>
@@ -56,36 +67,55 @@ function Tower() {
 
 /** Puerta de entrada: primera cuenta, acceso o demostración, según cómo esté el servidor. */
 export function Entry() {
-  const config = useQuery(q.config());
   const [hasServer, setHasServer] = useState(!isNative || Boolean(serverUrl()));
+  const config = useQuery({ ...q.config(), enabled: hasServer });
   if (!hasServer) return <Server onDone={() => setHasServer(true)} />;
+  const footer = isNative && (
+    <p className="mt-8 text-ink-2 text-sm">
+      Servidor: {serverUrl().replace(/^https?:\/\//, "")}{" "}
+      <button type="button" className="text-accent underline" onClick={() => setHasServer(false)}>
+        Cambiar
+      </button>
+    </p>
+  );
   if (config.data) {
-    return config.data.needs_setup ? <Setup config={config.data} /> : <Login config={config.data} />;
+    const Screen = config.data.needs_setup ? Setup : Login;
+    return <Screen config={config.data} footer={footer} />;
   }
   if (config.isError) {
     return (
-      <Frame title="No se puede conectar">
+      <Frame title="No se puede conectar" footer={footer}>
         <Failure error={config.error} retry={() => void config.refetch()} />
-        {isNative && (
-          <Button className="mt-4" onClick={() => setHasServer(false)}>
-            Cambiar de servidor
-          </Button>
-        )}
       </Frame>
     );
   }
   return <div aria-busy="true" />;
 }
 
+interface ScreenProps {
+  config: AppConfigOut;
+  footer: ReactNode;
+}
+
 function Server({ onDone }: { onDone: () => void }) {
+  const client = useQueryClient();
   return (
     <Frame title="¿Dónde está tu Atalaya?" intro="Escribe la dirección del servidor de tu organización.">
       <Form
         className="grid gap-4"
         onSubmit={async (values) => {
           const typed = values.required("server");
+          const previous = serverUrl();
           setServerUrl(/^https?:\/\//.test(typed) ? typed : `https://${typed}`);
-          await api.get("/config");
+          try {
+            client.setQueryData(q.config().queryKey, await api.get("/config"));
+          } catch (error) {
+            setServerUrl(previous);
+            // Contesta algo que no es esta aplicación: el error del servidor no ayudaría.
+            throw error instanceof ApiError && error.isOffline
+              ? error
+              : new ApiError("En esa dirección no hay un servidor de Atalaya.", 404, "not_found");
+          }
           onDone();
         }}
       >
@@ -108,11 +138,11 @@ function Server({ onDone }: { onDone: () => void }) {
   );
 }
 
-function Login({ config }: { config: AppConfigOut }) {
+function Login({ config, footer }: ScreenProps) {
   const enter = useEnter();
   const demo = useAction(() => api.post("/auth/demo", { body: kind }), { onDone: enter });
   return (
-    <Frame title="Entrar">
+    <Frame title="Entrar" footer={footer}>
       <Form
         className="grid gap-4"
         onSubmit={async (values) =>
@@ -170,11 +200,15 @@ function Demo({ busy, open }: { busy: boolean; open: () => void }) {
   );
 }
 
-function Setup({ config }: { config: AppConfigOut }) {
+function Setup({ config, footer }: ScreenProps) {
   const enter = useEnter();
   const demo = useAction(() => api.post("/auth/demo", { body: kind }), { onDone: enter });
   return (
-    <Frame title="Crear tu espacio de trabajo" intro="Esta primera cuenta será la que administre el espacio.">
+    <Frame
+      title="Crear tu espacio de trabajo"
+      intro="Esta primera cuenta será la que administre el espacio."
+      footer={footer}
+    >
       <Form
         className="grid gap-4"
         onSubmit={async (values) =>
@@ -237,7 +271,7 @@ function Setup({ config }: { config: AppConfigOut }) {
   );
 }
 
-export function Component() {
+export function Invitation() {
   const { token = "" } = useParams();
   const enter = useEnter();
   const navigate = useNavigate();

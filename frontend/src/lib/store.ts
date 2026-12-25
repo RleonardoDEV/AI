@@ -19,6 +19,7 @@ export function createStore<T>(initial: T, key?: string) {
   const get = () => value;
   return {
     get,
+    subscribe,
     set(next: T) {
       value = next;
       try {

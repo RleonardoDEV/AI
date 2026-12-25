@@ -12,6 +12,10 @@ interface Toast {
   /** Atajo a algo que también está en su sitio dentro de la aplicación. */
   link?: { to: string; label: string } | undefined;
   undo?: (() => void) | undefined;
+  /** Algo que solo se puede hacer desde el propio aviso. */
+  action?: { label: string; run: () => void } | undefined;
+  /** No se va solo: espera a que alguien decida. */
+  isSticky?: boolean | undefined;
   /** Se va sin que nadie haya deshecho nada: ya se puede hacer definitivo. */
   onGone?: (() => void) | undefined;
 }
@@ -79,9 +83,22 @@ export function Toaster({ isAside }: { isAside?: boolean }) {
   );
 }
 
+function Act({ onClick, children }: { onClick: () => void; children: string }) {
+  return (
+    <button
+      type="button"
+      className="rounded-md px-2 py-1 font-[560] text-accent hover:bg-hover"
+      onClick={onClick}
+    >
+      {children}
+    </button>
+  );
+}
+
 function Item({ item }: { item: Toast }) {
   const isPaused = useRef(false);
   useEffect(() => {
+    if (item.isSticky) return;
     // Con el puntero o el foco encima no se va: puede estar leyéndose.
     let left = item.isError ? DURATION * 2 : DURATION;
     const timer = setInterval(() => {
@@ -104,15 +121,8 @@ function Item({ item }: { item: Toast }) {
     >
       <StatusIcon status={item.isError ? "RED" : "GREEN"} />
       <p className="min-w-0 flex-1 py-1">{item.text}</p>
-      {item.undo && (
-        <button
-          type="button"
-          className="rounded-md px-2 py-1 font-[560] text-accent hover:bg-hover"
-          onClick={() => dismiss(item.id, true)}
-        >
-          Deshacer
-        </button>
-      )}
+      {item.undo && <Act onClick={() => dismiss(item.id, true)}>Deshacer</Act>}
+      {item.action && <Act onClick={item.action.run}>{item.action.label}</Act>}
       {item.link && (
         <Link to={item.link.to} className="rounded-md px-2 py-1 font-[560] text-accent hover:bg-hover">
           {item.link.label}

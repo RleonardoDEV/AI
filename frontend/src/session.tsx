@@ -1,11 +1,11 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createContext, type ReactNode, useContext, useEffect } from "react";
-import { forgetEverything } from "@/api/cache";
+import { forgetEverything, forgetWork } from "@/api/cache";
 import { api, sessionEnded } from "@/api/client";
 import { useLiveUpdates } from "@/api/live";
 import { q } from "@/api/queries";
 import type { MeOut, SessionOut } from "@/api/schema";
-import { setSessionToken } from "@/lib/platform";
+import { isNative, setSessionToken, showBadge } from "@/lib/platform";
 import { Failure } from "@/ui/page";
 
 const MeContext = createContext<MeOut | null>(null);
@@ -27,6 +27,11 @@ export function SessionGate({ entry, children }: { entry: ReactNode; children: R
     return () => sessionEnded.removeEventListener("end", end);
   }, [client]);
 
+  const isOut = me.data === null;
+  useEffect(() => {
+    if (isOut) void forgetWork();
+  }, [isOut]);
+
   if (me.data) {
     return (
       <MeContext value={me.data}>
@@ -35,7 +40,8 @@ export function SessionGate({ entry, children }: { entry: ReactNode; children: R
       </MeContext>
     );
   }
-  if (me.data === null) return entry;
+  // En la aplicación nativa, si el servidor no contesta hay que poder indicar otro.
+  if (isOut || (isNative && me.isError)) return entry;
   if (me.isError) {
     return (
       <main className="mx-auto max-w-lg p-6 pt-24">
@@ -68,6 +74,7 @@ export async function leave(): Promise<void> {
   await api.post("/auth/logout").catch(() => undefined);
   setSessionToken(null);
   localStorage.removeItem("atalaya.talk");
+  showBadge(0);
   await forgetEverything();
   location.assign("/");
 }

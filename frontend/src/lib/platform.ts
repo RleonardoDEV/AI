@@ -13,12 +13,21 @@ export function serverUrl(): string {
 }
 
 export function setServerUrl(url: string): void {
-  localStorage.setItem(SERVER, url.trim().replace(/\/+$/, ""));
+  const next = url.trim().replace(/\/+$/, "");
+  // La sesión de un servidor no se le enseña a otro.
+  if (next !== serverUrl()) setSessionToken(null);
+  localStorage.setItem(SERVER, next);
 }
 
 /** Dirección con la que se escriben los enlaces que salen de la aplicación. */
 export function publicUrl(path: string): string {
   return `${serverUrl() || location.origin}${path}`;
+}
+
+/** El número que lleva el icono de la aplicación instalada, donde el sistema lo permite. */
+export function showBadge(count: number): void {
+  if (isNative) void import("./native").then((native) => native.setBadge(count));
+  else if ("setAppBadge" in navigator) void navigator.setAppBadge(count).catch(() => undefined);
 }
 
 /** En la web manda la cookie de sesión, que este código no puede leer. */

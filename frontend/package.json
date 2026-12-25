@@ -5,19 +5,25 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build",
+    "build": "npm run types && vite build",
     "preview": "vite preview",
-    "check": "biome check . && tsc --noEmit",
+    "types": "tsc && tsc -p tsconfig.sw.json",
+    "check": "biome check . && npm run types",
     "fix": "biome check --write .",
     "test": "vitest run",
-    "api": "node scripts/api.mjs"
+    "api": "node scripts/api.mjs",
+    "icons": "tauri icon brand/icons.json",
+    "desktop": "tauri dev",
+    "desktop:build": "tauri build"
   },
   "dependencies": {
     "@fontsource-variable/archivo": "^5.3.1",
     "@tanstack/react-query": "^5.108.9",
     "@tanstack/react-query-persist-client": "^5.108.9",
-    "d3-scale": "^4.0.3",
-    "d3-shape": "^3.2.1",
+    "@tauri-apps/api": "^2.13.0",
+    "@tauri-apps/plugin-dialog": "^2.9.0",
+    "@tauri-apps/plugin-fs": "^2.8.0",
+    "@tauri-apps/plugin-opener": "^2.7.3",
     "idb-keyval": "^6.3.0",
     "interestfor": "^1.0.14",
     "invokers-polyfill": "^1.0.5",
@@ -29,10 +35,9 @@
   "devDependencies": {
     "@biomejs/biome": "^2.6.12",
     "@tailwindcss/vite": "^4.3.5",
+    "@tauri-apps/cli": "^2.13.1",
     "@testing-library/react": "^16.3.3",
     "@testing-library/user-event": "^14.6.15",
-    "@types/d3-scale": "^4.0.9",
-    "@types/d3-shape": "^3.2.0",
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
@@ -42,7 +47,6 @@
     "tailwindcss": "^4.3.5",
     "typescript": "^7.1.2",
     "vite": "^8.4.6",
-    "vite-plugin-pwa": "^2.0.0",
     "vitest": "^5.1.2"
   }
 }

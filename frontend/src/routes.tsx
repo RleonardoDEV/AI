@@ -1,5 +1,5 @@
 import { type RouteObject, useRouteError } from "react-router";
-import { Entry } from "@/pages/entry";
+import { Entry, Invitation } from "@/pages/entry";
 import { SessionGate } from "@/session";
 import { Shell } from "@/shell/shell";
 import { ButtonLink } from "@/ui/button";
@@ -32,18 +32,27 @@ function Crash() {
   const error = useRouteError();
   console.error(error);
   return (
-    <main className="mx-auto max-w-lg p-6 pt-24">
+    <div className="mx-auto max-w-lg pt-10">
       <Failure error={error} retry={() => location.reload()} />
+    </div>
+  );
+}
+
+/** Fuera del marco de la aplicación no hay otro `<main>`. */
+function Fatal() {
+  return (
+    <main className="p-6 pt-14">
+      <Crash />
     </main>
   );
 }
 
 export const routes: RouteObject[] = [
-  { path: "/invitation/:token", lazy: () => import("@/pages/entry"), ErrorBoundary: Crash },
+  { path: "/invitation/:token", Component: Invitation, ErrorBoundary: Fatal },
   {
     path: "/",
     Component: Root,
-    ErrorBoundary: Crash,
+    ErrorBoundary: Fatal,
     HydrateFallback: () => null,
     children: [
       {

@@ -2,6 +2,7 @@
 // publica el backend (`schema.d.ts`): una ruta mal escrita o un campo que ya no existe no
 // compila.
 import { isNative, serverUrl, sessionToken } from "@/lib/platform";
+import { createStore } from "@/lib/store";
 import type { paths } from "./schema";
 
 const PREFIX = "/api/v1";
@@ -41,6 +42,12 @@ export class ApiError extends Error {
     return this.status === 0;
   }
 }
+
+/** Si el servidor contesta. Lo dice cada petición, también la conexión de avisos en directo. */
+export const isReachable = createStore(true);
+const reached = (value: boolean) => {
+  if (isReachable.get() !== value) isReachable.set(value);
+};
 
 /** Quien necesite enterarse de que la sesión ha dejado de valer se apunta aquí. */
 export const sessionEnded = new EventTarget();
@@ -83,8 +90,11 @@ export async function send(verb: string, route: string, options: RawOptions = {}
     });
   } catch (error) {
     if (signal?.aborted) throw error;
+    reached(false);
     throw new ApiError("No hay conexión con el servidor.", 0, "offline");
   }
+  // El 502 y el 504 los da el servidor de delante cuando la aplicación no está.
+  reached(response.status !== 502 && response.status !== 504);
   if (response.ok) return response;
 
   const problem = await readProblem(response);

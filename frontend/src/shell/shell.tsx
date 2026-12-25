@@ -2,11 +2,12 @@ import { useQuery } from "@tanstack/react-query";
 import { EllipsisVertical, LogOut, MessagesSquare, Monitor, Moon, Plus, Search, Sun } from "lucide-react";
 import { lazy, type ReactNode, Suspense, useEffect, useState } from "react";
 import { NavLink, Outlet, ScrollRestoration, useLocation, useNavigate, useNavigation } from "react-router";
+import { isReachable } from "@/api/client";
 import { q } from "@/api/queries";
 import type { HealthStatus } from "@/api/schema";
 import { cx } from "@/lib/cx";
 import { HEALTH, HEALTH_ORDER } from "@/lib/labels";
-import { isApple } from "@/lib/platform";
+import { isApple, showBadge } from "@/lib/platform";
 import { setTheme, type Theme, useTheme } from "@/lib/theme";
 import { leave, useMe } from "@/session";
 import { ConfirmHost, confirm } from "@/ui/dialog";
@@ -42,6 +43,7 @@ export function Shell() {
       <div className="min-h-dvh sm:grid sm:grid-cols-[4rem_minmax(0,1fr)] lg:grid-cols-[14.5rem_minmax(0,1fr)_auto]">
         <Sidebar />
         <div className="min-w-0 border-line bg-surface sm:border-s">
+          <Offline />
           <Banner />
           <main
             id="content"
@@ -128,6 +130,8 @@ function useCounts(): Record<string, number> {
 
 function Sidebar() {
   const counts = useCounts();
+  const unread = counts["/inbox"] ?? 0;
+  useEffect(() => showBadge(unread), [unread]);
   return (
     <aside className="sticky top-0 hidden h-dvh flex-col bg-page sm:flex">
       <div className="flex items-center gap-2.5 px-4.5 pt-5 pb-3 max-lg:justify-center max-lg:px-0">
@@ -335,6 +339,21 @@ function Account() {
           </button>
         }
       />
+    </div>
+  );
+}
+
+/** Sin conexión se puede leer lo último que se vio. Se dice, para que nadie lo tome por actual. */
+function Offline() {
+  const isOnline = isReachable.use();
+  return (
+    <div role="status" className="sticky top-0 z-20">
+      {!isOnline && (
+        <p className="border-line border-b bg-warning-soft px-4 py-1.5 text-pretty text-sm sm:px-6 xl:px-9">
+          <strong className="font-[620]">Sin conexión.</strong> Ves lo último que se guardó en este
+          dispositivo. Hasta que vuelva no se pueden hacer cambios.
+        </p>
+      )}
     </div>
   );
 }

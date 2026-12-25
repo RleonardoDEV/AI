@@ -3,14 +3,19 @@
 import { QueryClient } from "@tanstack/react-query";
 import type { PersistQueryClientOptions } from "@tanstack/react-query-persist-client";
 import { del, get, set } from "idb-keyval";
-import { ApiError } from "./client";
+import { ApiError, isReachable } from "./client";
 
 const DAY = 86_400_000;
 const STORE = "atalaya-cache";
 
 export const client = new QueryClient({
   defaultOptions: {
+    // Sin conexión se intenta igual y se dice al momento: dejarlo en espera haría creer que
+    // un cambio se ha guardado.
+    mutations: { networkMode: "always" },
     queries: {
+      networkMode: "always",
+      refetchOnReconnect: true,
       staleTime: 30_000,
       gcTime: DAY,
       retry: (count, error) =>
@@ -19,6 +24,11 @@ export const client = new QueryClient({
         navigator.onLine,
     },
   },
+});
+
+// Al recuperar la conexión se vuelve a pedir todo lo que está a la vista, también lo que falló.
+isReachable.subscribe(() => {
+  if (isReachable.get()) void client.invalidateQueries();
 });
 
 /** Se guardan los datos del trabajo; nada de claves, sesiones ni borradores a medio calcular. */
@@ -49,5 +59,19 @@ export const persistence: Omit<PersistQueryClientOptions, "queryClient"> = {
 export async function forgetEverything(): Promise<void> {
   clearTimeout(timer);
   client.clear();
+  await del(STORE).catch(() => undefined);
+}
+
+/** Lo que se necesita para volver a entrar. */
+const DOOR = new Set(["me", "config", "invitation"]);
+
+/**
+ * Sin sesión no queda copia del trabajo en el dispositivo. Vale también para la que se cierra
+ * desde otro sitio porque se ha perdido el portátil: en cuanto se conecte, se borra.
+ */
+export async function forgetWork(): Promise<void> {
+  clearTimeout(timer);
+  client.removeQueries({ predicate: ({ queryKey }) => !DOOR.has(String(queryKey[0])) });
+  localStorage.removeItem("atalaya.talk");
   await del(STORE).catch(() => undefined);
 }

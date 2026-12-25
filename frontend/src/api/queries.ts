@@ -8,6 +8,7 @@ import {
   useMutation,
   useQueryClient,
 } from "@tanstack/react-query";
+import { isNative, serverUrl } from "@/lib/platform";
 import { toast } from "@/ui/toast";
 import { ApiError, api, errorText } from "./client";
 import type { BatchItemIn, ChartQueryIn, MeOut, ReplanIn } from "./schema";
@@ -26,6 +27,7 @@ export const q = {
     queryOptions({
       queryKey: ["me"],
       queryFn: async ({ signal }): Promise<MeOut | null> => {
+        if (isNative && !serverUrl()) return null;
         try {
           return await api.get("/auth/me", { signal });
         } catch (error) {
