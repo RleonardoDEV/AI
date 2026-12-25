@@ -115,3 +115,23 @@ ERRORS: Mapping[str, str] = {
 
 def llm_error(code: str) -> LLMError:
     return LLMError(ERRORS[code], code)
+
+
+async def complete(
+    llm: LLMClient, *, system: str, messages: Sequence[Message], schema: JsonSchema
+) -> str:
+    """JSON de una petición sin herramientas.
+
+    Si la salida no cumple el formato se pide otra vez, una sola.
+    """
+    for _ in range(2):
+        session = llm.open(system=system, messages=messages, schema=schema)
+        reply = Reply(Stop.LENGTH)
+        async for part in session.ask():
+            if isinstance(part, Reply):
+                reply = part
+        if reply.stop is Stop.REFUSED:
+            raise llm_error("refused")
+        if reply.stop is Stop.DONE:
+            return reply.text
+    raise llm_error("incomplete")

@@ -1,0 +1,141 @@
+# Plantillas de informe. Cada bloque es una receta: se calcula al crear el informe.
+#
+# scope   project = un proyecto; portfolio = varios.
+# only    El bloque solo tiene sentido en ese alcance.
+# days    Periodo del que se cuentan las novedades.
+- key: weekly
+  name: Informe semanal
+  description: Qué ha pasado, cómo vamos y qué necesita atención. Una o dos páginas.
+  scope: [project]
+  audience: Equipo y cliente
+  title: "{project}: informe semanal"
+  days: 7
+  blocks:
+    - {kind: topic, topic: summary}
+    - {kind: health}
+    - {kind: kpis, keys: [progress, delay_probability, spi, cpi]}
+    - {kind: heading, text: Novedades de la semana}
+    - {kind: topic, topic: changes}
+    - {kind: chart, chart: progress_trend, width: half}
+    - {kind: chart, chart: delay_trend, width: half}
+    - {kind: heading, text: Qué necesita atención}
+    - {kind: topic, topic: attention}
+    - {kind: heading, text: Lo que viene}
+    - {kind: topic, topic: upcoming}
+    - {kind: chart, chart: next_milestones}
+
+- key: steering
+  name: Comité de seguimiento
+  description: Fechas, dinero, riesgos y las decisiones que hacen falta.
+  scope: [project]
+  audience: Dirección y cliente
+  title: "{project}: comité de seguimiento"
+  days: 30
+  blocks:
+    - {kind: topic, topic: summary}
+    - {kind: health}
+    - {kind: kpis, keys: [progress, delay_probability, spi, eac_variance]}
+    - {kind: heading, text: Fechas}
+    - {kind: topic, topic: forecast}
+    - {kind: chart, chart: next_milestones}
+    - {kind: heading, text: Presupuesto}
+    - {kind: topic, topic: finance}
+    - {kind: chart, chart: earned_value, width: half}
+    - {kind: chart, chart: budget_by_month, width: half}
+    - {kind: heading, text: Riesgos}
+    - {kind: topic, topic: risks}
+    - {kind: chart, chart: risk_matrix, width: half}
+    - {kind: chart, chart: risk_exposure, width: half}
+    - {kind: heading, text: Decisiones que hacen falta}
+    - {kind: topic, topic: decisions}
+
+- key: portfolio
+  name: Estado de la cartera
+  description: Todos los proyectos de un vistazo. Dónde va bien, dónde no y qué decidir.
+  scope: [portfolio]
+  audience: Dirección
+  title: Estado de la cartera
+  days: 7
+  blocks:
+    - {kind: topic, topic: summary}
+    - {kind: kpis, keys: [progress, delay_probability, eac_variance, overdue_ratio]}
+    - {kind: health}
+    - {kind: heading, text: Novedades de la semana}
+    - {kind: topic, topic: changes}
+    - {kind: chart, chart: health_trend, width: half}
+    - {kind: chart, chart: delay_trend, width: half}
+    - {kind: heading, text: Qué necesita atención}
+    - {kind: topic, topic: attention}
+    - {kind: heading, text: Fechas y dinero}
+    - {kind: chart, chart: portfolio_table}
+    - {kind: chart, chart: budget_by_project, width: half}
+    - {kind: chart, chart: cost_overrun, width: half}
+    - {kind: chart, chart: next_milestones}
+    - {kind: heading, text: Decisiones pendientes}
+    - {kind: chart, chart: pending_decisions}
+
+- key: finance
+  name: Informe económico
+  description: Valor ganado, gasto mensual y coste previsto al cierre.
+  scope: [project, portfolio]
+  audience: Dirección y finanzas
+  title: "{project}: informe económico"
+  days: 30
+  blocks:
+    - {kind: topic, topic: finance}
+    - {kind: kpis, keys: [cpi, spi, eac_variance, burn]}
+    - {kind: heading, text: Evolución}
+    - {kind: chart, chart: earned_value}
+    - {kind: chart, chart: budget_by_month, width: half}
+    - {kind: chart, chart: budget_by_category, width: half}
+    - {kind: heading, text: Desvíos, only: portfolio}
+    - {kind: chart, chart: cost_overrun, only: portfolio}
+    - {kind: heading, text: Cambios de alcance}
+    - {kind: topic, topic: change_requests}
+    - {kind: chart, chart: change_cost}
+
+- key: risks
+  name: Riesgos y calidad
+  description: Riesgos sin plan, incidencias graves y tendencias que conviene cortar.
+  scope: [project, portfolio]
+  audience: Dirección del proyecto
+  title: "{project}: riesgos y calidad"
+  days: 14
+  blocks:
+    - {kind: topic, topic: risks}
+    - {kind: kpis, keys: [risk_exposure, unmitigated, high_issues, resolution_time]}
+    - {kind: heading, text: Dónde está el riesgo}
+    - {kind: chart, chart: risk_matrix, width: half}
+    - {kind: chart, chart: risk_exposure, width: half}
+    - {kind: chart, chart: unmitigated_risks}
+    - {kind: heading, text: Incidencias}
+    - {kind: topic, topic: issues}
+    - {kind: chart, chart: issues_trend}
+    - {kind: chart, chart: issues_by_severity, only: portfolio}
+    - {kind: heading, text: Alertas de tendencia}
+    - {kind: topic, topic: warnings}
+
+- key: team
+  name: Equipo y carga
+  description: Quién va sobrecargado, quién va a faltar y qué trabajo queda.
+  scope: [project, portfolio]
+  audience: Dirección del proyecto
+  title: "{project}: equipo y carga"
+  days: 14
+  blocks:
+    - {kind: topic, topic: team}
+    - {kind: chart, chart: workload}
+    - {kind: heading, text: Trabajo pendiente}
+    - {kind: chart, chart: work_by_person}
+    - {kind: heading, text: Cómo estimamos}
+    - {kind: chart, chart: hours_accuracy}
+
+- key: blank
+  name: En blanco
+  description: Un resumen y lo que quieras añadir.
+  scope: [project, portfolio]
+  audience: ""
+  title: "{project}: informe"
+  days: 7
+  blocks:
+    - {kind: topic, topic: summary}

@@ -24,6 +24,7 @@ dependencies = [
     "python-docx>=1.1",
     "python-pptx>=1.0",
     "reportlab>=4.2",
+    "pillow>=11",
     "pypdf>=5.1",
     "pyyaml>=6.0",
     "structlog>=24.4",
@@ -54,7 +55,7 @@ build-backend = "setuptools.build_meta"
 include = ["app*"]
 
 [tool.setuptools.package-data]
-app = ["**/*.yaml", "**/*.ttf", "**/*.txt", "**/*.mako"]
+app = ["**/*.yaml", "**/*.ttf", "**/*.woff2", "**/*.css", "**/*.txt", "**/*.mako"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
@@ -83,8 +84,19 @@ disallow_untyped_defs = true
 [[tool.mypy.overrides]]
 module = [
     "openpyxl.*", "msal.*", "pgvector.*", "reportlab.*", "pptx.*", "docx.*", "argon2.*",
+    "lxml.*",
 ]
 ignore_missing_imports = true
+
+# Heredan de clases de reportlab, que no publica tipos.
+[[tool.mypy.overrides]]
+module = ["app.reports.render.pdf"]
+disallow_subclassing_any = false
+
+# python-pptx declara los tipos de solo una parte de sus funciones.
+[[tool.mypy.overrides]]
+module = ["app.reports.render.pptx", "app.reports.render.native"]
+disallow_untyped_calls = false
 
 # Casi cuatro mil ficheros de tipos generados: analizarlos lleva minutos. El uso
 # del SDK lo cubren los tests de app/llm, contra respuestas reales del protocolo.

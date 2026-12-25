@@ -7,6 +7,7 @@ en todas partes.
 from __future__ import annotations
 
 import datetime as dt
+from decimal import ROUND_HALF_UP, Decimal
 
 NBSP = "\u00a0"
 _WEEKDAYS = ("lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo")
@@ -27,9 +28,18 @@ _MONTHS = (
 _SYMBOLS = {"EUR": "€", "USD": "US$", "GBP": "£", "MXN": "MXN", "COP": "COP", "PEN": "S/"}
 
 
+def rounded(value: float, decimals: int = 0) -> Decimal:
+    """La mitad se aleja del cero: 96,5 → 97, igual que en el navegador.
+
+    `round` y el formato de Python la llevan al par (96), y la misma cifra se leería
+    distinta en la pantalla y en el informe.
+    """
+    return Decimal(repr(float(value))).quantize(Decimal(1).scaleb(-decimals), ROUND_HALF_UP)
+
+
 def number(value: float, decimals: int = 0) -> str:
     """1234,5 · 12.345 (el punto de millar solo aparece a partir de cinco cifras)."""
-    text = f"{abs(value):,.{decimals}f}"
+    text = f"{abs(rounded(value, decimals)):,f}"
     whole, _, fraction = text.partition(".")
     if len(whole.replace(",", "")) < 5:
         whole = whole.replace(",", "")
@@ -41,8 +51,8 @@ def number(value: float, decimals: int = 0) -> str:
 
 def _compact(value: float, decimals: int) -> str:
     """Quita los decimales que no aportan: 62,0 → 62."""
-    rounded = round(value, decimals)
-    return number(rounded, 0 if rounded == int(rounded) else decimals)
+    short = rounded(value, decimals)
+    return number(value, 0 if short == short.to_integral_value() else decimals)
 
 
 def money(value: float, currency: str | None = "EUR") -> str:
@@ -57,6 +67,8 @@ def quantity(value: float | None, unit: str, currency: str | None = "EUR") -> st
     match unit:
         case "pct":
             return f"{_compact(value, 1)}{NBSP}%"
+        case "chance":
+            return chance(value)
         case "points":
             return f"{_compact(value, 1)}{NBSP}{'punto' if abs(value) == 1 else 'puntos'}"
         case "ratio":
@@ -69,6 +81,18 @@ def quantity(value: float | None, unit: str, currency: str | None = "EUR") -> st
             return f"{_compact(value, 1)}{NBSP}{'día' if abs(value) == 1 else 'días'}"
         case _:
             return _compact(value, 1)
+
+
+def compact(value: float, unit: str, currency: str | None = "EUR") -> str:
+    """Cifra abreviada para ejes y etiquetas: «1,2 M€», «320 mil €», «45 %»."""
+    if unit not in ("currency", "hours", "count", "number") or abs(value) < 10_000:
+        return quantity(value, unit, currency)
+    code = currency or "EUR"
+    suffix = {"currency": _SYMBOLS.get(code, code), "hours": "h"}.get(unit, "")
+    if abs(value) >= 1_000_000:
+        joined = "M" if suffix == "€" else f"M{NBSP}" if suffix else "M"
+        return f"{_compact(value / 1_000_000, 1)}{NBSP}{joined}{suffix}"
+    return f"{_compact(value / 1000, 0)}{NBSP}mil{NBSP if suffix else ''}{suffix}"
 
 
 def chance(value: float | None) -> str:
@@ -88,6 +112,14 @@ def chance(value: float | None) -> str:
 def signed(value: float, unit: str, currency: str | None = "EUR") -> str:
     text = quantity(value, unit, currency)
     return text if value <= 0 else f"+{text}"
+
+
+def change(value: float, unit: str, currency: str | None = "EUR") -> str:
+    """Variación. La de un porcentaje son puntos: «+3 %» podría leerse como relativa."""
+    if unit == "chance":
+        # Las décimas de una simulación no significan nada.
+        return signed(float(rounded(value)), "points")
+    return signed(value, "points" if unit == "pct" else unit, currency)
 
 
 def short_date(day: dt.date) -> str:

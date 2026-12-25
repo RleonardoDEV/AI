@@ -7,7 +7,7 @@ de conclusión para el copiloto. Solo dice lo que está en los datos.
 from __future__ import annotations
 
 from app import formatting as fmt
-from app.charts.result import ChartData, Series
+from app.charts.result import Axis, Cell, ChartData, Column, Series
 from app.charts.spec import ChartType
 from app.intelligence.grading import plural
 
@@ -52,7 +52,7 @@ def _compared(data: ChartData) -> str:
     totals = [
         (s.label, sum(v for v in s.values if v is not None)) for s in data.series if any(s.values)
     ]
-    if unit in ("pct", "ratio", "points") or not totals:
+    if unit in ("pct", "chance", "ratio", "points") or not totals:
         return f"{len(data.series)} series en {plural(len(data.categories), 'grupo', 'grupos')}"
     return ", ".join(f"{label}: {_amount(data, total, unit)}" for label, total in totals[:4])
 
@@ -86,7 +86,7 @@ def describe_chart(data: ChartData) -> str:
             unit = data.y.unit if data.y else None
             text = _amount(data, data.stat.value, unit)
             if data.stat.delta:
-                change = fmt.signed(data.stat.delta, unit or "number", data.currency)
+                change = fmt.change(data.stat.delta, unit or "number", data.currency)
                 text += f" ({change} respecto a la semana anterior)"
         case ChartType.LIST | ChartType.TABLE:
             text = plural(len(data.rows), "fila", "filas")
@@ -102,6 +102,48 @@ def describe_chart(data: ChartData) -> str:
         case _:
             text = _compared(data)
     return f"{data.title}: {text or plural(data.row_count, 'registro', 'registros')}."
+
+
+def table_of(data: ChartData) -> ChartData:
+    """Los mismos datos como tabla: la alternativa a cualquier gráfico."""
+    if data.type in (ChartType.TABLE, ChartType.LIST):
+        return data
+
+    def number(axis: Axis | None, key: str, label: str) -> Column:
+        return Column(key=key, label=label, kind="number", unit=(axis and axis.unit) or "number")
+
+    if data.points:
+        x, y = (axis.label if axis else "Valor" for axis in (data.x, data.y))
+        columns = [
+            Column(key="label", label="Elemento", kind="text"),
+            number(data.x, "x", x),
+            number(data.y, "y", y),
+        ]
+        rows = [[Cell(value=p.label), Cell(value=p.x), Cell(value=p.y)] for p in data.points]
+    elif data.stat is not None:
+        columns = [number(data.y, "value", data.title)]
+        rows = [[Cell(value=data.stat.value)]]
+    elif data.type is ChartType.HEATMAP:
+        # Con la misma forma que el dibujo: cada serie es una fila.
+        columns = [
+            Column(key="series", label=data.group.label if data.group else "Grupo", kind="text"),
+            *(number(data.y, c.key, c.label) for c in data.categories),
+        ]
+        rows = [[Cell(value=s.label), *(Cell(value=v) for v in s.values)] for s in data.series]
+    else:
+        first = data.x.label if data.x else "Grupo"
+        only = data.y.label if data.y and len(data.series) == 1 else None
+        columns = [
+            Column(key="category", label=first, kind="text"),
+            *(number(data.y, s.key, only or s.label) for s in data.series),
+        ]
+        rows = [
+            [Cell(value=c.label), *(Cell(value=s.values[i]) for s in data.series)]
+            for i, c in enumerate(data.categories)
+        ]
+    return data.model_copy(
+        update={"type": ChartType.TABLE, "columns": columns, "rows": rows, "row_count": len(rows)}
+    )
 
 
 def compact_rows(data: ChartData, limit: int = 40) -> list[dict[str, object]]:

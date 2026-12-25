@@ -17,6 +17,7 @@ from app.api.v1 import (
     items,
     kpis,
     projects,
+    reports,
     workspace,
 )
 
@@ -34,6 +35,7 @@ for module in (
     documents,
     alerts,
     assistant,
+    reports,
     events,
 ):
     api_router.include_router(module.router)

@@ -1,0 +1,162 @@
+/* Informe exportado a HTML. Los colores (--ink, --series-0…) los define theme.py. */
+@page { size: A4; margin: 16mm }
+:root {
+  color-scheme: light dark;
+  font-size: 100%;
+  background: var(--surface);
+  color: var(--ink);
+  accent-color: var(--accent);
+}
+body {
+  margin: 0 auto;
+  padding: clamp(1.25rem, 0.5rem + 3vw, 3.5rem) clamp(1rem, 0.25rem + 3vw, 2.5rem);
+  max-width: 47rem;
+  font-family: Archivo, system-ui, sans-serif;
+  font-size: 1rem;
+  line-height: 1.5;
+}
+h1, h2 { font-family: "Archivo Display", Archivo, system-ui, sans-serif; text-wrap: balance }
+h1 { margin: 0; font-size: clamp(1.75rem, 1.35rem + 2vw, 2.4rem); line-height: 1.12 }
+h2 { margin: 2.75rem 0 0.75rem; font-size: 1.375rem; line-height: 1.25; color: var(--accent) }
+h3 { margin: 0; font-size: 1rem; font-weight: 600; line-height: 1.35 }
+p { margin: 0 0 0.6rem; max-width: 42rem; text-wrap: pretty; overflow-wrap: anywhere }
+a { color: inherit }
+a:focus-visible, summary:focus-visible, .scroll:focus-visible {
+  outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 2px
+}
+svg { display: block }
+header { margin-block-end: 2rem }
+.owner { margin-block-end: 1.25rem; font-weight: 600 }
+.quiet, .facts { color: var(--ink-2); font-size: 0.875rem }
+.facts { margin: 0.5rem 0 0 }
+.marks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin: 0.9rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+.marks li {
+  padding: 0.15rem 0.7rem; border-radius: 1rem;
+  background: var(--sunken); font-size: 0.8125rem; font-weight: 600
+}
+.lead { font-size: 1.1875rem; line-height: 1.45 }
+.points { margin: 0 0 1.25rem; padding: 0 0 0 1.1rem; max-width: 42rem }
+.points > li { margin-block-end: 0.45rem; text-wrap: pretty; overflow-wrap: anywhere }
+.points > li::marker { color: var(--ink-2) }
+.step { display: flex; gap: 0.5rem; margin: 0.25rem 0 0 }
+sup { font-size: 0.7em; line-height: 0; color: var(--ink-2) }
+sup a { text-decoration: none; padding: 0.35em 0.1em }
+sup a:hover { text-decoration: underline }
+.tag {
+  margin-inline-start: 0.35em;
+  color: var(--ink-2);
+  font-size: 0.8125rem;
+  white-space: nowrap;
+}
+.kpis {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr));
+  gap: 1.25rem; margin: 0 0 1.75rem
+}
+.kpis > div { border-block-start: 1px solid var(--axis); padding-block-start: 0.6rem }
+.kpis dt { color: var(--ink-2); font-size: 0.8125rem }
+.kpis dd { margin: 0 }
+.kpis .value {
+  display: flex; align-items: center; gap: 0.45rem;
+  font-family: "Archivo Display", Archivo, sans-serif; font-size: 1.6rem; line-height: 1.35
+}
+.kpis .change {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-height: 1.35em;
+  font-size: 0.8125rem;
+  color: var(--ink-2);
+}
+.kpis .trend svg { width: 100%; height: auto }
+.scroll { overflow-x: auto; margin-block-end: 1.5rem }
+table { width: 100%; border-collapse: collapse; font-size: 0.875rem; line-height: 1.35 }
+caption { padding: 0; text-align: start }
+th, td { padding: 0.45rem 0.9rem 0.45rem 0; text-align: start; vertical-align: top }
+th:last-child, td:last-child { padding-inline-end: 0 }
+thead th {
+  border-block-end: 1px solid var(--axis);
+  color: var(--ink-2);
+  font-size: 0.8125rem;
+  vertical-align: bottom;
+  text-wrap: balance;
+}
+tbody tr { border-block-end: 1px solid var(--grid) }
+tbody th { font-weight: 400 }
+.number { text-align: end; font-variant-numeric: tabular-nums }
+td:is(.number, .date) { white-space: nowrap }
+.state { display: inline-flex; gap: 0.4rem; align-items: baseline }
+.state svg { flex: none; translate: 0 0.1em }
+.health tbody th { font-weight: 600 }
+.health :is(td, th):not(:first-child) { text-align: center; padding-inline: 0.3rem }
+.health td svg { margin-inline: auto }
+.causes {
+  margin: 0 0 1.75rem;
+  padding: 0;
+  list-style: none;
+  border-block: 1px solid var(--axis);
+}
+.causes li {
+  display: grid; grid-template-columns: 1.1rem 8.5rem 1fr; gap: 0.6rem; align-items: baseline;
+  padding-block: 0.4rem; font-size: 0.9375rem
+}
+.causes li:not(:first-child) { border-block-start: 1px solid var(--grid) }
+.causes li:first-child { font-weight: 600 }
+.causes svg { translate: 0 0.12em }
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 1.1rem;
+  margin: -0.75rem 0 1.75rem;
+  padding: 0;
+  list-style: none;
+  font-size: 0.8125rem;
+  color: var(--ink-2);
+}
+.legend li { display: flex; align-items: center; gap: 0.4rem }
+figure { margin: 0 0 1.75rem; container-type: inline-size }
+figcaption p { margin: 0 }
+.plot { margin-block-start: 0.6rem }
+.plot svg { width: 100%; height: auto }
+.plot.small { display: none }
+.pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(18rem, 100%), 1fr));
+  gap: 0 1.5rem;
+}
+@container (width < 30rem) {
+  .plot.large { display: none }
+  .plot.small { display: block }
+}
+details { margin-block-start: 0.4rem; font-size: 0.8125rem }
+summary { width: fit-content; padding-block: 0.25rem; color: var(--ink-2); cursor: pointer }
+details .scroll { margin-block: 0.4rem 0 }
+.sources {
+  columns: 17rem 2;
+  column-gap: 2rem;
+  margin: 0 0 1.5rem;
+  padding-inline-start: 1.75rem;
+  font-size: 0.8125rem;
+  color: var(--ink-2);
+}
+.sources li { padding-block-end: 0.2rem; break-inside: avoid }
+.sources li:target { color: var(--ink); font-weight: 600 }
+footer { margin-block-start: 2rem; font-size: 0.8125rem; color: var(--ink-2) }
+.brand { display: flex; align-items: center; gap: 0.5rem; margin-block-start: 1.25rem }
+@media (width < 30rem) {
+  .causes li { grid-template-columns: 1.1rem 1fr }
+  .causes li > :last-child { grid-column: 2 }
+}
+@media print {
+  :root { color-scheme: light; font-size: 80% }
+  body { padding: 0; max-width: none }
+  details { display: none }
+  h2, h3, figcaption { break-after: avoid }
+  figure, tr, .kpis, .causes { break-inside: avoid }
+}

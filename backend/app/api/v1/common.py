@@ -9,11 +9,12 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict
 
-from app.intelligence.evidence import Evidence
 from app.intelligence.health.engine import HealthResult
 from app.intelligence.kpi.catalog import Kpi, KpiValue, kpi_value
 from app.intelligence.kpi.metrics import metric_catalog
 from app.models import Alert
+from app.schemas.citations import CitationOut as CitationOut
+from app.schemas.citations import EvidenceOut as EvidenceOut
 from app.schemas.domain import ClaimType, HealthDimension, HealthStatus
 from app.schemas.inputs import Input as Input
 
@@ -26,26 +27,6 @@ class ApiModel(BaseModel):
 
 class Message(ApiModel):
     detail: str
-
-
-class EvidenceOut(ApiModel):
-    evidence_id: str
-    claim_type: ClaimType
-    summary: str
-    citation: str
-    source_system: str
-    modified_at: dt.datetime | None
-
-    @classmethod
-    def of(cls, evidence: Evidence) -> EvidenceOut:
-        return cls(
-            evidence_id=evidence.evidence_id,
-            claim_type=evidence.claim_type,
-            summary=evidence.summary,
-            citation=evidence.citation(),
-            source_system=evidence.source_system,
-            modified_at=evidence.modified_at,
-        )
 
 
 class ReasonOut(ApiModel):

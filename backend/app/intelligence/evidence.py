@@ -84,7 +84,8 @@ class Evidence(BaseModel):
         if self.document:
             return self.document
         if self.model_id:
-            return f"{self.model_id} v{self.model_version or '?'}"
+            model = f"{self.model_id} v{self.model_version or '?'}"
+            return f"{self.locator} ({model})" if self.locator else model
         return self.locator or self.source_system
 
 

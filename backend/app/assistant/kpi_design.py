@@ -6,7 +6,6 @@ que las que escriben las personas.
 
 from __future__ import annotations
 
-import json
 import re
 
 from pydantic import BaseModel, Field, ValidationError
@@ -15,13 +14,14 @@ from app.intelligence.kpi.catalog import UNITS
 from app.intelligence.kpi.formula import FUNCTION_NAMES, FormulaError, parse_formula
 from app.intelligence.kpi.metrics import MetricDef, metric_catalog
 from app.intelligence.rag.search import normalize
-from app.llm.base import JsonSchema, LLMClient, Message, Reply, Stop, llm_error
+from app.llm.base import JsonSchema, LLMClient, Message, complete, llm_error
 
 
 class KpiDraft(BaseModel):
     name: str = Field(min_length=1, max_length=120)
     description: str = Field(default="", max_length=600)
-    formula: str = Field(min_length=1, max_length=400)
+    # Vacía si no se puede calcular con las métricas que hay: `description` dice por qué.
+    formula: str = Field(max_length=400)
     unit: str
     direction: str
     target: float | None = None
@@ -201,30 +201,20 @@ async def kpi_with_model(llm: LLMClient, text: str) -> KpiDraft:
     """Pide la fórmula y, si no es válida, la devuelve una vez para que se corrija."""
     messages = [Message("user", text)]
     for _ in range(2):
-        session = llm.open(system=_kpi_system(), messages=messages, schema=KPI_SCHEMA)
-        reply = Reply(Stop.LENGTH)
-        async for part in session.ask():
-            if isinstance(part, Reply):
-                reply = part
-        if reply.stop is Stop.REFUSED:
-            raise llm_error("refused")
-        if reply.stop is not Stop.DONE:
-            continue
+        answer = await complete(llm, system=_kpi_system(), messages=messages, schema=KPI_SCHEMA)
         try:
-            raw = json.loads(reply.text)
-            if not raw.get("formula"):
-                raise FormulaError(str(raw.get("description") or "No se puede calcular."))
-            draft = KpiDraft.model_validate(raw)
+            draft = KpiDraft.model_validate_json(answer)
+        except ValidationError as exc:
+            raise llm_error("incomplete") from exc
+        if not draft.formula:
+            raise FormulaError(draft.description or "No se puede calcular.")
+        try:
             parse_formula(draft.formula, metric_catalog())
             return draft
-        except (json.JSONDecodeError, ValidationError):
-            continue
         except FormulaError as exc:
             messages = [
                 *messages,
-                Message("assistant", reply.text),
+                Message("assistant", answer),
                 Message("user", f"La fórmula no es válida: {exc} Corrígela."),
             ]
-            if not raw.get("formula"):
-                raise
     raise llm_error("incomplete")

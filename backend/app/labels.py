@@ -26,6 +26,8 @@ RISK_STATUS = {
     RiskStatus.ACCEPTED: "Aceptado",
 }
 LEVEL = {Level.LOW: "Baja", Level.MEDIUM: "Media", Level.HIGH: "Alta"}
+# El impacto es masculino.
+IMPACT = {Level.LOW: "Bajo", Level.MEDIUM: "Medio", Level.HIGH: "Alto"}
 REGISTER_KIND = {
     RegisterKind.ISSUE: "Incidencia",
     RegisterKind.CHANGE: "Cambio",

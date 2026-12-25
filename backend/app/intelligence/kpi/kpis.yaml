@@ -23,9 +23,9 @@ kpis:
     target: 0
     thresholds: {yellow: -3, orange: -8, red: -15}
   - key: spi
-    name: SPI
+    name: Rendimiento de plazo (SPI)
     category: Plazo
-    description: Índice de rendimiento del plazo. Por debajo de 1 se avanza más despacio de lo previsto.
+    description: Valor ganado entre el planificado. Por debajo de 1 se avanza más despacio de lo previsto.
     formula: ev / pv
     unit: ratio
     direction: up
@@ -77,9 +77,9 @@ kpis:
 
   # ── Coste ──────────────────────────────────────────────────────────────────
   - key: cpi
-    name: CPI
+    name: Rendimiento de coste (CPI)
     category: Coste
-    description: Índice de rendimiento del coste. Por debajo de 1 cada euro gastado rinde menos de un euro.
+    description: Valor ganado entre el coste real. Por debajo de 1 cada euro gastado rinde menos de un euro.
     formula: ev / ac
     unit: ratio
     direction: up
@@ -109,9 +109,9 @@ kpis:
     unit: pct
     direction: down
   - key: tcpi
-    name: TCPI
+    name: Rendimiento necesario (TCPI)
     category: Coste
-    description: Rendimiento necesario en lo que queda para acabar dentro del presupuesto.
+    description: Rendimiento de coste que hace falta en lo que queda para acabar dentro del presupuesto.
     formula: (bac - ev) / (bac - ac)
     unit: ratio
     direction: down
@@ -124,7 +124,7 @@ kpis:
     category: Riesgo
     description: Probabilidad de superar la fecha comprometida, según la simulación del plan.
     formula: delay_probability
-    unit: pct
+    unit: chance
     direction: down
     thresholds: {yellow: 25, orange: 50, red: 70}
   - key: forecast_slip

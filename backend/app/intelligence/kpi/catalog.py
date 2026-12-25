@@ -17,7 +17,8 @@ from app.schemas.domain import ClaimType, HealthStatus
 
 KPIS_PATH = Path(__file__).parent / "kpis.yaml"
 
-UNITS = ("pct", "points", "ratio", "currency", "hours", "days", "count", "number")
+# «chance» es un porcentaje que sale de una simulación: nunca se escribe 0 ni 100 %.
+UNITS = ("pct", "chance", "points", "ratio", "currency", "hours", "days", "count", "number")
 Direction = Literal["up", "down"]
 
 

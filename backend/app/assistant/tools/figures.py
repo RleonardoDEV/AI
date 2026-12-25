@@ -87,8 +87,7 @@ def _describe(result: KpiValue, currency: str) -> str:
     if kpi.target is not None:
         parts.append(f"objetivo {fmt.quantity(kpi.target, kpi.unit, currency)}")
     if result.delta is not None and abs(result.delta) > 1e-6:
-        unit = "points" if kpi.unit == "pct" else kpi.unit
-        change = fmt.signed(result.delta, unit, currency)
+        change = fmt.change(result.delta, kpi.unit, currency)
         if any(c in "123456789" for c in change):
             parts.append(f"{change} respecto a la semana pasada")
     detail = f" ({'; '.join(parts)})" if parts else ""

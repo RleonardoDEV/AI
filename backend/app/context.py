@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import datetime as dt
+import uuid
 from collections.abc import AsyncIterator
 from dataclasses import dataclass, field
 from typing import Annotated
@@ -37,6 +38,11 @@ class AppContext:
     setup_code: str | None = None
     # Fecha fija para tests. En ejecución normal, siempre la real.
     fixed_today: dt.date | None = None
+
+    def count_ai_call(self, user_id: uuid.UUID) -> None:
+        """Cada petición a un proveedor cuesta dinero: se limita por persona."""
+        if self.llm is not None:
+            self.ai_limiter.check(f"ai:{user_id}")
 
     def today(self) -> dt.date:
         if self.fixed_today is not None:

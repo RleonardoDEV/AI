@@ -16,7 +16,7 @@ from app import formatting as fmt
 from app import labels
 from app.intelligence.analysis import ProjectAnalysis
 from app.schemas.domain import Level, RegisterKind, RegisterStatus, RiskStatus, TaskStatus
-from app.schemas.inputs import RegisterIn, RiskIn, TaskIn, TaskPatch
+from app.schemas.inputs import RegisterIn, ReportIn, RiskIn, TaskIn, TaskPatch
 
 
 class _Item(BaseModel):
@@ -52,8 +52,20 @@ class CreateRegister(_Item):
     body: RegisterIn
 
 
-ProposalItem = Annotated[
+class CreateReport(_Item):
+    """Informe a partir de una plantilla. Los proyectos ya vienen resueltos y autorizados."""
+
+    kind: Literal["create_report"] = "create_report"
+    body: ReportIn
+
+
+# Lo que se puede cambiar en un proyecto.
+ProjectChange = Annotated[
     CreateTask | UpdateTask | CreateRisk | CreateRegister, Field(discriminator="kind")
+]
+ProposalItem = Annotated[
+    CreateTask | UpdateTask | CreateRisk | CreateRegister | CreateReport,
+    Field(discriminator="kind"),
 ]
 
 
@@ -61,14 +73,15 @@ class Proposal(BaseModel):
     """Propuesta guardada con el mensaje y mostrada para confirmarla."""
 
     id: str
-    project_id: uuid.UUID
+    # Vacío cuando no es de un proyecto concreto: un informe de cartera.
+    project_id: uuid.UUID | None
     project: str
     title: str
     # (campo, valor nuevo) ya redactados. Lo que se confirma es lo que se lee.
     details: list[tuple[str, str]]
     item: ProposalItem
     status: Literal["pending", "applied"] = "pending"
-    # Código del elemento creado o cambiado.
+    # Código del elemento creado o cambiado. En un informe, su identificador.
     result: str | None = None
 
     @field_serializer("item")
@@ -139,9 +152,7 @@ def _readable(name: str, value: Any, currency: str) -> str:
         case RegisterKind():
             return labels.REGISTER_KIND[value]
         case Level():
-            label = labels.LEVEL[value]
-            # Prioridad alta, pero impacto alto.
-            return f"{label[:-1]}o" if name == "impact" else label
+            return (labels.IMPACT if name == "impact" else labels.LEVEL)[value]
         case int() | float():
             return fmt.quantity(float(value), _UNITS.get(name, "number"), currency)
         case list():
@@ -161,7 +172,7 @@ def _details(changes: Mapping[str, Any], currency: str) -> list[tuple[str, str]]
 
 
 def describe(
-    item: ProposalItem, analysis: ProjectAnalysis, currency: str
+    item: ProjectChange, analysis: ProjectAnalysis, currency: str
 ) -> tuple[str, list[tuple[str, str]]]:
     """(título, detalles) de lo que pasaría al aplicarla."""
     body = item.body.model_dump(exclude_unset=True)

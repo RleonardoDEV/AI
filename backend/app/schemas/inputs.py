@@ -7,6 +7,7 @@ misma validación que lo que escribe una persona.
 from __future__ import annotations
 
 import datetime as dt
+import uuid
 from typing import Annotated
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
@@ -21,6 +22,10 @@ Key = Annotated[str, StringConstraints(min_length=1, max_length=40)]
 Hours = Annotated[float, Field(ge=0, le=1_000_000)]
 Percent = Annotated[float, Field(ge=0, le=100)]
 Amount = Annotated[float, Field(ge=-1e12, le=1e12)]
+Audience = Annotated[str, StringConstraints(max_length=120)]
+ReportTitle = Annotated[str, StringConstraints(min_length=1, max_length=200)]
+# Días de los que un informe cuenta las novedades.
+ReportDays = Annotated[int, Field(ge=1, le=92)]
 
 
 class Input(BaseModel):
@@ -105,3 +110,13 @@ class RegisterPatch(RegisterFields):
     title: TitleText | None = None
     status: RegisterStatus | None = None
     from_customer: bool | None = None
+
+
+class ReportIn(Input):
+    template: Annotated[str, StringConstraints(max_length=40)]
+    # Uno para un informe de proyecto. Vacío = todos los que puede ver quien lo pide.
+    project_ids: list[uuid.UUID] = Field(default_factory=list, max_length=200)
+    # Sin valor, los de la plantilla.
+    title: ReportTitle | None = None
+    audience: Audience | None = None
+    days: ReportDays | None = None

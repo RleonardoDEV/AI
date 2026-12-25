@@ -45,9 +45,9 @@ metrics:
   risks_high: {label: Riesgos altos abiertos, unit: count, agg: sum, group: Riesgo}
   risks_unmitigated: {label: Riesgos sin plan de mitigación, unit: count, agg: sum, group: Riesgo}
   risk_exposure: {label: Exposición al riesgo, unit: points, agg: sum, group: Riesgo}
-  delay_probability: {label: Probabilidad de retraso, unit: pct, agg: mean, group: Riesgo}
+  delay_probability: {label: Probabilidad de retraso, unit: chance, agg: mean, group: Riesgo}
   milestone_delay_probability:
-    {label: Probabilidad de retraso del próximo hito, unit: pct, agg: mean, group: Riesgo}
+    {label: Probabilidad de retraso del próximo hito, unit: chance, agg: mean, group: Riesgo}
   forecast_slip_p50: {label: Desvío previsto del fin (P50), unit: days, agg: max, group: Riesgo}
   forecast_slip_p80: {label: Desvío previsto del fin (P80), unit: days, agg: max, group: Riesgo}
 

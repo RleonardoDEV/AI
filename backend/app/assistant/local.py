@@ -49,8 +49,8 @@ class Plan:
 CAPABILITIES = (
     "Puedo decirte cómo va un proyecto o toda la cartera, qué está bloqueado o vencido, cuándo "
     "acabará y con qué probabilidad, cómo van el presupuesto y la carga del equipo, buscar en "
-    "los documentos, simular cambios, dibujar gráficos y preparar tareas o riesgos para que los "
-    "confirmes."
+    "los documentos, simular cambios, dibujar gráficos y preparar tareas, riesgos o informes para "
+    "que los confirmes."
 )
 STARTERS = (
     "¿Cómo van los proyectos?",
@@ -80,6 +80,7 @@ class Reading:
     is_named: bool
     people: list[str]
     task: TaskRow | None
+    can_write: bool = True
 
     @property
     def scope(self) -> dict[str, Any]:
@@ -167,6 +168,7 @@ async def read(box: Toolbox, question: str) -> Reading:
         is_named=named is not None,
         people=_mentioned_people(text, scoped),
         task=_mentioned_task(text, item),
+        can_write=box.principal.can_write,
     )
 
 
@@ -284,6 +286,38 @@ def _propose(r: Reading) -> Plan | None:
     if r.item is None:
         return _ask_project(r)
     return Plan((Step("propose_changes", {"project": r.project, "items": [item]}),))
+
+
+# De la plantilla más concreta a la más general.
+_TEMPLATES = (
+    ("finance", r"economic\w*|financier\w*|presupuest\w*|costes?|gastos?"),
+    ("risks", r"riesgos?|calidad|incidencias?"),
+    ("team", r"equipos?|cargas?|recursos"),
+    ("steering", r"comite|seguimiento|direccion|mensual"),
+)
+_PERIODS = ((90, r"trimestr\w*"), (30, r"mensual|mes"), (14, r"quincena\w*"), (7, r"semana\w*"))
+
+
+def _report(r: Reading) -> Plan | None:
+    """«Prepara el informe semanal», «necesito una presentación para el comité»."""
+    asks = r.has(
+        r"crea\w*|genera\w*|prepara\w*|haz\w*|hacer?|redacta\w*|monta\w*|necesito|quiero|dame|"
+        r"nuev[oa]"
+    )
+    if re.match(r"(?:informe|reporte)\b", r.text) is None and not (
+        asks and r.has(r"informes?|reportes?|presentacion\w*|diapositivas|powerpoint")
+    ):
+        return None
+    key = next((name for name, pattern in _TEMPLATES if r.has(pattern)), "weekly")
+    if r.item is None and key in ("weekly", "steering"):
+        key = "portfolio"
+    args: dict[str, Any] = {"template": key, "projects": [r.project]}
+    if days := next((n for n, pattern in _PERIODS if r.has(pattern)), None):
+        args["days"] = days
+    return Plan(
+        (Step("propose_report", args),),
+        ("¿Qué es lo más urgente?", "¿Qué ha cambiado esta semana?"),
+    )
 
 
 def _ask_project(r: Reading) -> Plan:
@@ -645,7 +679,11 @@ def _changes(r: Reading) -> Plan | None:
     days = 14 if r.has(r"dos semanas|quincena") else 30 if r.has(r"mes") else 7
     return Plan(
         (Step("get_recent_changes", {**r.scope, "days": days}),),
-        ("¿Qué es lo más urgente?", "¿Cómo ha evolucionado el avance?"),
+        (
+            "¿Qué es lo más urgente?",
+            "¿Cómo ha evolucionado el avance?",
+            *(("Prepara el informe semanal",) if r.can_write else ()),
+        ),
     )
 
 
@@ -720,6 +758,7 @@ def _small_talk(r: Reading) -> Plan | None:
 _RULES: tuple[Callable[[Reading], Plan | None], ...] = (
     _small_talk,
     _propose,
+    _report,
     _simulate,
     _chart,
     _trend,

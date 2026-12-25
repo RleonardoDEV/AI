@@ -17,6 +17,7 @@ from app.auth.passwords import MIN_LENGTH, hash_password, needs_rehash, verify_p
 from app.auth.sessions import COOKIE_NAME, hash_token, open_session
 from app.brand import APP_NAME, APP_VERSION
 from app.context import AppContext, Ctx, Db
+from app.dev.demo.reports import add_reports
 from app.dev.demo.seed import create_demo
 from app.errors import ConflictError, ForbiddenError, InvalidError, NotFoundError, UnauthorizedError
 from app.models import AppUser, Invitation, Tenant, UserRole, UserSession, utcnow
@@ -273,7 +274,9 @@ async def start_demo(
         raise ForbiddenError("Esta instalación no ofrece demostración.", code="demo_disabled")
     context.login_limiter.check(f"demo:{_client_ip(request)}")
     tenant, visitor = await create_demo(context, db)
-    return await _start_session(context, db, request, response, visitor, tenant, body.client)
+    session = await _start_session(context, db, request, response, visitor, tenant, body.client)
+    await add_reports(context, Principal(visitor, tenant, uuid.uuid4()))
+    return session
 
 
 @router.post("/auth/logout")

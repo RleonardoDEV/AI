@@ -34,7 +34,7 @@ from app.services.kpis import MetricHistory, current_metrics, to_kpi, workspace_
 
 router = APIRouter(prefix="/kpis", tags=["kpis"])
 
-Unit = Literal["pct", "points", "ratio", "currency", "hours", "days", "count", "number"]
+Unit = Literal["pct", "chance", "points", "ratio", "currency", "hours", "days", "count", "number"]
 
 
 class MetricOut(ApiModel):

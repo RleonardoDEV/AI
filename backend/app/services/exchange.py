@@ -326,7 +326,7 @@ _SHEETS: tuple[tuple[str, tuple[Column, ...], _Lines], ...] = (
                 r.description,
                 r.category,
                 labels.LEVEL[r.probability] if r.probability else None,
-                labels.LEVEL[r.impact] if r.impact else None,
+                labels.IMPACT[r.impact] if r.impact else None,
                 labels.RISK_STATUS[r.status],
                 r.owner,
                 r.mitigation,

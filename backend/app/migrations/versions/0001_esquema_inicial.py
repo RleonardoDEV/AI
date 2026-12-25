@@ -537,15 +537,13 @@ def upgrade() -> None:
             "scope", sa.JSON().with_variant(postgresql.JSONB(), "postgresql"), nullable=False
         ),
         sa.Column("as_of", sa.Date(), nullable=False),
+        sa.Column("days", sa.Integer(), nullable=False),
         sa.Column("status", sa.String(length=12), nullable=False),
-        sa.Column("audience", sa.String(length=40), nullable=False),
+        sa.Column("audience", sa.String(length=120), nullable=False),
         sa.Column(
             "blocks", sa.JSON().with_variant(postgresql.JSONB(), "postgresql"), nullable=False
         ),
-        sa.Column(
-            "evidence", sa.JSON().with_variant(postgresql.JSONB(), "postgresql"), nullable=False
-        ),
-        sa.Column("author_engine", sa.String(length=120), nullable=False),
+        sa.Column("excerpt", sa.String(length=300), nullable=False),
         sa.Column("created_by", sa.Uuid(), nullable=True),
         sa.Column("version", sa.Integer(), nullable=False),
         sa.Column("id", sa.Uuid(), nullable=False),

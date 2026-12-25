@@ -18,7 +18,7 @@ from app.assistant.toolbox import (
 )
 from app.intelligence.grading import plural
 from app.intelligence.rag.search import normalize
-from app.labels import LEVEL, REGISTER_STATUS, RISK_STATUS
+from app.labels import IMPACT, LEVEL, REGISTER_STATUS, RISK_STATUS
 from app.schemas.domain import Level, RegisterKind, RegisterRow, RiskRow
 
 
@@ -29,9 +29,6 @@ class RisksArgs(ScopeArgs):
     owner: str | None = Field(default=None, description="Nombre, o parte, de la persona.")
 
 
-_IMPACT = {Level.LOW: "bajo", Level.MEDIUM: "medio", Level.HIGH: "alto"}
-
-
 def _level(value: Level | None) -> str:
     return LEVEL[value].lower() if value else "sin valorar"
 
@@ -39,7 +36,7 @@ def _level(value: Level | None) -> str:
 def _risk_text(risk: RiskRow) -> str:
     plan = f"Mitigación: {risk.mitigation.rstrip('.')}." if risk.mitigation else "Sin mitigación."
     owner = f", {risk.owner}" if risk.owner else ""
-    impact = _IMPACT[risk.impact] if risk.impact else "sin valorar"
+    impact = IMPACT[risk.impact].lower() if risk.impact else "sin valorar"
     return (
         f"{risk.risk_id} · {risk.description.rstrip('.')}: "
         f"probabilidad {_level(risk.probability)}, impacto {impact}{owner}. {plan}"

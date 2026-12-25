@@ -16,7 +16,7 @@ rules:
     title: El riesgo de retraso no deja de subir
     label: La probabilidad de retraso
     formula: delay_probability
-    unit: pct
+    unit: chance
     direction: down
     min_change: 12
     min_level: 30

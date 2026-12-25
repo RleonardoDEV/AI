@@ -7,9 +7,16 @@ from functools import lru_cache
 import anyio.to_thread
 from pydantic import Field, model_validator
 
-from app.assistant.proposals import Proposal, ProposalItem, UpdateTask, describe
+from app.assistant.proposals import (
+    CreateReport,
+    ProjectChange,
+    Proposal,
+    UpdateTask,
+    describe,
+)
 from app.assistant.toolbox import (
     ALL,
+    PORTFOLIO,
     ChartItem,
     Place,
     ProjectArgs,
@@ -26,8 +33,11 @@ from app.charts.engine import run_chart
 from app.charts.fields import datasets
 from app.charts.library import chart_library
 from app.charts.spec import ChartSpec
+from app.intelligence.grading import plural
 from app.intelligence.kpi.catalog import builtin_kpis
 from app.models import Project
+from app.reports.templates import report_templates
+from app.schemas.inputs import Audience, ReportDays, ReportIn, ReportTitle
 from app.services.charts import chart_source
 
 MAX_CHARTS = 4
@@ -75,7 +85,8 @@ class ChartArgs(ToolArgs):
         return self
 
 
-def _chart_projects(box: Toolbox, references: list[str]) -> tuple[Project, ...]:
+def _chosen(box: Toolbox, references: list[str]) -> tuple[Project, ...]:
+    """Los proyectos nombrados o el que está abierto. Vacío = todos."""
     if references == [ALL] or (not references and box.focus is None):
         return ()
     return tuple(box.one(r) for r in references) if references else (box.one(None),)
@@ -100,7 +111,7 @@ async def create_chart(box: Toolbox, args: ChartArgs) -> ToolOutput:
     else:
         assert args.spec is not None
         spec = args.spec
-    projects = _chart_projects(box, args.projects)
+    projects = _chosen(box, args.projects)
     ids = tuple(p.id for p in projects)
     async with box.context.db.sessions() as db:
         source = await chart_source(box.context, db, box.principal, ids or None)
@@ -120,7 +131,7 @@ async def create_chart(box: Toolbox, args: ChartArgs) -> ToolOutput:
 
 
 class ProposeArgs(ProjectArgs):
-    items: list[ProposalItem] = Field(min_length=1, max_length=MAX_PROPOSALS)
+    items: list[ProjectChange] = Field(min_length=1, max_length=MAX_PROPOSALS)
 
 
 @tool(
@@ -173,3 +184,96 @@ async def propose_changes(box: Toolbox, args: ProposeArgs) -> ToolOutput:
             )
         )
     return out
+
+
+def report_guide() -> str:
+    """Plantillas disponibles, para la descripción de la herramienta."""
+    names = {"project": "un proyecto", "portfolio": "varios"}
+    return " ".join(
+        f"{t.key} = {t.name} ({' o '.join(names[s] for s in t.scopes)}): {t.description}"
+        for t in report_templates().values()
+    )
+
+
+class ReportArgs(ToolArgs):
+    template: str = Field(max_length=40, description="Clave de la plantilla.")
+    projects: list[str] = Field(
+        default_factory=list,
+        max_length=40,
+        description="Códigos de proyecto. Vacío = el que está abierto o, si no hay, todos. "
+        "['*'] = todos.",
+    )
+    title: ReportTitle | None = Field(default=None, description="Sin valor, el de la plantilla.")
+    audience: Audience | None = Field(default=None, description="Para quién es.")
+    days: ReportDays | None = Field(
+        default=None, description="Días de los que cuenta las novedades."
+    )
+
+
+@tool(
+    "propose_report",
+    "Preparando un informe",
+    f"""Prepara un informe con conclusiones, indicadores y gráficos calculados con los datos de
+    hoy. Se crea cuando quien pregunta lo confirma; después puede editarlo y descargarlo en PDF,
+    PowerPoint, Word o Excel. Úsala solo si piden un informe o una presentación. Plantillas:
+    {report_guide()}""",
+    ReportArgs,
+)
+async def propose_report(box: Toolbox, args: ReportArgs) -> ToolOutput:
+    if len(box.proposals) >= MAX_PROPOSALS:
+        raise ToolInputError("Son demasiadas propuestas para una sola respuesta.")
+    if not box.principal.can_write:
+        raise ToolInputError("Quien pregunta solo tiene permiso de lectura: no puede crear nada.")
+    if not box.projects:
+        raise ToolInputError("Todavía no hay ningún proyecto del que informar.")
+    template = report_templates().get(args.template)
+    if template is None:
+        known = ", ".join(report_templates())
+        raise ToolInputError(f"No existe la plantilla «{args.template}». Hay: {known}.")
+    projects = tuple(dict.fromkeys(_chosen(box, args.projects)))
+    scope = template.scope_for(len(projects))
+    if scope is None:
+        raise ToolInputError(f"«{template.name}» es para un solo proyecto. Indica cuál.")
+    one = projects[0] if scope == "project" else None
+    if one is None and len(projects) == 1:
+        # Una plantilla de cartera con un proyecto abierto habla de todos.
+        projects = ()
+    names = ", ".join(p.name for p in projects) or f"Todos ({len(box.projects)})"
+    title = args.title or template.title_for(one.name if one else None)
+    days = args.days or template.days
+    details = [
+        ("Plantilla", template.name),
+        ("Proyecto" if one else "Proyectos", names),
+        ("Novedades de", plural(days, "día", "días")),
+        ("Para", args.audience or template.audience),
+    ]
+    body = ReportIn(
+        template=template.key,
+        project_ids=[p.id for p in projects],
+        title=title,
+        audience=args.audience or template.audience,
+        days=days,
+    )
+    label = f"Crear el informe «{title}»"
+    box.proposals.append(
+        Proposal(
+            id=f"p{len(box.proposals) + 1}",
+            project_id=one.id if one else None,
+            project=one.name if one else "Cartera",
+            title=label,
+            details=[(name, value) for name, value in details if value],
+            item=CreateReport(kind="create_report", body=body),
+        )
+    )
+    place = Place(f"{one.code} · Propuesta", f"/projects/{one.id}", kind="engine") if one else None
+    return ToolOutput(
+        [
+            box.say(
+                f"{label}, con la plantilla «{template.name}». Confírmalo para crearlo: después "
+                "podrás editarlo y descargarlo.",
+                place or PORTFOLIO,
+                RECOMMENDATION,
+                value=details,
+            )
+        ]
+    )

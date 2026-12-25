@@ -11,7 +11,7 @@ from statistics import fmean
 from typing import Any
 
 from app import formatting as fmt
-from app.charts.fields import LEVEL_OPTIONS, DatasetDef, FieldDef, datasets
+from app.charts.fields import DatasetDef, FieldDef, datasets
 from app.charts.result import (
     Axis,
     Category,
@@ -43,6 +43,8 @@ from app.intelligence.kpi.metrics import aggregate_metrics
 from app.schemas.domain import ClaimType
 
 MAX_SERIES = 8
+# Unidades que no se suman: solo tiene sentido su media.
+_RATES = ("pct", "chance", "ratio")
 # Filas de un mapa de calor.
 _MAX_ROWS = 24
 _MAX_BUCKETS = 60
@@ -205,9 +207,9 @@ def _measure(dataset: DatasetDef, measure: Measure, kpis: Mapping[str, Kpi]) -> 
             compute=lambda rows: _combined(rows)[field.key] if rows else None,
         )
     # Sumar porcentajes no significa nada: por defecto, su media.
-    default = Aggregation.MEAN if field.unit in ("pct", "ratio") else Aggregation.SUM
+    default = Aggregation.MEAN if field.unit in _RATES else Aggregation.SUM
     agg = measure.agg or default
-    if agg is Aggregation.SUM and field.unit in ("pct", "ratio"):
+    if agg is Aggregation.SUM and field.unit in _RATES:
         raise ChartError(f"«{field.label}» es un porcentaje: usa la media, no la suma.")
     return _Metric(
         key=f"{field.key}.{agg}",
@@ -293,6 +295,10 @@ def _filter_text(field: FieldDef, item: Filter) -> str:
             )
             return f"{field.label}: {sign} {shown}"
         case _:
+            if item.op is FilterOp.IN and len(item.values) == 1:
+                option = field.options.get(_key_of(first))
+                if option is not None and option.phrase:
+                    return option.phrase
             names = [
                 field.options[k].label if (k := _key_of(v)) in field.options else k or field.empty
                 for v in item.values
@@ -524,7 +530,7 @@ class _Runner:
                 ]
             return values
         values = list(grouping.values.values())
-        if self.spec.type is ChartType.HEATMAP and grouping.field.options is LEVEL_OPTIONS:
+        if self.spec.type is ChartType.HEATMAP and grouping.field.is_level:
             # Se lee como una matriz de riesgos: de menos a más, hacia la derecha.
             return _scale(grouping.field)[::-1]
         sort = self.spec.sort
@@ -717,7 +723,7 @@ class _Runner:
         kept = [row for v in values for row in x.rows.get(v.key, [])]
         split = _group(field, self.spec.series.grain, kept)
         shown = sorted(split.values.values(), key=lambda v: (v.order, v.label.casefold()))
-        if self.spec.type is ChartType.HEATMAP and field.options is LEVEL_OPTIONS:
+        if self.spec.type is ChartType.HEATMAP and field.is_level:
             shown = _scale(field)
         folded: list[_Value] = []
         cap = _MAX_ROWS if self.spec.type is ChartType.HEATMAP else MAX_SERIES
@@ -889,6 +895,9 @@ class _Runner:
 
     def _list(self) -> ChartData:
         keys = self.spec.columns or [self.dataset.title_field]
+        if len(self.source.slices) == 1 and len(keys) > 2:
+            # Con un solo proyecto, repetir su nombre en cada fila no dice nada.
+            keys = [k for k in keys if k != "project"]
         fields = [_find_field(self.dataset, k) for k in keys]
         rows = list(self.rows)
         order = self.spec.order_by or self.dataset.default_date

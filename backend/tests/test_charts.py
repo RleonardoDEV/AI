@@ -125,7 +125,7 @@ def test_sum_and_breakdown(one: ChartSource) -> None:
     # De mayor a menor, y las horas pendientes son una deducción, no un hecho.
     assert [c.label for c in chart.categories] == ["Beto", "Ana"]
     assert chart.claim is ClaimType.INFERENCE
-    assert chart.subtitle == "Abierta: Sí"
+    assert chart.subtitle == "Abiertas"
     assert chart.title == "Horas pendientes por responsable y estado"
 
 
@@ -312,7 +312,7 @@ def test_risk_matrix_shows_the_whole_scale() -> None:
         ),
     )
     chart = run_chart(chart_library()["risk_matrix"].spec, _source(_slice("Portal", risks=risks)))
-    assert [c.label for c in chart.categories] == ["Baja", "Media", "Alta"]
+    assert [c.label for c in chart.categories] == ["Bajo", "Medio", "Alto"]
     assert {s.label: s.values for s in chart.series} == {
         "Alta": [0, 0, 1],
         "Media": [0, 0, 0],

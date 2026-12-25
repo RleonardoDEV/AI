@@ -15,11 +15,12 @@ from fastapi.responses import StreamingResponse
 from pydantic import Field, StringConstraints
 from sqlalchemy import select
 
-from app.api.v1.common import ApiModel, EvidenceOut, Input
+from app.api.v1.common import ApiModel, CitationOut, Input
 from app.api.v1.common import Message as Detail
 from app.api.v1.events import sse
 from app.api.v1.items import add_register_item, add_risk, add_task, update_task
 from app.api.v1.kpis import KpiIn
+from app.api.v1.reports import add_report
 from app.assistant.answer import NO_ANSWER, Statement
 from app.assistant.engine import Answer, Step, answer_question, design_chart
 from app.assistant.kpi_design import KpiDraft, draft_kpi, kpi_with_model
@@ -31,7 +32,14 @@ from app.assistant.plans import (
     outline_with_model,
     schedule_outline,
 )
-from app.assistant.proposals import CreateRegister, CreateRisk, CreateTask, Proposal, UpdateTask
+from app.assistant.proposals import (
+    CreateRegister,
+    CreateReport,
+    CreateRisk,
+    CreateTask,
+    Proposal,
+    UpdateTask,
+)
 from app.assistant.toolbox import ChartItem, Toolbox
 from app.auth.deps import CurrentUser, Principal, Writer
 from app.authz.projects import list_projects, require_project
@@ -64,12 +72,6 @@ Question = Annotated[str, StringConstraints(min_length=1, max_length=2000)]
 
 
 # ── Modelos ─────────────────────────────────────────────────────────────────
-class CitationOut(EvidenceOut):
-    """Evidencia citada, con la pantalla donde se comprueba."""
-
-    link: str | None
-
-
 class ChartItemOut(ApiModel):
     id: str
     spec: ChartSpec
@@ -153,15 +155,8 @@ class AssistantStatusOut(ApiModel):
 
 # ── Piezas ──────────────────────────────────────────────────────────────────
 def _citations(box: Toolbox, statements: list[Statement]) -> list[CitationOut]:
-    ids = list(dict.fromkeys(i for s in statements for i in s.evidence_ids))
-    return [
-        CitationOut(
-            **EvidenceOut.of(e).model_dump(),
-            # Solo rutas propias: un documento importado puede traer cualquier dirección.
-            link=e.document_path if (e.document_path or "").startswith("/") else None,
-        )
-        for e in box.ledger.subset(ids)
-    ]
+    ids = dict.fromkeys(i for s in statements for i in s.evidence_ids)
+    return [CitationOut.of(e) for e in box.ledger.subset(ids)]
 
 
 def _answer_out(box: Toolbox, answer: Answer) -> AnswerOut:
@@ -177,12 +172,6 @@ def _answer_out(box: Toolbox, answer: Answer) -> AnswerOut:
         notice=answer.notice,
         discarded=answer.discarded,
     )
-
-
-def _spend(context: AppContext, principal: Principal) -> None:
-    """Cada pregunta a un proveedor cuesta dinero: se limita por persona."""
-    if context.llm is not None:
-        context.ai_limiter.check(f"ai:{principal.user.id}")
 
 
 async def _toolbox(
@@ -363,7 +352,7 @@ async def ask(body: AskIn, principal: CurrentUser, context: Ctx, db: Db) -> Stre
     Eventos: `start`, `step`, `statement`, `chart`, `proposal`, `note`, `notice`,
     `reset`, `follow_ups` y, al final, `done` con el mensaje guardado o `error`.
     """
-    _spend(context, principal)
+    context.count_ai_call(principal.user.id)
     box = await _toolbox(context, db, principal, body.project_id)
     history: list[Message] = []
     if body.conversation_id is not None:
@@ -439,6 +428,10 @@ async def delete_conversation(conversation_id: uuid.UUID, principal: CurrentUser
 async def _apply(proposal: Proposal, principal: Principal, context: AppContext, db: Db) -> str:
     """Pasa por los mismos endpoints que la interfaz: mismos permisos y validación."""
     project_id, item = proposal.project_id, proposal.item
+    if isinstance(item, CreateReport):
+        return str((await add_report(item.body, principal, context, db)).id)
+    if project_id is None:
+        raise ConflictError("La propuesta no dice de qué proyecto es.")
     match item:
         case CreateTask():
             return (await add_task(project_id, item.body, principal, context, db)).key
@@ -579,7 +572,7 @@ async def suggest_chart_spec(
     body: DesignIn, principal: CurrentUser, context: Ctx, db: Db
 ) -> ChartDesignOut:
     """«Horas pendientes por persona» → un gráfico listo para editar."""
-    _spend(context, principal)
+    context.count_ai_call(principal.user.id)
     focus = body.project_ids[0] if len(body.project_ids) == 1 else None
     box = await _toolbox(context, db, principal, focus)
     notice = None
@@ -605,7 +598,7 @@ async def suggest_chart_spec(
 @router.post("/ai/kpi")
 async def suggest_kpi(body: DesignIn, principal: Writer, context: Ctx) -> KpiDesignOut:
     """«Porcentaje de tareas bloqueadas» → una fórmula lista para revisar."""
-    _spend(context, principal)
+    context.count_ai_call(principal.user.id)
     engine, notice = "local", None
     draft: KpiDraft | None = None
     if context.llm is not None:
@@ -628,7 +621,7 @@ async def suggest_kpi(body: DesignIn, principal: Writer, context: Ctx) -> KpiDes
 @router.post("/ai/plan")
 async def draft_plan(body: PlanIn, principal: Writer, context: Ctx) -> PlanDraftOut:
     """Descripción de un proyecto → plan con fases, tareas, hitos y riesgos."""
-    _spend(context, principal)
+    context.count_ai_call(principal.user.id)
     start, target = dates_in(body.text, context.today())
     start = body.start_date or start or context.today()
     target = body.target_end or target

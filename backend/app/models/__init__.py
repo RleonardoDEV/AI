@@ -23,6 +23,7 @@ from app.models.insight import (
     KpiDefinition,
     ProjectSnapshot,
     Report,
+    ReportStatus,
 )
 from app.models.project import (
     BudgetEntry,
@@ -58,6 +59,7 @@ __all__ = [
     "ProjectStatus",
     "RegisterItem",
     "Report",
+    "ReportStatus",
     "Resource",
     "Risk",
     "Task",

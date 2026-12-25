@@ -173,7 +173,7 @@ class Scoped:
         if forecast is None:
             return place
         return Place(
-            label=f"{place.label} ({forecast.model_id} v{forecast.model_version})",
+            label=place.label,
             link=place.link,
             kind="model",
             model_id=forecast.model_id,

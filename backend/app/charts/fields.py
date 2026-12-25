@@ -29,6 +29,8 @@ Tone = Literal["good", "warning", "serious", "critical", "info", "muted", "low",
 class Option:
     label: str
     tone: Tone | None = None
+    # Cómo se describe el conjunto filtrado por este valor: «Abiertas».
+    phrase: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -43,6 +45,11 @@ class FieldDef:
     claim: ClaimType = ClaimType.FACT
     # Métrica de proyecto: se combina como dice su catálogo, no como se pida.
     is_metric: bool = False
+
+    @property
+    def is_level(self) -> bool:
+        """Escala alto-medio-bajo: en una matriz se dibuja entera aunque falten casos."""
+        return set(self.options) == {level.value for level in Level}
 
 
 @dataclass(frozen=True, slots=True)
@@ -79,14 +86,11 @@ _TASK: dict[TaskStatus, Tone] = {
 }
 HEALTH_OPTIONS = {s.value: Option(labels.HEALTH[s], _HEALTH[s]) for s in _HEALTH}
 TASK_OPTIONS = {s.value: Option(labels.TASK_STATUS[s], _TASK[s]) for s in _TASK}
-LEVEL_OPTIONS = {
-    Level.HIGH.value: Option(labels.LEVEL[Level.HIGH], "high"),
-    Level.MEDIUM.value: Option(labels.LEVEL[Level.MEDIUM], "mid"),
-    Level.LOW.value: Option(labels.LEVEL[Level.LOW], "low"),
-}
+_LEVELS: dict[Level, Tone] = {Level.HIGH: "high", Level.MEDIUM: "mid", Level.LOW: "low"}
+LEVEL_OPTIONS = {v.value: Option(labels.LEVEL[v], tone) for v, tone in _LEVELS.items()}
+IMPACT_OPTIONS = {v.value: Option(labels.IMPACT[v], tone) for v, tone in _LEVELS.items()}
 RISK_OPTIONS = {s.value: Option(labels.RISK_STATUS[s]) for s in RiskStatus}
 REGISTER_OPTIONS = {s.value: Option(labels.REGISTER_STATUS[s]) for s in RegisterStatus}
-_FLAG = {"true": Option("Sí"), "false": Option("No")}
 
 
 def _text(key: str, label: str, empty: str = "Sin dato") -> FieldDef:
@@ -97,8 +101,14 @@ def _enum(key: str, label: str, options: Mapping[str, Option]) -> FieldDef:
     return FieldDef(key, label, "enum", options=options)
 
 
-def _flag(key: str, label: str) -> FieldDef:
-    return FieldDef(key, label, "flag", options=_FLAG)
+def _flag(key: str, label: str, yes: str, no: str) -> FieldDef:
+    """`yes` y `no` dicen qué se está viendo cuando se filtra por el campo."""
+    return FieldDef(
+        key,
+        label,
+        "flag",
+        options={"true": Option("Sí", phrase=yes), "false": Option("No", phrase=no)},
+    )
 
 
 def _date(key: str, label: str, claim: ClaimType = ClaimType.FACT) -> FieldDef:
@@ -124,10 +134,10 @@ _TASK_FIELDS = (
     _text("phase", "Fase", "Sin fase"),
     _enum("status", "Estado", TASK_OPTIONS),
     _enum("priority", "Prioridad", LEVEL_OPTIONS),
-    _flag("open", "Abierta"),
-    _flag("overdue", "Vencida"),
-    _flag("critical", "Marcada como crítica"),
-    _flag("on_critical_path", "En la ruta crítica"),
+    _flag("open", "Abierta", "Abiertas", "Cerradas"),
+    _flag("overdue", "Vencida", "Vencidas", "Sin vencer"),
+    _flag("critical", "Marcada como crítica", "Críticas", "No críticas"),
+    _flag("on_critical_path", "En la ruta crítica", "Ruta crítica", "Fuera de la ruta crítica"),
     _date("planned_start", "Inicio planificado"),
     _date("planned_end", "Fin planificado"),
     _date("actual_start", "Inicio real"),
@@ -147,23 +157,23 @@ _MILESTONE_FIELDS = (
     _text("title", "Hito"),
     _text("key", "Clave"),
     _enum("status", "Estado", TASK_OPTIONS),
-    _flag("open", "Pendiente"),
-    _flag("overdue", "Vencido"),
+    _flag("open", "Pendiente", "Pendientes", "Cumplidos"),
+    _flag("overdue", "Vencido", "Vencidos", "Sin vencer"),
     _date("planned_end", "Fecha planificada"),
     _date("actual_end", "Fecha real"),
     _date("forecast_end", "Fecha prevista", ClaimType.INFERENCE),
     _number("slip_days", "Desvío previsto (días laborables)", "days", ClaimType.INFERENCE),
-    _number("delay_probability", "Probabilidad de retraso", "pct", ClaimType.PREDICTION),
+    _number("delay_probability", "Probabilidad de retraso", "chance", ClaimType.PREDICTION),
 )
 _RISK_FIELDS = (
     _text("title", "Riesgo"),
     _text("key", "Clave"),
     _text("category", "Categoría", "Sin categoría"),
     _enum("probability", "Probabilidad", LEVEL_OPTIONS),
-    _enum("impact", "Impacto", LEVEL_OPTIONS),
+    _enum("impact", "Impacto", IMPACT_OPTIONS),
     _text("owner", "Responsable", "Sin responsable"),
     _enum("status", "Estado", RISK_OPTIONS),
-    _flag("mitigated", "Con plan de mitigación"),
+    _flag("mitigated", "Con plan de mitigación", "Con mitigación", "Sin plan de mitigación"),
     _date("identified_on", "Fecha de alta"),
     _date("due_date", "Fecha límite"),
     _number("exposure", "Exposición", "points"),
@@ -171,15 +181,15 @@ _RISK_FIELDS = (
 )
 
 
-def _register_fields(title: str) -> tuple[FieldDef, ...]:
+def _register_fields(title: str, ending: str) -> tuple[FieldDef, ...]:
     return (
         _text("title", title),
         _text("key", "Clave"),
         _enum("status", "Estado", REGISTER_OPTIONS),
         _enum("severity", "Gravedad", LEVEL_OPTIONS),
-        _flag("open", "Abierta"),
-        _flag("overdue", "Fuera de plazo"),
-        _flag("from_customer", "Depende del cliente"),
+        _flag("open", "Abierta", f"Abiert{ending}s", f"Cerrad{ending}s"),
+        _flag("overdue", "Fuera de plazo", "Fuera de plazo", "En plazo"),
+        _flag("from_customer", "Depende del cliente", "Del cliente", f"Intern{ending}s"),
         _text("owner", "Responsable", "Sin responsable"),
         _date("raised_on", "Fecha de alta"),
         _date("due_date", "Fecha límite"),
@@ -201,7 +211,7 @@ _BUDGET_FIELDS = (
 _PEOPLE_FIELDS = (
     _text("title", "Persona"),
     _text("role", "Función", "Sin función"),
-    _flag("key_resource", "Recurso clave"),
+    _flag("key_resource", "Recurso clave", "Personas clave", "Resto del equipo"),
     _number("allocation_pct", "Asignación", "pct"),
     _number("open_tasks", "Tareas abiertas", "count"),
     _number("remaining_hours", "Horas pendientes", "hours", ClaimType.INFERENCE),
@@ -300,7 +310,7 @@ def datasets() -> dict[str, DatasetDef]:
             "incidencias",
             "Problemas ya ocurridos, abiertos y cerrados.",
             "Registro",
-            _register_fields("Incidencia"),
+            _register_fields("Incidencia", "a"),
             default_date="raised_on",
         ),
         _dataset(
@@ -309,7 +319,7 @@ def datasets() -> dict[str, DatasetDef]:
             "cambios",
             "Peticiones de cambio con su impacto.",
             "Registro",
-            _register_fields("Cambio"),
+            _register_fields("Cambio", "o"),
             default_date="raised_on",
         ),
         _dataset(
@@ -318,7 +328,7 @@ def datasets() -> dict[str, DatasetDef]:
             "decisiones",
             "Decisiones pendientes y tomadas.",
             "Registro",
-            _register_fields("Decisión"),
+            _register_fields("Decisión", "a"),
             default_date="raised_on",
         ),
         _dataset(

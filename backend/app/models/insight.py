@@ -104,6 +104,12 @@ class Dashboard(IdMixin, TenantMixin, TimestampMixin, Base):
     __mapper_args__ = {"version_id_col": version}
 
 
+class ReportStatus(StrEnum):
+    DRAFT = "DRAFT"
+    # Cerrado: ni textos ni datos cambian mientras no se reabra.
+    FINAL = "FINAL"
+
+
 class Report(IdMixin, TenantMixin, TimestampMixin, Base):
     """Informe con datos congelados: lo que se envió no cambia después."""
 
@@ -117,12 +123,14 @@ class Report(IdMixin, TenantMixin, TimestampMixin, Base):
     )
     scope: Mapped[list[Any]] = mapped_column(default=list)
     as_of: Mapped[dt.date] = mapped_column(Date)
-    status: Mapped[str] = mapped_column(String(12), default="DRAFT")
-    audience: Mapped[str] = mapped_column(String(40), default="steering")
+    # Días de los que cuenta las novedades.
+    days: Mapped[int] = mapped_column(default=7)
+    status: Mapped[str] = mapped_column(String(12), default=ReportStatus.DRAFT)
+    audience: Mapped[str] = mapped_column(String(120), default="")
+    # Cada bloque lleva sus datos, su evidencia y la receta para recalcularlo.
     blocks: Mapped[list[Any]] = mapped_column(default=list)
-    evidence: Mapped[list[Any]] = mapped_column(default=list)
-    # Quién redactó la narrativa: motor local o proveedor y modelo.
-    author_engine: Mapped[str] = mapped_column(String(120), default="local")
+    # Primera frase, para reconocerlo en la lista sin leerlo entero.
+    excerpt: Mapped[str] = mapped_column(String(300), default="")
     created_by: Mapped[uuid.UUID | None]
     version: Mapped[int] = mapped_column(default=1)
 
