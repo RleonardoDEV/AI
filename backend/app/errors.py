@@ -77,8 +77,11 @@ def _describe(error: Any) -> str:
     parts = [str(p) for p in error.get("loc", ()) if p not in ("body", "query", "path")]
     kind = error.get("type", "")
     if kind == "value_error":
-        # Escritos por la propia aplicación: ya están en español.
-        return str(error.get("msg", "")).removeprefix("Value error, ")
+        text = str(error.get("msg", ""))
+        if text.startswith("value is not a valid email"):
+            return "Escribe un correo válido, como nombre@empresa.com."
+        # Los demás los escribe la propia aplicación: ya están en español.
+        return text.removeprefix("Value error, ")
     field = parts[-1] if parts else "La petición"
     return f"«{field}» {_MESSAGES.get(kind, 'no es válido')}."
 

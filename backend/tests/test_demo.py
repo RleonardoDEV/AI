@@ -9,6 +9,7 @@ from typing import Any
 import pytest
 from sqlalchemy import func, select, update
 
+from app.auth.passwords import verify_password
 from app.dev.demo.portfolio import STORIES
 from app.dev.demo.seed import MAX_DEMOS, build_project, project_data, purge_demos
 from app.dev.demo.story import Timeline
@@ -71,6 +72,16 @@ async def test_demo_opens_without_an_account(demo: Api) -> None:
             )
             == 0
         )
+
+
+async def test_nobody_can_enter_as_the_people_of_the_demo(demo: Api) -> None:
+    others = [u for u in await demo.get("/users") if u["id"] != demo.me["id"]]
+    assert len(others) > 5
+    assert not any(user["is_pending"] for user in others)
+    # Su correo ni siquiera puede existir, y su contraseña no la da ninguna.
+    credentials = {"email": others[0]["email"], "password": "!"}
+    await demo.anonymous().post("/auth/login", credentials, expect=422)
+    assert not verify_password("!", "!")
 
 
 async def test_history_is_complete_and_trends_work(demo: Api) -> None:

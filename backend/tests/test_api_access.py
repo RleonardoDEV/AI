@@ -7,6 +7,7 @@ import datetime as dt
 import pytest
 from sqlalchemy import select, update
 
+from app.auth.sessions import device_name
 from app.models import AuditLog, UserSession
 from tests.api import PASSWORD, Api
 
@@ -67,6 +68,12 @@ async def test_too_many_attempts_are_rejected(admin: Api) -> None:
     await visitor.post("/auth/login", {**credentials, "password": PASSWORD}, expect=429)
 
 
+async def test_a_wrong_address_is_explained_in_spanish(admin: Api) -> None:
+    person = {"email": "leo@localhost", "name": "Leo"}
+    rejected = await admin.post("/users", person, expect=422)
+    assert rejected["detail"] == "Escribe un correo válido, como nombre@empresa.com."
+
+
 async def test_web_session_uses_a_cookie_that_scripts_cannot_read(admin: Api) -> None:
     browser = admin.anonymous()
     response = await browser.http.post(
@@ -94,6 +101,44 @@ async def test_cookie_writes_need_the_header_only_the_app_sends(admin: Api) -> N
 async def test_logout_kills_the_token_at_once(admin: Api) -> None:
     await admin.post("/auth/logout")
     await admin.get("/auth/me", expect=401)
+
+
+@pytest.mark.parametrize(
+    ("agent", "client", "name"),
+    [
+        (
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:146.0) Gecko/20100101 Firefox/146.0",
+            "web",
+            "Firefox en Windows",
+        ),
+        (
+            "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like "
+            "Gecko) Version/26.0 Safari/605.1.15",
+            "web",
+            "Safari en macOS",
+        ),
+        (
+            "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, "
+            "like Gecko) CriOS/146.0 Mobile/15E148 Safari/604.1",
+            "web",
+            "Chrome en iPhone",
+        ),
+        (
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) "
+            "Chrome/146.0.0.0 Safari/537.36 Edg/146.0.0.0",
+            "web",
+            "Edge en Windows",
+        ),
+        (
+            "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/605.1.15 (KHTML, like Gecko)",
+            "native",
+            "Aplicación en Linux",
+        ),
+        ("curl/8.5.0", "web", None),
+    ],
+)
+def test_a_session_says_where_it_was_opened(agent: str, client: str, name: str | None) -> None:
+    assert device_name(agent, client=client) == name
 
 
 async def test_expired_session_is_rejected(admin: Api) -> None:

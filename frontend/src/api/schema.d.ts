@@ -3325,6 +3325,8 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+            /** Device */
+            device: string | null;
             /**
              * Id
              * Format: uuid

@@ -127,6 +127,8 @@ class AcceptInvitationIn(Input):
 class DeviceOut(ApiModel):
     id: uuid.UUID
     client: str
+    # «Firefox en Windows», si el navegador lo dijo.
+    device: str | None
     created_at: dt.datetime
     last_seen_at: dt.datetime
     is_current: bool
@@ -172,7 +174,8 @@ async def _start_session(
 ) -> SessionOut:
     # El espacio de demostración se borra al día siguiente: la cookie, también.
     ttl = 1 if tenant.is_demo else context.settings.session_ttl_days
-    token = await open_session(db, user, client=client, ttl_days=ttl)
+    agent = request.headers.get("user-agent", "")
+    token = await open_session(db, user, client=client, ttl_days=ttl, user_agent=agent)
     audit.record(db, tenant_id=tenant.id, user_id=user.id, action="session.opened", client=client)
     await db.commit()
     if client == "native":
@@ -343,6 +346,7 @@ async def list_sessions(principal: CurrentUser, db: Db) -> list[DeviceOut]:
         DeviceOut(
             id=s.id,
             client=s.client,
+            device=s.device,
             created_at=s.created_at,
             last_seen_at=s.last_seen_at,
             is_current=s.id == principal.session_id,

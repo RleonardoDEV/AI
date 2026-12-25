@@ -76,3 +76,18 @@ export function CopyField({ label, text, isSecret }: { label: string; text: stri
     </div>
   );
 }
+
+/** Un trozo de configuración para pegar en otro sitio, con sus saltos de línea. */
+export function CopyBlock({ label, text }: { label: string; text: string }) {
+  return (
+    <figure className="grid min-w-0 gap-1.5">
+      <figcaption className="flex items-end justify-between gap-3">
+        <span className="font-[560]">{label}</span>
+        <CopyButton text={text} size="sm" />
+      </figcaption>
+      <pre className="max-h-64 overflow-y-auto whitespace-pre-wrap rounded-md bg-sunken p-3 font-mono text-sm [overflow-wrap:anywhere]">
+        {text}
+      </pre>
+    </figure>
+  );
+}

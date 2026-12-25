@@ -80,6 +80,23 @@ export const routes: RouteObject[] = [
           { path: "goals", lazy: () => import("@/pages/goals/index") },
           { path: "goals/:id", lazy: () => import("@/pages/goals/goal") },
           { path: "routines", lazy: () => import("@/pages/routines/index") },
+          {
+            path: "settings",
+            lazy: () => import("@/pages/settings/layout"),
+            children: [
+              {
+                ErrorBoundary: Crash,
+                children: [
+                  { index: true, lazy: () => import("@/pages/settings/account") },
+                  { path: "workspace", lazy: () => import("@/pages/settings/workspace") },
+                  { path: "people", lazy: () => import("@/pages/settings/people") },
+                  { path: "connect", lazy: () => import("@/pages/settings/connect") },
+                  { path: "links", lazy: () => import("@/pages/settings/links") },
+                  { path: "activity", lazy: () => import("@/pages/settings/activity") },
+                ],
+              },
+            ],
+          },
           { path: "*", Component: Missing },
         ],
       },

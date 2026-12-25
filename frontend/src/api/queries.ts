@@ -314,7 +314,16 @@ export function touched(event: string, project_id: string | null): QueryKey[] {
     case "dashboards":
       return [[event]];
     case "workspace":
-      return [["me"], ["users"], ["people"], ["tokens"], ["portfolio"], ["activity"]];
+      // La moneda, los festivos y el margen cambian los cálculos de todos los proyectos.
+      return [
+        ["me"],
+        ["users"],
+        ["people"],
+        ["activity"],
+        ["reports", "shares"],
+        ["project"],
+        ...DERIVED.map((key) => [key]),
+      ];
     default:
       // «resync» o algo que esta versión todavía no conoce: se vuelve a pedir todo.
       return [[]];

@@ -62,6 +62,8 @@ class UserSession(IdMixin, Base):
     )
     token_hash: Mapped[str] = mapped_column(String(64), unique=True)
     client: Mapped[str] = mapped_column(String(60), default="web")
+    # «Firefox en Windows»: para reconocerla en la lista de sesiones abiertas.
+    device: Mapped[str | None] = mapped_column(String(60))
     created_at: Mapped[dt.datetime] = mapped_column(default=utcnow)
     last_seen_at: Mapped[dt.datetime] = mapped_column(default=utcnow)
     expires_at: Mapped[dt.datetime]

@@ -32,7 +32,40 @@ def hash_token(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
 
 
-async def open_session(db: AsyncSession, user: AppUser, *, client: str, ttl_days: int) -> str:
+_SYSTEMS = (
+    # Antes los que se hacen pasar por otro: un iPhone dice «like Mac OS X».
+    ("iPhone", "iPhone"),
+    ("iPad", "iPad"),
+    ("Android", "Android"),
+    ("Windows", "Windows"),
+    ("CrOS", "ChromeOS"),
+    ("Mac OS X", "macOS"),
+    ("Linux", "Linux"),
+)
+_BROWSERS = (
+    ("Edg", "Edge"),
+    ("OPR/", "Opera"),
+    ("SamsungBrowser", "Samsung Internet"),
+    ("Firefox/", "Firefox"),
+    ("FxiOS", "Firefox"),
+    ("CriOS", "Chrome"),
+    ("Chrome/", "Chrome"),
+    ("Safari/", "Safari"),
+)
+
+
+def device_name(user_agent: str, *, client: str) -> str | None:
+    """«Firefox en Windows». Es lo único que se guarda de lo que dice el navegador."""
+    system = next((name for mark, name in _SYSTEMS if mark in user_agent), None)
+    if client == "native":
+        return f"Aplicación en {system}" if system else "Aplicación"
+    browser = next((name for mark, name in _BROWSERS if mark in user_agent), None)
+    return " en ".join(filter(None, (browser, system))) or None
+
+
+async def open_session(
+    db: AsyncSession, user: AppUser, *, client: str, ttl_days: int, user_agent: str = ""
+) -> str:
     token = new_token()
     now = utcnow()
     user.last_login_at = now
@@ -41,6 +74,7 @@ async def open_session(db: AsyncSession, user: AppUser, *, client: str, ttl_days
             user_id=user.id,
             token_hash=hash_token(token),
             client=client[:60] or "web",
+            device=device_name(user_agent, client=client),
             expires_at=now + dt.timedelta(days=ttl_days),
         )
     )
