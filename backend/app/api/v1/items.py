@@ -31,29 +31,26 @@ from app.schemas.inputs import (
     TaskPatch,
 )
 from app.services.inbox import announce_owner, announce_ready
+from app.services.items import (
+    change_task,
+    create_register_item,
+    create_risk,
+    create_task,
+    sent_fields,
+)
 from app.services.mutations import (
-    KEY_PREFIX,
     apply_register_changes,
     apply_resource_changes,
     apply_task_changes,
-    check_dependencies,
     child,
     commit_change,
     editable_project,
     forget_comments,
     forget_dependency,
-    next_key,
-    next_position,
     rename_person,
 )
 
 router = APIRouter(prefix="/projects/{project_id}", tags=["contenido"])
-
-
-def _changes(body: Input, *required: str) -> dict[str, Any]:
-    """Campos enviados. Los obligatorios no se pueden vaciar."""
-    data = body.model_dump(exclude_unset=True, mode="python")
-    return {k: v for k, v in data.items() if not (v is None and k in required)}
 
 
 # ── Tareas ──────────────────────────────────────────────────────────────────
@@ -112,26 +109,8 @@ async def add_task(
     project_id: uuid.UUID, body: TaskIn, principal: Writer, context: Ctx, db: Db
 ) -> TaskOut:
     project = await editable_project(db, principal, project_id)
-    key = body.key or await next_key(db, Task, project.id, "T")
-    if body.key and await db.scalar(
-        select(Task.id).where(Task.project_id == project.id, Task.key == key)
-    ):
-        raise ConflictError(f"Ya hay una tarea con el código {key}.")
-    task = Task(
-        tenant_id=project.tenant_id,
-        project_id=project.id,
-        key=key,
-        status=TaskStatus.NOT_STARTED,
-        position=await next_position(db, project.id),
-        depends_on=await check_dependencies(db, project, key, body.depends_on, ()),
-    )
-    fields = body.model_dump(exclude={"key", "depends_on"}, exclude_none=True)
-    apply_task_changes(task, fields, context.today())
-    db.add(task)
-    await announce_owner(
-        db, principal, project, CommentTarget.TASK, [(key, task.title)], task.owner
-    )
-    await commit_change(context, db, principal, project, "task.created", key=key)
+    task = await create_task(db, principal, project, body, context.today())
+    await commit_change(context, db, principal, project, "task.created", key=task.key)
     return TaskOut.model_validate(task)
 
 
@@ -143,7 +122,7 @@ async def update_tasks(
     tasks = (
         await db.scalars(select(Task).where(Task.project_id == project.id, Task.id.in_(body.ids)))
     ).all()
-    changes = _changes(body, "status")
+    changes = sent_fields(body, "status")
     changes.pop("ids")
     given, finished = [], set()
     for task in tasks:
@@ -172,23 +151,9 @@ async def update_task(
 ) -> TaskOut:
     project = await editable_project(db, principal, project_id)
     task = await child(db, Task, project, task_id)
-    changes = _changes(
-        body, "title", "status", "milestone", "critical", "depends_on", "checklist", "position"
-    )
-    owner, status = task.owner, task.status
-    if "depends_on" in changes:
-        changes["depends_on"] = await check_dependencies(
-            db, project, task.key, changes["depends_on"], task.depends_on or ()
-        )
-    apply_task_changes(task, changes, context.today())
-    if task.owner != owner:
-        await announce_owner(
-            db, principal, project, CommentTarget.TASK, [(task.key, task.title)], task.owner
-        )
-    if task.status != status and task.status == TaskStatus.DONE:
-        await announce_ready(db, principal, project, {task.key})
+    fields = await change_task(db, principal, project, task, body, context.today())
     await commit_change(
-        context, db, principal, project, "task.updated", key=task.key, fields=sorted(changes)
+        context, db, principal, project, "task.updated", key=task.key, fields=fields
     )
     return TaskOut.model_validate(task)
 
@@ -233,14 +198,8 @@ async def add_risk(
     project_id: uuid.UUID, body: RiskIn, principal: Writer, context: Ctx, db: Db
 ) -> RiskOut:
     project = await editable_project(db, principal, project_id)
-    key = await next_key(db, Risk, project.id, "R")
-    risk = Risk(tenant_id=project.tenant_id, project_id=project.id, key=key, **body.model_dump())
-    risk.identified_on = risk.identified_on or context.today()
-    db.add(risk)
-    await announce_owner(
-        db, principal, project, CommentTarget.RISK, [(key, risk.description)], risk.owner
-    )
-    await commit_change(context, db, principal, project, "risk.created", key=key)
+    risk = await create_risk(db, principal, project, body, context.today())
+    await commit_change(context, db, principal, project, "risk.created", key=risk.key)
     return RiskOut.model_validate(risk)
 
 
@@ -255,7 +214,7 @@ async def update_risk(
 ) -> RiskOut:
     project = await editable_project(db, principal, project_id)
     risk = await child(db, Risk, project, risk_id)
-    changes, owner = _changes(body, "description", "status"), risk.owner
+    changes, owner = sent_fields(body, "description", "status"), risk.owner
     for name, value in changes.items():
         setattr(risk, name, value)
     if risk.owner != owner:
@@ -315,25 +274,8 @@ async def add_register_item(
     project_id: uuid.UUID, body: RegisterIn, principal: Writer, context: Ctx, db: Db
 ) -> RegisterOut:
     project = await editable_project(db, principal, project_id)
-    key = await next_key(db, RegisterItem, project.id, KEY_PREFIX[body.kind])
-    item = RegisterItem(
-        tenant_id=project.tenant_id,
-        project_id=project.id,
-        key=key,
-        kind=body.kind,
-        status=RegisterStatus.OPEN,
-        reopened=0,
-    )
-    fields = body.model_dump(exclude={"kind"})
-    fields["raised_on"] = body.raised_on or context.today()
-    apply_register_changes(item, fields, context.today())
-    # Empezar a registrar es lo que da sentido a medir calidad, alcance y cliente.
-    project.tracks_register = True
-    db.add(item)
-    await announce_owner(
-        db, principal, project, CommentTarget.REGISTER, [(key, item.title)], item.owner
-    )
-    await commit_change(context, db, principal, project, "register.created", key=key)
+    item = await create_register_item(db, principal, project, body, context.today())
+    await commit_change(context, db, principal, project, "register.created", key=item.key)
     return RegisterOut.model_validate(item)
 
 
@@ -348,7 +290,7 @@ async def update_register_item(
 ) -> RegisterOut:
     project = await editable_project(db, principal, project_id)
     item = await child(db, RegisterItem, project, item_id)
-    changes, owner = _changes(body, "title", "status", "from_customer"), item.owner
+    changes, owner = sent_fields(body, "title", "status", "from_customer"), item.owner
     apply_register_changes(item, changes, context.today())
     if item.owner != owner:
         await announce_owner(
@@ -481,7 +423,7 @@ async def update_resource(
 ) -> ResourceOut:
     project = await editable_project(db, principal, project_id)
     item = await child(db, Resource, project, resource_id)
-    changes = _changes(body, "name", "key_resource", "absences")
+    changes = sent_fields(body, "name", "key_resource", "absences")
     if body.absences is not None:
         changes["absences"] = _absences(body.absences)
         # El detalle de ausencias sustituye al total importado de Excel.
@@ -574,7 +516,7 @@ async def update_budget_entry(
 ) -> BudgetOut:
     project = await editable_project(db, principal, project_id)
     entry = await child(db, BudgetEntry, project, entry_id)
-    changes = _changes(body, "item")
+    changes = sent_fields(body, "item")
     for name, value in changes.items():
         setattr(entry, name, value)
     await commit_change(context, db, principal, project, "budget.updated", fields=sorted(changes))

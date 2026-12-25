@@ -8,15 +8,21 @@ from __future__ import annotations
 
 import datetime as dt
 import uuid
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_serializer
 
 from app import formatting as fmt
 from app import labels
-from app.intelligence.analysis import ProjectAnalysis
-from app.schemas.domain import Level, RegisterKind, RegisterStatus, RiskStatus, TaskStatus
+from app.schemas.domain import (
+    Level,
+    RegisterKind,
+    RegisterStatus,
+    RiskStatus,
+    TaskRow,
+    TaskStatus,
+)
 from app.schemas.inputs import RegisterIn, ReportIn, RiskIn, TaskIn, TaskPatch
 
 
@@ -185,7 +191,7 @@ def _details(changes: Mapping[str, Any], currency: str) -> list[tuple[str, str]]
 
 
 def describe(
-    item: ProjectChange, analysis: ProjectAnalysis, currency: str
+    item: ProjectChange, tasks: Iterable[TaskRow], currency: str
 ) -> tuple[str, list[tuple[str, str]]]:
     """(título, detalles) de lo que pasaría al aplicarla."""
     body = item.body.model_dump(exclude_unset=True)
@@ -196,7 +202,7 @@ def describe(
             body.pop("milestone", None)
             return f"Crear {what} «{item.body.title}»", _details(body, currency)
         case UpdateTask():
-            task = next(t for t in analysis.data.tasks if t.task_id == item.task)
+            task = next(t for t in tasks if t.task_id == item.task)
             return f"Cambiar «{task.task}» ({item.task})", _details(body, currency)
         case CreateRisk():
             body.pop("description")

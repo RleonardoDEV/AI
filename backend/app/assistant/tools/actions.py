@@ -163,7 +163,7 @@ async def propose_changes(box: Toolbox, args: ProposeArgs) -> ToolOutput:
             raise ToolInputError("Indica qué campo de la tarea cambia.")
     out = ToolOutput()
     for change in args.items:
-        title, details = describe(change, item.analysis, item.currency)
+        title, details = describe(change, item.analysis.data.tasks, item.currency)
         proposal = Proposal(
             id=f"p{len(box.proposals) + 1}",
             project_id=item.project.id,

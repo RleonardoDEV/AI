@@ -18,11 +18,11 @@ from sqlalchemy import select
 from app.api.v1.common import ApiModel, CitationOut, Input
 from app.api.v1.common import Message as Detail
 from app.api.v1.events import sse
-from app.api.v1.items import add_register_item, add_risk, add_task, update_task
 from app.api.v1.kpis import KpiIn
 from app.api.v1.planning import ReplanApplyIn, replan_project
 from app.api.v1.reports import add_report
 from app.assistant.answer import NO_ANSWER, Statement
+from app.assistant.apply import apply_change
 from app.assistant.engine import Answer, Step, answer_question, design_chart
 from app.assistant.kpi_design import KpiDraft, draft_kpi, kpi_with_model
 from app.assistant.plans import (
@@ -33,15 +33,7 @@ from app.assistant.plans import (
     outline_with_model,
     schedule_outline,
 )
-from app.assistant.proposals import (
-    CreateRegister,
-    CreateReport,
-    CreateRisk,
-    CreateTask,
-    Proposal,
-    Replan,
-    UpdateTask,
-)
+from app.assistant.proposals import CreateReport, Proposal, Replan
 from app.assistant.toolbox import ChartItem, Toolbox
 from app.auth.deps import CurrentUser, Principal, Writer
 from app.authz.projects import list_projects, require_project
@@ -53,7 +45,7 @@ from app.errors import ConflictError, InvalidError, NotFoundError
 from app.intelligence.grading import plural
 from app.intelligence.kpi.formula import FormulaError
 from app.llm.base import LLMError, Message
-from app.models import ChatMessage, Conversation, Task
+from app.models import ChatMessage, Conversation
 from app.services import audit
 from app.services.conversations import (
     HISTORY_MESSAGES,
@@ -64,6 +56,7 @@ from app.services.conversations import (
     title_from,
 )
 from app.services.kpis import workspace_kpis
+from app.services.mutations import commit_change, editable_project
 from app.services.workspace import WorkspaceSettings
 
 log = structlog.get_logger(__name__)
@@ -429,39 +422,22 @@ async def delete_conversation(conversation_id: uuid.UUID, principal: CurrentUser
 
 # ── Propuestas ──────────────────────────────────────────────────────────────
 async def _apply(proposal: Proposal, principal: Principal, context: AppContext, db: Db) -> str:
-    """Pasa por los mismos endpoints que la interfaz: mismos permisos y validación."""
+    """Con los permisos de quien confirma, que pueden no ser los de quien preguntó."""
     project_id, item = proposal.project_id, proposal.item
     if isinstance(item, CreateReport):
         return str((await add_report(item.body, principal, context, db)).id)
     if project_id is None:
         raise ConflictError("La propuesta no dice de qué proyecto es.")
-    match item:
-        case Replan():
-            applied = await replan_project(
-                project_id,
-                ReplanApplyIn(
-                    revision=item.revision, as_of=item.as_of, pull_forward=item.pull_forward
-                ),
-                principal,
-                context,
-                db,
-            )
-            return plural(applied.moved, "tarea movida", "tareas movidas")
-        case CreateTask():
-            return (await add_task(project_id, item.body, principal, context, db)).key
-        case UpdateTask():
-            await require_project(db, principal, project_id, write=True)
-            task_id = await db.scalar(
-                select(Task.id).where(Task.project_id == project_id, Task.key == item.task)
-            )
-            if task_id is None:
-                raise ConflictError(f"La tarea {item.task} ya no existe.")
-            await update_task(project_id, task_id, item.body, principal, context, db)
-            return item.task
-        case CreateRisk():
-            return (await add_risk(project_id, item.body, principal, context, db)).key
-        case CreateRegister():
-            return (await add_register_item(project_id, item.body, principal, context, db)).key
+    if isinstance(item, Replan):
+        plan = ReplanApplyIn(
+            revision=item.revision, as_of=item.as_of, pull_forward=item.pull_forward
+        )
+        moved = (await replan_project(project_id, plan, principal, context, db)).moved
+        return plural(moved, "tarea movida", "tareas movidas")
+    project = await editable_project(db, principal, project_id)
+    done = await apply_change(db, principal, project, item, context.today())
+    await commit_change(context, db, principal, project, done.action, key=done.key)
+    return done.key
 
 
 @router.post(

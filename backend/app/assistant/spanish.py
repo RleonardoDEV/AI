@@ -61,13 +61,28 @@ _MONTH = "|".join(sorted(_MONTHS, key=len, reverse=True))
 _COUNT = rf"(\d+(?:[.,]\d+)?|{'|'.join(_WORDS)})"
 _UNIT = r"(dias?|semanas?|mes(?:es)?)"
 
-_NUMERIC = re.compile(r"\b(\d{1,2})[/-](\d{1,2})(?:[/-](\d{2,4}))?\b")
+# Con guion hace falta el año: «3-4 semanas» no es el 3 de abril.
+_NUMERIC = re.compile(
+    r"(?<![\d/])(?!24/7\b)(\d{1,2})(?:/(\d{1,2})(?:/(\d{2,4}))?|-(\d{1,2})-(\d{2,4}))(?![\d/])"
+)
 _ISO = re.compile(r"\b(\d{4})-(\d{2})-(\d{2})\b")
 _NAMED = re.compile(rf"\b(\d{{1,2}})\s*(?:de\s+)?({_MONTH})\b(?:\s*(?:de|del)?\s*(\d{{4}}))?")
 _RELATIVE = re.compile(rf"\b(?:en|dentro de)\s+{_COUNT}\s+{_UNIT}\b")
-_WEEKDAY = re.compile(rf"\b(?:el|este|proximo)\s+(?:proximo\s+)?({'|'.join(_WEEKDAYS)})\b")
+_WEEKDAY = re.compile(
+    rf"\b(?:el|del|al|este|proximo)\s+(?:proximo\s+)?({'|'.join(_WEEKDAYS)})\b(\s+pasado\b)?"
+)
 _RANGE = re.compile(
     rf"\bdel?\s+(\d{{1,2}})(?:\s+de)?(?:\s+({_MONTH}))?\s+al?\s+(\d{{1,2}})\s+(?:de\s+)?({_MONTH})\b"
+)
+
+
+# Plazos que no señalan un día: se avisa en vez de elegir uno.
+VAGUE = re.compile(
+    rf"\b(?:a (?:mediados|principios|primeros) de (?:mes|ano|{_MONTH})|"
+    rf"(?:en )?la (?:primera|segunda|tercera|cuarta|ultima) (?:semana|quincena) de (?:{_MONTH})|"
+    rf"(?:en|durante|a lo largo de) (?:el mes de )?(?:{_MONTH})|"
+    r"(?:el )?(?:proximo mes|mes que viene)|(?:esta|en la misma) semana|este mes|"
+    r"lo antes posible|cuanto antes|en breve)\b"
 )
 
 
@@ -94,29 +109,33 @@ def _month_end(day: dt.date) -> dt.date:
     return following - dt.timedelta(days=1)
 
 
-def _found(text: str, today: dt.date) -> Iterator[tuple[int, dt.date | None]]:
+def _found(text: str, today: dt.date) -> Iterator[tuple[re.Match[str], dt.date | None]]:
     for m in _ISO.finditer(text):
-        yield m.start(), _build(int(m[3]), int(m[2]), int(m[1]), today)
+        yield m, _build(int(m[3]), int(m[2]), int(m[1]), today)
     for m in _NUMERIC.finditer(_ISO.sub(lambda m: " " * len(m[0]), text)):
-        yield m.start(), _build(int(m[1]), int(m[2]), int(m[3]) if m[3] else None, today)
+        month, year = m[2] or m[4], m[3] or m[5]
+        yield m, _build(int(m[1]), int(month), int(year) if year else None, today)
     for m in _NAMED.finditer(text):
-        yield m.start(), _build(int(m[1]), _MONTHS[m[2]], int(m[3]) if m[3] else None, today)
+        yield m, _build(int(m[1]), _MONTHS[m[2]], int(m[3]) if m[3] else None, today)
     for m in _RELATIVE.finditer(text):
-        yield m.start(), today + dt.timedelta(days=_natural_days(m[1], m[2]))
+        yield m, today + dt.timedelta(days=_natural_days(m[1], m[2]))
     for m in _WEEKDAY.finditer(text):
         ahead = (_WEEKDAYS[m[1]] - today.weekday()) % 7 or 7
-        yield m.start(), today + dt.timedelta(days=ahead)
+        yield m, today + dt.timedelta(days=ahead - 7 if m[2] else ahead)
     for m in re.finditer(r"\bpasado manana\b", text):
-        yield m.start(), today + dt.timedelta(days=2)
+        yield m, today + dt.timedelta(days=2)
     for m in re.finditer(r"(?<!pasado )(?<!la )\bmanana\b", text):
-        yield m.start(), today + dt.timedelta(days=1)
+        yield m, today + dt.timedelta(days=1)
     for m in re.finditer(r"\bhoy\b", text):
-        yield m.start(), today
+        yield m, today
     for m in re.finditer(r"\b(?:semana que viene|proxima semana)\b", text):
-        yield m.start(), today + dt.timedelta(days=7 - today.weekday())
-    for m in re.finditer(rf"\b(?:fin|finales|final) de (mes|{_MONTH})\b", text):
+        yield m, today + dt.timedelta(days=7 - today.weekday())
+    for m in re.finditer(rf"\b(?:fin|finales|final) de (mes|ano|{_MONTH})\b", text):
+        if m[1] == "ano":
+            yield m, dt.date(today.year, 12, 31)
+            continue
         month = today if m[1] == "mes" else _build(1, _MONTHS[m[1]], None, today)
-        yield m.start(), _month_end(month) if month else None
+        yield m, _month_end(month) if month else None
 
 
 def _natural_days(count: str, unit: str) -> int:
@@ -124,10 +143,14 @@ def _natural_days(count: str, unit: str) -> int:
     return round(number(count) * scale)
 
 
+def dated(text: str, today: dt.date) -> list[tuple[int, int, dt.date]]:
+    """(principio, final, fecha) de cada fecha del texto, en orden."""
+    return sorted((m.start(), m.end(), d) for m, d in _found(text, today) if d is not None)
+
+
 def dates(text: str, today: dt.date) -> list[dt.date]:
     """Fechas del texto, en el orden en que aparecen."""
-    found = sorted((p, d) for p, d in _found(text, today) if d is not None)
-    return list(dict.fromkeys(d for _, d in found))
+    return list(dict.fromkeys(d for _, _, d in dated(text, today)))
 
 
 def duration(text: str) -> int | None:
