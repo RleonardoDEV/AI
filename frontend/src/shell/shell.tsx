@@ -12,7 +12,7 @@ import { setTheme, type Theme, useTheme } from "@/lib/theme";
 import { leave, useMe } from "@/session";
 import { ConfirmHost, confirm } from "@/ui/dialog";
 import { BrandMark, StatusIcon } from "@/ui/icons";
-import { Menu, MenuChoice, MenuDivider, MenuItem } from "@/ui/menu";
+import { Menu, MenuChoice, MenuChoices, MenuDivider, MenuItem } from "@/ui/menu";
 import { Avatar } from "@/ui/status";
 import { Tip } from "@/ui/tip";
 import { Toaster } from "@/ui/toast";
@@ -43,7 +43,9 @@ export function Shell() {
       <div className="min-h-dvh sm:grid sm:grid-cols-[4rem_minmax(0,1fr)] lg:grid-cols-[14.5rem_minmax(0,1fr)_auto]">
         <Sidebar />
         <div className="min-w-0 border-line bg-surface sm:border-s">
-          <Offline />
+          <header className="sticky top-0 z-20">
+            <Offline />
+          </header>
           <Banner />
           <main
             id="content"
@@ -133,7 +135,7 @@ function Sidebar() {
   const unread = counts["/inbox"] ?? 0;
   useEffect(() => showBadge(unread), [unread]);
   return (
-    <aside className="sticky top-0 hidden h-dvh flex-col bg-page sm:flex">
+    <aside aria-label="Menú" className="sticky top-0 hidden h-dvh flex-col bg-page sm:flex">
       <div className="flex items-center gap-2.5 px-4.5 pt-5 pb-3 max-lg:justify-center max-lg:px-0">
         <BrandMark size={24} />
         <span className="font-[660] text-lg [font-stretch:118%] max-lg:hidden">Atalaya</span>
@@ -304,14 +306,13 @@ export function AccountMenu({ trigger }: { trigger: Parameters<typeof Menu>[0]["
         {SETTINGS.label}
       </MenuItem>
       <MenuDivider />
-      {/* biome-ignore lint/a11y/useSemanticElements: dentro de un menú, un grupo de opciones */}
-      <div role="group" aria-label="Tema">
+      <MenuChoices label="Tema">
         {THEMES.map((item) => (
           <MenuChoice key={item.value} checked={item.value === theme} onSelect={() => setTheme(item.value)}>
             {item.label}
           </MenuChoice>
         ))}
-      </div>
+      </MenuChoices>
       <MenuDivider />
       <MenuItem icon={LogOut} onSelect={() => void signOut()}>
         Cerrar sesión
@@ -347,7 +348,7 @@ function Account() {
 function Offline() {
   const isOnline = isReachable.use();
   return (
-    <div role="status" className="sticky top-0 z-20">
+    <div role="status">
       {!isOnline && (
         <p className="border-line border-b bg-warning-soft px-4 py-1.5 text-pretty text-sm sm:px-6 xl:px-9">
           <strong className="font-[620]">Sin conexión.</strong> Ves lo último que se guardó en este
@@ -362,7 +363,10 @@ function Banner() {
   const me = useMe();
   if (!me.workspace.is_demo) return null;
   return (
-    <p className="flex flex-wrap items-center gap-x-2 border-line border-b bg-sunken px-4 py-1.5 text-sm sm:px-6 xl:px-9">
+    <section
+      aria-label="Demostración"
+      className="flex flex-wrap items-center gap-x-2 border-line border-b bg-sunken px-4 py-1.5 text-sm sm:px-6 xl:px-9"
+    >
       <strong className="font-[620]">Demostración</strong>
       <span className="text-ink-2">
         Datos inventados<span className="max-sm:hidden">: puedes tocarlo todo</span>. Has entrado como{" "}
@@ -371,7 +375,7 @@ function Banner() {
       <button type="button" className="ms-auto text-accent underline" onClick={() => void signOut()}>
         Salir
       </button>
-    </p>
+    </section>
   );
 }
 

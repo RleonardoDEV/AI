@@ -149,7 +149,17 @@ export function MenuItem({ icon: Icon, children, hint, danger, disabled, to, onS
   );
 }
 
-/** Opción de una lista en la que solo una está puesta. */
+/** Las opciones entre las que se elige una, con el nombre de lo que se elige. */
+export function MenuChoices({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    // biome-ignore lint/a11y/useSemanticElements: dentro de un menú, un grupo de opciones
+    <div role="group" aria-label={label}>
+      {children}
+    </div>
+  );
+}
+
+/** Opción de una lista en la que solo una está puesta. Va dentro de `MenuChoices`. */
 export function MenuChoice({
   checked,
   children,

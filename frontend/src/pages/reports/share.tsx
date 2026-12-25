@@ -7,7 +7,7 @@ import type { NewShareOut, ShareOut } from "@/api/schema";
 import { ago, localDate, plural, shortDate } from "@/lib/format";
 import { newId } from "@/lib/id";
 import { useMe } from "@/session";
-import { Button, IconButton } from "@/ui/button";
+import { Button, buttonClass, IconButton } from "@/ui/button";
 import { CopyField } from "@/ui/copy";
 import { confirm, Dialog } from "@/ui/dialog";
 import { CheckField, Form, Segmented, TextField } from "@/ui/form";
@@ -148,7 +148,7 @@ function Made({
       </p>
       <CopyField label="Enlace" text={made.url} />
       {made.code && <CopyField label="Código" text={made.code} isSecret />}
-      <div className="flex gap-2">
+      <div className="flex flex-wrap gap-2">
         {canSend && (
           <Button
             variant="primary"
@@ -158,6 +158,9 @@ function Made({
             Enviar…
           </Button>
         )}
+        <a href={made.url} target="_blank" rel="noopener noreferrer" className={buttonClass()}>
+          Ver cómo queda
+        </a>
         <Button onClick={onAnother}>Crear otro</Button>
       </div>
     </div>

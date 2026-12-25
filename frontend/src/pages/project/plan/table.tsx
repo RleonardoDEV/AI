@@ -10,7 +10,7 @@ import { useTaskChange } from "@/project/edits";
 import { useTeamNames } from "@/project/fields";
 import { Button } from "@/ui/button";
 import { confirm } from "@/ui/dialog";
-import { Menu, MenuChoice } from "@/ui/menu";
+import { Menu, MenuChoice, MenuChoices } from "@/ui/menu";
 import { LevelMark, Person, Progress, TaskDot } from "@/ui/status";
 import { type Group, type Item, NO_PHASE, spanOf } from "./model";
 
@@ -188,18 +188,20 @@ export function StatusMenu({
         </button>
       }
     >
-      {(Object.keys(TASK_STATUS) as TaskStatus[]).map((status) => (
-        <MenuChoice
-          key={status}
-          checked={status === task.status}
-          onSelect={() => change.mutate({ id: task.id, patch: { status } })}
-        >
-          <span className="flex items-center gap-2">
-            <TaskDot status={status} />
-            {TASK_STATUS[status]}
-          </span>
-        </MenuChoice>
-      ))}
+      <MenuChoices label="Estado">
+        {(Object.keys(TASK_STATUS) as TaskStatus[]).map((status) => (
+          <MenuChoice
+            key={status}
+            checked={status === task.status}
+            onSelect={() => change.mutate({ id: task.id, patch: { status } })}
+          >
+            <span className="flex items-center gap-2">
+              <TaskDot status={status} />
+              {TASK_STATUS[status]}
+            </span>
+          </MenuChoice>
+        ))}
+      </MenuChoices>
     </Menu>
   );
 }
@@ -368,15 +370,17 @@ function BulkBar({
     key: "status" | "owner" | "priority",
   ) => (
     <Menu align="up" trigger={<Button size="sm">{label}</Button>}>
-      {items.map((item) => (
-        <MenuChoice
-          key={item.value}
-          checked={tasks.every((task) => (task[key] ?? "") === item.value)}
-          onSelect={() => change.mutate({ [key]: item.value || null })}
-        >
-          {item.text}
-        </MenuChoice>
-      ))}
+      <MenuChoices label={label}>
+        {items.map((item) => (
+          <MenuChoice
+            key={item.value}
+            checked={tasks.every((task) => (task[key] ?? "") === item.value)}
+            onSelect={() => change.mutate({ [key]: item.value || null })}
+          >
+            {item.text}
+          </MenuChoice>
+        ))}
+      </MenuChoices>
     </Menu>
   );
   return (

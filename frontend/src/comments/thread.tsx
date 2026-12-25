@@ -4,10 +4,11 @@ import { api } from "@/api/client";
 import { q, useAction } from "@/api/queries";
 import type { CommentOut, ThreadOut } from "@/api/schema";
 import { cx } from "@/lib/cx";
-import { ago, fold, moment } from "@/lib/format";
+import { ago, fold, moment, plural } from "@/lib/format";
 import { useMe } from "@/session";
 import { Button } from "@/ui/button";
 import { inputClass } from "@/ui/form";
+import { Linked } from "@/ui/linked";
 import { Bones, Loaded } from "@/ui/page";
 import { Avatar } from "@/ui/status";
 
@@ -106,10 +107,10 @@ function Comment({ comment, people }: { comment: CommentOut; people: readonly Me
   );
 }
 
-/** Resalta «@Nombre» solo si es alguien que puede leerlo. */
+/** Resalta «@Nombre» solo si es alguien que puede leerlo, y hace pulsables las direcciones web. */
 function Mentions({ text, people }: { text: string; people: readonly Mentionable[] }) {
   const names = people.map((person) => person.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
-  if (!names.length || !text.includes("@")) return text;
+  if (!names.length || !text.includes("@")) return <Linked>{text}</Linked>;
   const parts = text.split(new RegExp(`(@(?:${names.sort((a, b) => b.length - a.length).join("|")}))`, "i"));
   return parts.map((part, index) =>
     index % 2 ? (
@@ -118,7 +119,8 @@ function Mentions({ text, people }: { text: string; people: readonly Mentionable
         {part}
       </span>
     ) : (
-      part
+      // biome-ignore lint/suspicious/noArrayIndexKey: por lo mismo
+      <Linked key={index}>{part}</Linked>
     ),
   );
 }
@@ -238,9 +240,9 @@ function TextBox({
         rows={onCancel ? 3 : 2}
         maxLength={4000}
         value={text}
-        role="combobox"
-        aria-expanded={isOpen}
-        aria-controls={list}
+        // Un área de texto no puede declararse «combobox»: se dice lo mismo sin cambiarle el papel.
+        aria-haspopup="listbox"
+        aria-controls={isOpen ? list : undefined}
         aria-autocomplete="list"
         aria-activedescendant={isOpen ? `${list}-${active}` : undefined}
         className={cx(inputClass, "field-sizing-content max-h-60 resize-none py-2 leading-5")}
@@ -255,6 +257,9 @@ function TextBox({
         onBlur={() => setClosed(true)}
         onFocus={() => setClosed(false)}
       />
+      <p role="status" className="sr-only">
+        {isOpen && `${plural(found.length, "persona")}. Con las flechas eliges y con Intro la mencionas.`}
+      </p>
       {isOpen && (
         <div
           id={list}

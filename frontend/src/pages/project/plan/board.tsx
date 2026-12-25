@@ -7,7 +7,7 @@ import { TASK_STATUS } from "@/lib/labels";
 import { useTaskChange } from "@/project/edits";
 import { Button, IconButton } from "@/ui/button";
 import { FormDialog, TextArea } from "@/ui/form";
-import { Menu, MenuChoice, MenuDivider, MenuItem } from "@/ui/menu";
+import { Menu, MenuChoice, MenuChoices, MenuDivider, MenuItem } from "@/ui/menu";
 import { Avatar, Tag, TaskDot } from "@/ui/status";
 import type { Item } from "./model";
 
@@ -214,11 +214,13 @@ function Card({
               align="end"
               trigger={<IconButton icon={EllipsisVertical} size="sm" label={`Opciones de «${task.title}»`} />}
             >
-              {COLUMNS.map((status) => (
-                <MenuChoice key={status} checked={status === task.status} onSelect={() => onMove(status)}>
-                  {TASK_STATUS[status]}
-                </MenuChoice>
-              ))}
+              <MenuChoices label="Estado">
+                {COLUMNS.map((status) => (
+                  <MenuChoice key={status} checked={status === task.status} onSelect={() => onMove(status)}>
+                    {TASK_STATUS[status]}
+                  </MenuChoice>
+                ))}
+              </MenuChoices>
               <MenuDivider />
               <MenuItem onSelect={() => onMove("CANCELLED")}>Cancelar la tarea</MenuItem>
             </Menu>

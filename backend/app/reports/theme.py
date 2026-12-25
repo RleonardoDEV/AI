@@ -36,9 +36,14 @@ def _luminance(color: str) -> float:
     return 0.2126 * red + 0.7152 * green + 0.0722 * blue
 
 
-def on(color: str, limit: float = 0.32) -> str:
-    """Tinta legible encima de un relleno."""
-    return "#0b0b0b" if _luminance(color) > limit else "#ffffff"
+def _contrast(one: str, other: str) -> float:
+    low, high = sorted((_luminance(one), _luminance(other)))
+    return (high + 0.05) / (low + 0.05)
+
+
+def on(color: str) -> str:
+    """De las dos tintas, la que mejor se lee encima de un relleno."""
+    return max(("#ffffff", "#0b0b0b"), key=lambda ink: _contrast(ink, color))
 
 
 # Rellenos sobre los que puede ir texto.
@@ -52,7 +57,7 @@ def _palette(colors: dict[str, str], ramp: tuple[str, ...]) -> dict[str, str]:
     """Añade la escala de calor y, para cada relleno, la tinta que se lee encima."""
     heat = {f"heat-{i}": color for i, color in enumerate(ramp)}
     inks = {f"on-{name}": on(colors[name]) for name in _FILLS}
-    return colors | heat | inks | {f"on-{name}": on(color, 0.24) for name, color in heat.items()}
+    return colors | heat | inks | {f"on-{name}": on(color) for name, color in heat.items()}
 
 
 _LIGHT = {
@@ -74,7 +79,7 @@ _LIGHT = {
     "good": "#0aac23",
     "warning": "#fbb315",
     "serious": "#f18a59",
-    "critical": "#dc3c3d",
+    "critical": "#d93a3b",
     "info": "#257de0",
     "muted": "#c2c2c2",
     "low": "#9dc8f7",

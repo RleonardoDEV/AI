@@ -7,7 +7,7 @@ import { q } from "@/api/queries";
 import { cx } from "@/lib/cx";
 import { pendingQuestion, takeAssistantFocus } from "@/shell/ui";
 import { Button, IconButton } from "@/ui/button";
-import { Menu, MenuChoice, MenuDivider } from "@/ui/menu";
+import { Menu, MenuChoice, MenuChoices, MenuDivider } from "@/ui/menu";
 import { Bones } from "@/ui/page";
 import { Answer, Suggestion } from "./answer";
 import { ask, live, openConversation, openTalk, stop, turnsOf } from "./talk";
@@ -264,15 +264,17 @@ function Scope({ value, onChange }: { value: string | undefined; onChange: (id: 
         </Button>
       }
     >
-      <MenuChoice checked={!value} onSelect={() => onChange(null)}>
-        Toda la cartera
-      </MenuChoice>
-      <MenuDivider />
-      {projects.map((project) => (
-        <MenuChoice key={project.id} checked={project.id === value} onSelect={() => onChange(project.id)}>
-          {project.name}
+      <MenuChoices label="Preguntar sobre">
+        <MenuChoice checked={!value} onSelect={() => onChange(null)}>
+          Toda la cartera
         </MenuChoice>
-      ))}
+        <MenuDivider />
+        {projects.map((project) => (
+          <MenuChoice key={project.id} checked={project.id === value} onSelect={() => onChange(project.id)}>
+            {project.name}
+          </MenuChoice>
+        ))}
+      </MenuChoices>
     </Menu>
   );
 }

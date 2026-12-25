@@ -117,7 +117,7 @@ function Pending({ work, onOpen }: { work: MyWorkOut; onOpen: (item: WorkItemOut
           );
         })}
       </div>
-      <aside className="grid content-start gap-9">
+      <aside aria-label="Lo que espera algo de ti" className="grid content-start gap-9">
         <Section title="Parte del día" actions={<CopyButton text={work.standup} size="sm" variant="quiet" />}>
           <p className="whitespace-pre-line rounded-lg bg-sunken p-4 text-sm">{work.standup}</p>
         </Section>

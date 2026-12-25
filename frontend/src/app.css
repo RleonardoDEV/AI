@@ -46,7 +46,7 @@
     --good: #0aac23;
     --warning: #fbb315;
     --serious: #f18a59;
-    --critical: #dc3c3d;
+    --critical: #d93a3b;
     --good-soft: light-dark(#e4f6e7, #12301a);
     --warning-soft: light-dark(#fff3d8, #372a0c);
     --serious-soft: light-dark(#fdebe2, #3a2418);
@@ -78,30 +78,30 @@
     --h9: light-dark(#1b64be, #84b9f3);
 
     /* Tinta que se lee encima de cada relleno (la misma cuenta que en los informes). */
-    --on-s1: #ffffff;
-    --on-s2: #ffffff;
-    --on-s3: light-dark(#0b0b0b, #ffffff);
+    --on-s1: #0b0b0b;
+    --on-s2: #0b0b0b;
+    --on-s3: #0b0b0b;
     --on-s4: #0b0b0b;
-    --on-s5: light-dark(#0b0b0b, #ffffff);
-    --on-s6: #ffffff;
-    --on-s7: #ffffff;
-    --on-s8: #ffffff;
-    --on-good: #ffffff;
+    --on-s5: #0b0b0b;
+    --on-s6: light-dark(#ffffff, #0b0b0b);
+    --on-s7: light-dark(#ffffff, #0b0b0b);
+    --on-s8: #0b0b0b;
+    --on-good: #0b0b0b;
     --on-warning: #0b0b0b;
     --on-serious: #0b0b0b;
     --on-critical: #ffffff;
     --on-muted: light-dark(#0b0b0b, #ffffff);
     --on-low: light-dark(#0b0b0b, #ffffff);
-    --on-mid: #ffffff;
+    --on-mid: #0b0b0b;
     --on-high: light-dark(#ffffff, #0b0b0b);
     --on-h0: light-dark(#0b0b0b, #ffffff);
     --on-h1: light-dark(#0b0b0b, #ffffff);
     --on-h2: light-dark(#0b0b0b, #ffffff);
     --on-h3: light-dark(#0b0b0b, #ffffff);
     --on-h4: light-dark(#0b0b0b, #ffffff);
-    --on-h5: light-dark(#0b0b0b, #ffffff);
+    --on-h5: #0b0b0b;
     --on-h6: #0b0b0b;
-    --on-h7: light-dark(#ffffff, #0b0b0b);
+    --on-h7: #0b0b0b;
     --on-h8: light-dark(#ffffff, #0b0b0b);
     --on-h9: light-dark(#ffffff, #0b0b0b);
 
@@ -438,11 +438,10 @@
   .menu > a:hover,
   .menu > button:focus-visible,
   .menu > a:focus-visible,
-  .menu > [role="group"] > button:hover {
+  .menu > [role="group"] > button:is(:hover, :focus-visible) {
     background: var(--hover);
   }
-  .menu > button:focus-visible,
-  .menu > a:focus-visible {
+  .menu :is(button, a):focus-visible {
     outline-offset: -2px;
   }
   .menu hr {

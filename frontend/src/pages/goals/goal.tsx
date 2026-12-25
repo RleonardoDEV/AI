@@ -23,6 +23,7 @@ import { Button, IconButton } from "@/ui/button";
 import { confirm } from "@/ui/dialog";
 import { DateField, FormDialog, NumberField } from "@/ui/form";
 import { StatusIcon } from "@/ui/icons";
+import { Linked } from "@/ui/linked";
 import { Menu, MenuDivider, MenuItem } from "@/ui/menu";
 import { Bones, Loaded, PageHeader, Section } from "@/ui/page";
 import { Claim, Person, Progress } from "@/ui/status";
@@ -53,7 +54,13 @@ function Goal({ goal }: { goal: GoalOut }) {
     <>
       <PageHeader
         title={goal.name}
-        meta={goal.description && <p className="max-w-prose whitespace-pre-line">{goal.description}</p>}
+        meta={
+          goal.description && (
+            <p className="max-w-prose whitespace-pre-line">
+              <Linked>{goal.description}</Linked>
+            </p>
+          )
+        }
         actions={
           <>
             {canNote && (

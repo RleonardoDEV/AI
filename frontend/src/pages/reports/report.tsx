@@ -46,6 +46,7 @@ import { confirm } from "@/ui/dialog";
 import { DragHandle } from "@/ui/drag";
 import { FormDialog, TextArea, TextField } from "@/ui/form";
 import { Spinner } from "@/ui/icons";
+import { Linked } from "@/ui/linked";
 import { Menu, MenuDivider, MenuItem } from "@/ui/menu";
 import { Bones, Empty, Loaded, PageHeader, Section } from "@/ui/page";
 import { Tag } from "@/ui/status";
@@ -465,7 +466,10 @@ function About({
     <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
       <span>
         {report.project_id && project ? (
-          <Link to={`/projects/${project.id}`} className="underline decoration-line-2 underline-offset-3">
+          <Link
+            to={`/projects/${project.id}`}
+            className="inline-block py-1 underline decoration-line-2 underline-offset-3"
+          >
             {project.name}
           </Link>
         ) : (
@@ -798,7 +802,9 @@ function Content({
         className="-ms-1.5 max-w-prose"
       />
     ) : (
-      <p className="max-w-prose whitespace-pre-line text-pretty">{piece.text}</p>
+      <p className="max-w-prose whitespace-pre-line text-pretty">
+        <Linked>{piece.text}</Linked>
+      </p>
     );
   }
   const later = <Later as_of={piece.as_of} report={as_of} />;

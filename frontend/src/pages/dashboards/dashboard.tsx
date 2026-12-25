@@ -18,7 +18,8 @@ import { Button, IconButton } from "@/ui/button";
 import { confirm } from "@/ui/dialog";
 import { DragHandle } from "@/ui/drag";
 import { CheckField, FormDialog, TextArea, TextField } from "@/ui/form";
-import { Menu, MenuChoice, MenuDivider, MenuItem } from "@/ui/menu";
+import { Linked } from "@/ui/linked";
+import { Menu, MenuChoice, MenuChoices, MenuDivider, MenuItem } from "@/ui/menu";
 import { Bones, Empty, Loaded, PageHeader } from "@/ui/page";
 import { toast } from "@/ui/toast";
 import { type Place, placesOf, WIDTHS } from "./layout";
@@ -344,7 +345,9 @@ function Tile({
         <>
           {widget.title && <h2 className="text-md">{widget.title}</h2>}
           {widget.text && (
-            <p className="mt-1 max-w-prose whitespace-pre-line text-pretty text-ink-2">{widget.text}</p>
+            <p className="mt-1 max-w-prose whitespace-pre-line text-pretty text-ink-2">
+              <Linked>{widget.text}</Linked>
+            </p>
           )}
         </>
       ) : result?.error || (error && !data) ? (
@@ -389,6 +392,7 @@ function TileTools({
   onEdit,
   onRemove,
 }: Tools & { widget: Widget; title: string }) {
+  const width = WIDTHS.find((one) => one.value === (widget.width ?? 2))?.label;
   return (
     <div className="mb-2 flex items-center gap-1 rounded-md bg-sunken p-1">
       <DragHandle
@@ -401,20 +405,22 @@ function TileTools({
       />
       <Menu
         trigger={
-          <Button size="sm" variant="quiet" aria-label={`Ancho de «${title}»`}>
-            {WIDTHS.find((one) => one.value === (widget.width ?? 2))?.label}
+          <Button size="sm" variant="quiet" aria-label={`${width}: ancho de «${title}»`}>
+            {width}
           </Button>
         }
       >
-        {WIDTHS.map((one) => (
-          <MenuChoice
-            key={one.value}
-            checked={one.value === (widget.width ?? 2)}
-            onSelect={() => onWidth(one.value)}
-          >
-            {one.label}
-          </MenuChoice>
-        ))}
+        <MenuChoices label="Ancho">
+          {WIDTHS.map((one) => (
+            <MenuChoice
+              key={one.value}
+              checked={one.value === (widget.width ?? 2)}
+              onSelect={() => onWidth(one.value)}
+            >
+              {one.label}
+            </MenuChoice>
+          ))}
+        </MenuChoices>
       </Menu>
       <span className="ms-auto flex">
         <Tool icon={Pencil} label={`Cambiar «${title}»`} hint="Cambiar" onClick={onEdit} />

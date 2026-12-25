@@ -56,7 +56,7 @@ export function Component() {
           <div className="flex min-w-0 max-w-3xl flex-1 flex-col">
             <Thread isPage />
           </div>
-          <aside className="w-64 shrink-0 @max-4xl:hidden">
+          <aside aria-label="Conversaciones" className="w-64 shrink-0 @max-4xl:hidden">
             <h2 className="mb-1 text-base">Conversaciones</h2>
             <Talks />
           </aside>

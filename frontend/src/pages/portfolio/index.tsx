@@ -166,7 +166,7 @@ function Projects({ data }: { data: PortfolioOut }) {
   }
 
   return (
-    <section aria-label="Proyectos">
+    <section aria-label="Estado de los proyectos">
       <div className="mb-4 flex flex-wrap items-center gap-2.5">
         <Segmented
           label="Cómo ver los proyectos"
