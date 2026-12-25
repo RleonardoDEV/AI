@@ -108,5 +108,10 @@ test("listas en español", () => {
   expect(f.listed(["Ana", "Luis", "Inés"])).toBe("Ana, Luis e Inés");
   expect(f.listed(["Ana", "Hierro"])).toBe("Ana y Hierro");
   expect(f.fold("Líneas Básicas")).toBe("lineas basicas");
+  const people = ["Hugo Santamaría", "Ana de Marcos", "Marcos Iturbe", "Sara Belmonte"];
+  const found = (query: string) => f.bestMatches(people, query, (name) => name);
+  expect(found("mar")).toEqual(["Marcos Iturbe", "Ana de Marcos", "Hugo Santamaría"]);
+  expect(found("")).toEqual(people);
+  expect(found("nadie")).toEqual([]);
   expect(f.initials("Carmen Luján")).toBe("CL");
 });

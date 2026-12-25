@@ -60,7 +60,12 @@ function Forecast({ project, data }: { project: ProjectOut; data: ForecastOut })
             <b className="font-[600] text-ink">{of(chance(data.delay_probability))}</b>.
           </p>
         </div>
-        <ChartFigure level={2} data={chart} project_id={project.id} />
+        <ChartFigure
+          level={2}
+          data={chart}
+          project_id={project.id}
+          asks="¿Cuándo puede terminar el proyecto y por qué?"
+        />
       </div>
 
       <WhatIf project={project} />

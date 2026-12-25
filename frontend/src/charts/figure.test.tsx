@@ -2,7 +2,8 @@ import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import type { ChartData, ChartType } from "@/api/schema";
-import { show } from "@/testing/app";
+import { pendingQuestion } from "@/shell/ui";
+import { openMenu, show } from "@/testing/app";
 import { ChartFigure } from "./figure";
 
 const CATEGORIES = [
@@ -48,6 +49,33 @@ describe("figura", () => {
     show(<ChartFigure data={{ ...base, is_empty: true, notes: ["Nadie ha apuntado horas."] }} />);
     expect(screen.getByText("Nadie ha apuntado horas.")).toBeTruthy();
     expect(screen.queryByRole("img")).toBeNull();
+  });
+
+  it("al preguntar, el copiloto recibe este gráfico con el nombre que se ve", async () => {
+    const user = userEvent.setup();
+    const spec = { type: "bar", dataset: "tasks", title: "Otro" } as const;
+    const source = { spec, project_ids: ["p1"] };
+    const { unmount } = show(<ChartFigure data={base} name="Horas de Ana" project_id="p1" source={source} />);
+    const ask = async () => {
+      await user.click(openMenu("Opciones de «Horas por mes»").get("Preguntar al copiloto") as HTMLElement);
+      return pendingQuestion.get();
+    };
+    expect(await ask()).toEqual({
+      text: "Explícame el gráfico «Horas de Ana».",
+      project_id: "p1",
+      chart: { spec: { ...spec, title: "Horas de Ana" }, project_ids: ["p1"] },
+    });
+    unmount();
+    // Los que dibuja la propia página se preguntan con palabras.
+    show(<ChartFigure data={base} asks="¿Cómo va el gasto?" />);
+    expect(await ask()).toMatchObject({ text: "¿Cómo va el gasto?", chart: undefined });
+  });
+
+  it("una simulación, que el copiloto no puede ver, no ofrece preguntarle", () => {
+    show(<ChartFigure data={base} asks={null} />);
+    const orders = openMenu("Opciones de «Horas por mes»");
+    expect(orders.has("Ver como tabla")).toBe(true);
+    expect(orders.has("Preguntar al copiloto")).toBe(false);
   });
 
   it("una estimación no se presenta como un hecho", () => {

@@ -37,6 +37,8 @@ from app.services.workspace import WorkspaceSettings
 
 # Todos los proyectos visibles, escrito así por quien llama a la herramienta.
 ALL = "*"
+# El gráfico por el que se pregunta, escrito así donde va la clave de uno de la galería.
+ASKED_CHART = "actual"
 # Elementos que caben en un listado. El total se dice siempre.
 MAX_ROWS = 15
 _MAX_OUTPUT = 16_000
@@ -139,6 +141,15 @@ class ChartItem:
 
 
 @dataclass(frozen=True, slots=True)
+class AskedChart:
+    """El gráfico que tiene delante quien pregunta."""
+
+    spec: ChartSpec
+    # Vacío = todos los proyectos visibles.
+    projects: tuple[Project, ...] = ()
+
+
+@dataclass(frozen=True, slots=True)
 class Scoped:
     """Un proyecto autorizado con su análisis de hoy."""
 
@@ -199,11 +210,13 @@ class Toolbox:
         projects: Sequence[Project],
         *,
         focus: Project | None = None,
+        asked: AskedChart | None = None,
     ) -> None:
         self.context = context
         self.principal = principal
         self.projects = tuple(projects)
         self.focus = focus
+        self.asked = asked
         self.names = display_names(projects)
         self.settings = WorkspaceSettings.of(principal.tenant)
         self.today = context.today()

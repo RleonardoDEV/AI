@@ -1,11 +1,22 @@
 import { useQuery } from "@tanstack/react-query";
-import { type KeyboardEvent, type ReactNode, useId, useMemo, useRef, useState } from "react";
+import {
+  type KeyboardEvent,
+  type ReactNode,
+  type RefObject,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { api } from "@/api/client";
 import { q, useAction } from "@/api/queries";
 import type { CommentOut, ThreadOut } from "@/api/schema";
 import { cx } from "@/lib/cx";
-import { ago, fold, moment, plural } from "@/lib/format";
+import { ago, bestMatches, moment, plural } from "@/lib/format";
 import { useMe } from "@/session";
+import { placeByHand } from "@/ui/anchor";
 import { Button } from "@/ui/button";
 import { inputClass } from "@/ui/form";
 import { Linked } from "@/ui/linked";
@@ -25,25 +36,37 @@ export function Comments({ place, empty }: { place: CommentPlace; empty?: ReactN
   const thread = useQuery(q.comments(scope));
   return (
     <Loaded query={thread} bones={<Bones rows={2} />}>
-      {(data) => {
-        const own = data.comments.filter(
-          (comment) => comment.target === place.target && (comment.key ?? "") === (place.key ?? ""),
-        );
-        return (
-          <div className="grid gap-4">
-            {own.length > 0 && (
-              <ol className="grid gap-4">
-                {own.map((comment) => (
-                  <Comment key={comment.id} comment={comment} people={data.people} />
-                ))}
-              </ol>
-            )}
-            {!own.length && empty && <p className="text-ink-2">{empty}</p>}
-            <Composer place={place} people={data.people} />
-          </div>
-        );
-      }}
+      {(data) => <Conversation data={data} place={place} empty={empty} />}
     </Loaded>
+  );
+}
+
+function Conversation({ data, place, empty }: { data: ThreadOut; place: CommentPlace; empty: ReactNode }) {
+  const own = data.comments.filter(
+    (comment) => comment.target === place.target && (comment.key ?? "") === (place.key ?? ""),
+  );
+  const writing = useRef<HTMLDivElement>(null);
+  // Cada comentario que llega empuja el cuadro hacia abajo: quien está escribiendo lo sigue viendo.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: se mira cuando cambia cuántos hay
+  useEffect(() => {
+    if (writing.current?.contains(document.activeElement)) {
+      writing.current.scrollIntoView({ block: "nearest" });
+    }
+  }, [own.length]);
+  return (
+    <div className="grid gap-4">
+      {own.length > 0 && (
+        <ol className="grid gap-4">
+          {own.map((comment) => (
+            <Comment key={comment.id} comment={comment} people={data.people} />
+          ))}
+        </ol>
+      )}
+      {!own.length && empty && <p className="text-ink-2">{empty}</p>}
+      <div ref={writing} className="scroll-mb-3">
+        <Composer place={place} people={data.people} />
+      </div>
+    </div>
   );
 }
 
@@ -169,13 +192,21 @@ function TextBox({
   const [caret, setCaret] = useState(initial.length);
   const [active, setActive] = useState(0);
   const [isClosed, setClosed] = useState(false);
+  const form = useRef<HTMLFormElement>(null);
   const area = useRef<HTMLTextAreaElement>(null);
   const list = useId();
+  const [height, setHeight] = useState(0);
+  const hasButtons = Boolean(text.trim() || onCancel);
+  // Los botones van debajo de un cuadro que crece al escribir y que puede estar justo en el borde.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: también cuando el cuadro crece
+  useEffect(() => {
+    if (hasButtons) form.current?.scrollIntoView({ block: "nearest" });
+  }, [hasButtons, height]);
 
   const typed = /(?:^|[\s(])@([^\s@][^@\n]{0,40}|)$/.exec(text.slice(0, caret))?.[1];
   const found = useMemo(() => {
     if (typed === undefined) return [];
-    return people.filter((person) => fold(person.name).includes(fold(typed))).slice(0, 6);
+    return bestMatches(people, typed, (person) => person.name).slice(0, 6);
   }, [people, typed]);
   const isOpen = found.length > 0 && !isClosed && typed !== found[0]?.name;
 
@@ -224,7 +255,8 @@ function TextBox({
 
   return (
     <form
-      className="relative grid gap-2"
+      ref={form}
+      className="grid scroll-mb-3 gap-2"
       onSubmit={(event) => {
         event.preventDefault();
         event.stopPropagation();
@@ -246,9 +278,11 @@ function TextBox({
         aria-autocomplete="list"
         aria-activedescendant={isOpen ? `${list}-${active}` : undefined}
         className={cx(inputClass, "field-sizing-content max-h-60 resize-none py-2 leading-5")}
+        style={{ anchorName: `--${list}` }}
         onChange={(event) => {
           setText(event.target.value);
           setCaret(event.target.selectionStart);
+          setHeight(event.target.offsetHeight);
           setClosed(false);
           setActive(0);
         }}
@@ -260,33 +294,8 @@ function TextBox({
       <p role="status" className="sr-only">
         {isOpen && `${plural(found.length, "persona")}. Con las flechas eliges y con Intro la mencionas.`}
       </p>
-      {isOpen && (
-        <div
-          id={list}
-          role="listbox"
-          aria-label="Personas"
-          className="overlay absolute inset-x-0 top-full z-10 -mt-10 max-w-72 p-1"
-        >
-          {found.map((person, index) => (
-            <div
-              key={person.id}
-              id={`${list}-${index}`}
-              role="option"
-              tabIndex={-1}
-              aria-selected={index === active}
-              className="flex min-h-control cursor-pointer items-center gap-2 rounded-md px-2 aria-selected:bg-hover"
-              onPointerDown={(event) => {
-                event.preventDefault();
-                mention(person);
-              }}
-            >
-              <Avatar name={person.name} size={22} />
-              {person.name}
-            </div>
-          ))}
-        </div>
-      )}
-      {(text.trim() || onCancel) && (
+      {isOpen && <People id={list} anchor={area} people={found} active={active} onPick={mention} />}
+      {hasButtons && (
         <div className="flex gap-2">
           <Button type="submit" variant="primary" size="sm" busy={isBusy} disabled={!text.trim()}>
             {submit}
@@ -299,5 +308,60 @@ function TextBox({
         </div>
       )}
     </form>
+  );
+}
+
+/**
+ * A quién se puede mencionar. En la capa de arriba y por encima del cuadro: dentro de una ficha,
+ * debajo lo taparía el borde, y en el teléfono, el teclado.
+ */
+function People({
+  id,
+  anchor,
+  people,
+  active,
+  onPick,
+}: {
+  id: string;
+  anchor: RefObject<HTMLElement | null>;
+  people: readonly Mentionable[];
+  active: number;
+  onPick: (person: Mentionable) => void;
+}) {
+  const panel = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => panel.current?.showPopover(), []);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: con menos nombres, mide menos
+  useLayoutEffect(() => {
+    if (panel.current) placeByHand(panel.current, anchor.current, "up");
+  }, [people.length]);
+  return (
+    <div
+      ref={panel}
+      id={id}
+      popover="manual"
+      role="listbox"
+      aria-label="Personas"
+      className="overlay popover w-72"
+      data-align="up"
+      style={{ positionAnchor: `--${id}` }}
+    >
+      {people.map((person, index) => (
+        <div
+          key={person.id}
+          id={`${id}-${index}`}
+          role="option"
+          tabIndex={-1}
+          aria-selected={index === active}
+          className="flex min-h-control cursor-pointer items-center gap-2 rounded-md px-2 aria-selected:bg-hover"
+          onPointerDown={(event) => {
+            event.preventDefault();
+            onPick(person);
+          }}
+        >
+          <Avatar name={person.name} size={22} />
+          {person.name}
+        </div>
+      ))}
+    </div>
   );
 }

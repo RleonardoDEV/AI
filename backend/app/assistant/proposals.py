@@ -74,6 +74,15 @@ class CreateRoutine(_Item):
     body: RoutineIn
 
 
+class TakeBaseline(_Item):
+    """Línea base: el plan de hoy guardado, para comparar con él más adelante."""
+
+    kind: Literal["take_baseline"] = "take_baseline"
+    name: str = Field(min_length=1, max_length=120)
+    # Vacío = será la de referencia si es la primera.
+    is_reference: bool | None = None
+
+
 class Replan(_Item):
     """Reajuste del plan. Al aplicarlo se vuelve a calcular con las mismas opciones."""
 
@@ -89,7 +98,14 @@ ProjectChange = Annotated[
     CreateTask | UpdateTask | CreateRisk | CreateRegister, Field(discriminator="kind")
 ]
 ProposalItem = Annotated[
-    CreateTask | UpdateTask | CreateRisk | CreateRegister | CreateReport | CreateRoutine | Replan,
+    CreateTask
+    | UpdateTask
+    | CreateRisk
+    | CreateRegister
+    | CreateReport
+    | CreateRoutine
+    | TakeBaseline
+    | Replan,
     Field(discriminator="kind"),
 ]
 

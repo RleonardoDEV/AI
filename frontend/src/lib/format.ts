@@ -234,3 +234,17 @@ export function fold(text: string): string {
     .replace(/\p{Diacritic}/gu, "")
     .toLowerCase();
 }
+
+/** Lo que contiene el texto, con lo que empieza por él delante: «mar» es Marcos antes que Santamaría. */
+export function bestMatches<T>(items: readonly T[], query: string, textOf: (item: T) => string): T[] {
+  const wanted = fold(query.trim());
+  const rank = (item: T) => {
+    const text = fold(textOf(item));
+    return text.startsWith(wanted) ? 0 : text.includes(` ${wanted}`) ? 1 : text.includes(wanted) ? 2 : 3;
+  };
+  return items
+    .map((item) => ({ item, at: rank(item) }))
+    .filter(({ at }) => at < 3)
+    .sort((a, b) => a.at - b.at)
+    .map(({ item }) => item);
+}

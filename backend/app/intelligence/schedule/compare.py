@@ -244,8 +244,7 @@ def _tasks_text(result: PlanComparison) -> str:
     first, *others = counts
     parts = [plural(first[0], f"tarea {first[1]}", f"tareas {first[2]}")]
     parts += [plural(*item) for item in others]
-    text = parts[0] if len(parts) == 1 else f"{', '.join(parts[:-1])} y {parts[-1]}"
-    return f"Hay {text}."
+    return f"Hay {fmt.join(parts)}."
 
 
 def _hours_text(result: PlanComparison) -> str | None:

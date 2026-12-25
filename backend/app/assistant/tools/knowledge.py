@@ -21,7 +21,7 @@ from app.assistant.toolbox import (
     ToolOutput,
     tool,
 )
-from app.assistant.tools.status import INFERENCE, STATE, join
+from app.assistant.tools.status import INFERENCE, STATE
 from app.intelligence.grading import plural
 from app.intelligence.rag.search import excerpt
 from app.models import Document, Project
@@ -164,7 +164,7 @@ async def find_similar_projects(box: Toolbox, args: ProjectArgs) -> ToolOutput:
         score = 0.35 * same_type + 0.65 * closeness
         reasons = ["mismo tipo"] if same_type else []
         close = [name for name, value in shared.items() if value >= 0.75]
-        reasons += [f"{join(close)} similar{'es' if len(close) > 1 else ''}"] if close else []
+        reasons += [f"{fmt.join(close)} similar{'es' if len(close) > 1 else ''}"] if close else []
         found.append((score, item, reasons))
     found.sort(key=lambda row: -row[0])
     best = [row for row in found if row[0] >= 0.45][:3]
@@ -184,13 +184,13 @@ async def find_similar_projects(box: Toolbox, args: ProjectArgs) -> ToolOutput:
         }
         for score, item, reasons in best
     ]
-    names = join([f"{item.name}" for _, item, _ in best])
+    names = fmt.join([f"{item.name}" for _, item, _ in best])
     out = box.listing(f"Lo más parecido a {base.name}: {names}.", PORTFOLIO, rows, INFERENCE)
     for score, item, reasons in best:
         tasks = plural(len(item.analysis.data.tasks), "tarea", "tareas")
         text = (
             f"{item.name}: {fmt.quantity(round(100 * score), 'pct')} de parecido "
-            f"({join(reasons) or 'tamaño comparable'}), {tasks}. Ahora está "
+            f"({fmt.join(reasons) or 'tamaño comparable'}), {tasks}. Ahora está "
             f"{STATE[item.analysis.health.overall]}."
         )
         out.findings.append(box.say(text, item.view("Estado"), INFERENCE))

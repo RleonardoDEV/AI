@@ -40,7 +40,7 @@ export function Shell() {
         Ir al contenido
       </a>
       <Progress />
-      <div className="min-h-dvh sm:grid sm:grid-cols-[4rem_minmax(0,1fr)] lg:grid-cols-[14.5rem_minmax(0,1fr)_auto]">
+      <div className="min-h-dvh bg-page sm:grid sm:grid-cols-[4rem_minmax(0,1fr)] lg:grid-cols-[14.5rem_minmax(0,1fr)_auto]">
         <Sidebar />
         <div className="min-w-0 border-line bg-surface sm:border-s">
           {/* En un teléfono con muesca, la página pasa por debajo de la hora y la batería. */}

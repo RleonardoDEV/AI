@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections import Counter
 from collections.abc import Sequence
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import Field
 from sqlalchemy import select
@@ -28,6 +28,7 @@ from app.intelligence.changes import RecentChanges, recent_changes
 from app.intelligence.grading import plural
 from app.intelligence.kpi.catalog import builtin_kpis
 from app.intelligence.kpi.formula import evaluate
+from app.intelligence.rag.search import normalize
 from app.intelligence.schedule.workload import PersonLoad, compute_workload
 from app.labels import DIMENSION, HEALTH, REGISTER_KIND
 from app.models import Alert, AlertStatus
@@ -51,15 +52,6 @@ STATE = {
     HealthStatus.RED: "en estado crítico",
     HealthStatus.UNKNOWN: "sin datos suficientes para valorarlo",
 }
-
-
-def join(items: list[str]) -> str:
-    """«a, b y c»."""
-    if len(items) < 2:
-        return "".join(items)
-    last = items[-1]
-    link = "e" if last.lower().startswith(("i", "hi")) else "y"
-    return f"{', '.join(items[:-1])} {link} {last}"
 
 
 def _progress(item: Scoped) -> float | None:
@@ -98,7 +90,7 @@ async def get_portfolio(box: Toolbox, _args: ToolArgs) -> ToolOutput:
                 "risks_high": metrics.get("risks_high"),
             }
         )
-    states = join([f"{counts[s]} {STATE[s]}" for s in _SEVERITY if counts[s]])
+    states = fmt.join([f"{counts[s]} {STATE[s]}" for s in _SEVERITY if counts[s]])
     out = box.listing(
         f"Hay {plural(len(items), 'proyecto', 'proyectos')}: {states}.", PORTFOLIO, rows
     )
@@ -115,11 +107,11 @@ async def get_portfolio(box: Toolbox, _args: ToolArgs) -> ToolOutput:
             parts.append(plural(count, "tarea bloqueada", "tareas bloqueadas"))
         if count := int(metrics.get("tasks_overdue") or 0):
             parts.append(plural(count, "tarea vencida", "tareas vencidas"))
-        reason = f" por {join(worst[:3])}" if worst else ""
+        reason = f" por {fmt.join(worst[:3])}" if worst else ""
         out.findings.append(
             box.say(
                 f"{item.name} está {STATE[item.analysis.health.overall]}{reason}: "
-                f"{join(parts) or 'sin avance registrado'}.",
+                f"{fmt.join(parts) or 'sin avance registrado'}.",
                 item.view("Estado"),
             )
         )
@@ -130,7 +122,7 @@ async def get_portfolio(box: Toolbox, _args: ToolArgs) -> ToolOutput:
     ]
     if late:
         late.sort(key=lambda pair: -pair[0])
-        names = join([f"{i.name} ({fmt.chance(p)})" for p, i in late[:4]])
+        names = fmt.join([f"{i.name} ({fmt.chance(p)})" for p, i in late[:4]])
         out.findings.append(
             box.say(f"Con más probabilidad de retrasarse: {names}.", PORTFOLIO, PREDICTION)
         )
@@ -155,7 +147,7 @@ async def get_project_health(box: Toolbox, args: ProjectArgs) -> ToolOutput:
         if d.is_known and d.status is health.overall
     ]
     reason = (
-        f". Lo determina{'n' if len(causes) > 1 else ''}: {join(causes)}"
+        f". Lo determina{'n' if len(causes) > 1 else ''}: {fmt.join(causes)}"
         if causes and health.overall is not HealthStatus.GREEN
         else ""
     )
@@ -181,10 +173,10 @@ async def get_project_health(box: Toolbox, args: ProjectArgs) -> ToolOutput:
             )
     good = [DIMENSION[d.dimension].lower() for d in health.dimensions if d.status.value == "GREEN"]
     if good:
-        out.findings.append(box.say(f"Sin problemas en {join(good)}.", place))
+        out.findings.append(box.say(f"Sin problemas en {fmt.join(good)}.", place))
     unknown = [DIMENSION[d.dimension].lower() for d in health.dimensions if not d.is_known]
     if unknown:
-        out.findings.append(box.say(f"Faltan datos para valorar {join(unknown)}.", place))
+        out.findings.append(box.say(f"Faltan datos para valorar {fmt.join(unknown)}.", place))
     return out
 
 
@@ -207,14 +199,38 @@ _SOURCES = {
 }
 
 
+AttentionKind = Literal["task", "blocked", "milestone", "risk", "issue", "decision", "person"]
+# Qué asuntos entran en cada tipo por el que se puede preguntar.
+_ABOUT: dict[str, frozenset[str]] = {
+    "task": frozenset(
+        {"blocked", "overdue", "milestone_overdue", "milestone_at_risk", "unassigned"}
+    ),
+    "blocked": frozenset({"blocked"}),
+    "milestone": frozenset({"milestone_overdue", "milestone_at_risk"}),
+    "risk": frozenset({"unmitigated_risk"}),
+    "issue": frozenset({"high_issue"}),
+    "decision": frozenset({"decision_overdue"}),
+    "person": frozenset({"overload"}),
+}
+
+
+class AttentionArgs(ScopeArgs):
+    kind: AttentionKind | None = Field(
+        default=None,
+        description="Solo de un tipo: task = tareas e hitos, blocked = tareas bloqueadas, "
+        "milestone = hitos, risk = riesgos, issue = incidencias, decision = decisiones "
+        "pendientes, person = sobrecargas. Vacío = todo.",
+    )
+
+
 @tool(
     "get_attention",
     "Buscando lo más urgente",
     """Qué merece atención ahora, por orden de urgencia, con el siguiente paso sugerido:
     bloqueos, vencimientos, decisiones pendientes, riesgos sin plan y sobrecargas.""",
-    ScopeArgs,
+    AttentionArgs,
 )
-async def get_attention(box: Toolbox, args: ScopeArgs) -> ToolOutput:
+async def get_attention(box: Toolbox, args: AttentionArgs) -> ToolOutput:
     projects = box.some(args.project)
     scoped = await box.load(projects)
     order = {"critical": 0, "warning": 1, "info": 2}
@@ -222,6 +238,7 @@ async def get_attention(box: Toolbox, args: ScopeArgs) -> ToolOutput:
         (item, attention)
         for item in scoped
         for attention in attention_items(item.analysis, workload_for(box, item))
+        if args.kind is None or attention.kind in _ABOUT[args.kind]
     ]
     found.sort(key=lambda pair: (order[pair[1].urgency], -pair[1].weight))
     urgent = sum(1 for _, a in found if a.urgency == "critical")
@@ -262,14 +279,20 @@ async def get_attention(box: Toolbox, args: ScopeArgs) -> ToolOutput:
     return out
 
 
+class WarningsArgs(ScopeArgs):
+    alert: str | None = Field(
+        default=None, max_length=200, description="Título de una alerta, para ver solo esa."
+    )
+
+
 @tool(
     "list_early_warnings",
     "Consultando las alertas",
     """Alertas de tendencia abiertas: indicadores que llevan semanas empeorando aunque
     todavía no hayan cruzado su umbral.""",
-    ScopeArgs,
+    WarningsArgs,
 )
-async def list_early_warnings(box: Toolbox, args: ScopeArgs) -> ToolOutput:
+async def list_early_warnings(box: Toolbox, args: WarningsArgs) -> ToolOutput:
     projects = {p.id: p for p in box.some(args.project)}
     async with box.context.db.sessions() as db:
         alerts = (
@@ -284,6 +307,11 @@ async def list_early_warnings(box: Toolbox, args: ScopeArgs) -> ToolOutput:
     where = box.subject(tuple(projects.values()))
     only = next(iter(projects.values())) if len(projects) == 1 else None
     link = Place(f"{only.code} · Alertas" if only else "Alertas", "/alerts")
+    if args.alert:
+        ordered = [a for a in ordered if normalize(args.alert) in normalize(a.title)]
+        if not ordered:
+            text = f"La alerta «{args.alert}» ya no está abierta {where}."
+            return box.listing(text, link, [])
     if not ordered:
         return box.listing(f"No hay alertas de tendencia abiertas {where}.", link, [])
     rows = [
@@ -298,7 +326,15 @@ async def list_early_warnings(box: Toolbox, args: ScopeArgs) -> ToolOutput:
         for a in ordered[:MAX_ROWS]
     ]
     total = plural(len(ordered), "alerta de tendencia abierta", "alertas de tendencia abiertas")
-    out = box.listing(f"Hay {total} {where}.", link, rows)
+    lead = f"Hay {total} {where}."
+    if args.alert:
+        since = f"«{ordered[0].title}» está abierta"
+        lead = (
+            f"{since} {where} desde el {fmt.short_date(ordered[0].created_at.date())}."
+            if len(ordered) == 1
+            else f"{since} en {plural(len(ordered), 'proyecto', 'proyectos')}."
+        )
+    out = box.listing(lead, link, rows)
     for alert in ordered[:8]:
         project = projects[alert.project_id]
         prefix = f"{project.name}: " if len(projects) > 1 else ""
@@ -333,11 +369,11 @@ def _quoted(names: list[str], limit: int = 4) -> str:
     """«A», «B» y 3 más."""
     shown = [f"«{n}»" for n in names[:limit]]
     rest = len(names) - limit
-    return join([*shown, f"{rest} más"] if rest > 0 else shown)
+    return fmt.join([*shown, f"{rest} más"] if rest > 0 else shown)
 
 
 def _register_names(items: Sequence[RegisterRow]) -> str:
-    return join([f"{REGISTER_KIND[i.kind].lower()} «{i.title}»" for i in items[:4]])
+    return fmt.join([f"{REGISTER_KIND[i.kind].lower()} «{i.title}»" for i in items[:4]])
 
 
 def _changes_line(changes: RecentChanges) -> str:
@@ -351,7 +387,7 @@ def _changes_line(changes: RecentChanges) -> str:
         (len(changes.closed), "asunto cerrado", "asuntos cerrados"),
     )
     parts = [plural(n, one, many) for n, one, many in counts if n]
-    text = join(parts)
+    text = fmt.join(parts)
     overall = next((c for c in changes.health if c.dimension is None), None)
     if overall:
         moved = f"pasa de «{HEALTH[overall.before]}» a «{HEALTH[overall.now]}»"

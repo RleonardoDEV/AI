@@ -19,7 +19,7 @@ from app.api.v1.common import ApiModel, CitationOut, Input
 from app.api.v1.common import Message as Detail
 from app.api.v1.events import sse
 from app.api.v1.kpis import KpiIn
-from app.api.v1.planning import ReplanApplyIn, replan_project
+from app.api.v1.planning import BaselineIn, ReplanApplyIn, add_baseline, replan_project
 from app.api.v1.reports import add_report
 from app.assistant.answer import NO_ANSWER, Statement
 from app.assistant.apply import apply_change
@@ -33,10 +33,16 @@ from app.assistant.plans import (
     outline_with_model,
     schedule_outline,
 )
-from app.assistant.proposals import CreateReport, CreateRoutine, Proposal, Replan
-from app.assistant.toolbox import ChartItem, Toolbox
+from app.assistant.proposals import (
+    CreateReport,
+    CreateRoutine,
+    Proposal,
+    Replan,
+    TakeBaseline,
+)
+from app.assistant.toolbox import AskedChart, ChartItem, Toolbox
 from app.auth.deps import CurrentUser, Principal, Writer
-from app.authz.projects import list_projects, require_project
+from app.authz.projects import choose_projects, list_projects, require_project
 from app.charts.result import ChartData
 from app.charts.spec import ChartSpec
 from app.charts.suggest import suggest_chart
@@ -134,11 +140,20 @@ class ConversationPatch(Input):
     title: Annotated[str, StringConstraints(min_length=1, max_length=160)]
 
 
+class AskedChartIn(Input):
+    """El gráfico por el que se pregunta, tal como se está viendo."""
+
+    spec: ChartSpec
+    # Vacío = todos los que ve quien pregunta.
+    project_ids: list[uuid.UUID] = Field(default_factory=list, max_length=200)
+
+
 class AskIn(Input):
     question: Question
     conversation_id: uuid.UUID | None = None
     # Proyecto abierto al preguntar: «¿cómo va?» se refiere a él.
     project_id: uuid.UUID | None = None
+    chart: AskedChartIn | None = None
 
 
 class AssistantStatusOut(ApiModel):
@@ -172,11 +187,19 @@ def _answer_out(box: Toolbox, answer: Answer) -> AnswerOut:
 
 
 async def _toolbox(
-    context: AppContext, db: Db, principal: Principal, project_id: uuid.UUID | None
+    context: AppContext,
+    db: Db,
+    principal: Principal,
+    project_id: uuid.UUID | None,
+    chart: AskedChartIn | None = None,
 ) -> Toolbox:
     focus = await require_project(db, principal, project_id) if project_id else None
     projects = await list_projects(db, principal)
-    return Toolbox(context, principal, projects, focus=focus)
+    asked = None
+    if chart is not None:
+        of = await choose_projects(db, principal, chart.project_ids) if chart.project_ids else ()
+        asked = AskedChart(chart.spec, tuple(of))
+    return Toolbox(context, principal, projects, focus=focus, asked=asked)
 
 
 def _plain(statements: list[Statement], answer: Answer) -> str:
@@ -350,7 +373,7 @@ async def ask(body: AskIn, principal: CurrentUser, context: Ctx, db: Db) -> Stre
     `reset`, `follow_ups` y, al final, `done` con el mensaje guardado o `error`.
     """
     context.count_ai_call(principal.user.id)
-    box = await _toolbox(context, db, principal, body.project_id)
+    box = await _toolbox(context, db, principal, body.project_id, body.chart)
     history: list[Message] = []
     if body.conversation_id is not None:
         conversation = await require_conversation(db, principal, body.conversation_id)
@@ -431,6 +454,9 @@ async def _apply(proposal: Proposal, principal: Principal, context: AppContext, 
         return str((await create_routine(context, db, principal, item.body)).id)
     if project_id is None:
         raise ConflictError("La propuesta no dice de qué proyecto es.")
+    if isinstance(item, TakeBaseline):
+        baseline = BaselineIn(name=item.name, is_reference=item.is_reference)
+        return (await add_baseline(project_id, baseline, principal, context, db)).name
     if isinstance(item, Replan):
         plan = ReplanApplyIn(
             revision=item.revision, as_of=item.as_of, pull_forward=item.pull_forward

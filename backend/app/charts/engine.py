@@ -586,6 +586,7 @@ class _Runner:
             title=self.spec.title or self.title(),
             subtitle=subtitle or None,
             currency=self.currency,
+            is_level=self.dataset.key == "history" or not all(m.is_additive for m in self.metrics),
             row_count=len(self.rows),
             claim=self._claim(),
             source=self._source_line(),
@@ -611,10 +612,7 @@ class _Runner:
         if spec.type is ChartType.SCATTER and len(metrics) == 2:
             subject = f"{subject} frente a {fmt.lower_first(metrics[1].label)}"
         elif len(metrics) > 1:
-            names = [fmt.lower_first(m.label) for m in metrics[1:]]
-            subject = (
-                f"{subject}{', ' if len(names) > 1 else ''}{', '.join(names[:-1])} y {names[-1]}"
-            )
+            subject = fmt.join([subject, *(fmt.lower_first(m.label) for m in metrics[1:])])
         parts = []
         for dimension in (spec.x, spec.series):
             if dimension is None:

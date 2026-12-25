@@ -304,18 +304,21 @@ const DELAY: ChartSpec = {
 
 function Trends() {
   const project = useProject();
-  const work = useQuery(q.chart({ spec: WORK, project_ids: [project.id] }));
-  const delay = useQuery(q.chart({ spec: DELAY, project_ids: [project.id] }));
   return (
     <Section title="Cómo ha evolucionado">
       <div className="grid gap-x-12 gap-y-8 lg:grid-cols-2">
-        {[work, delay].map((chart, index) => (
-          <Loaded key={index ? "delay" : "work"} query={chart} bones={<div className="bone h-64" />}>
-            {(data) => <ChartFigure data={data} project_id={project.id} />}
-          </Loaded>
-        ))}
+        <Trend source={{ spec: WORK, project_ids: [project.id] }} />
+        <Trend source={{ spec: DELAY, project_ids: [project.id] }} />
       </div>
     </Section>
+  );
+}
+
+function Trend({ source }: { source: { spec: ChartSpec; project_ids: string[] } }) {
+  return (
+    <Loaded query={useQuery(q.chart(source))} bones={<div className="bone h-64" />}>
+      {(data) => <ChartFigure data={data} source={source} project_id={source.project_ids[0]} />}
+    </Loaded>
   );
 }
 

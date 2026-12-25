@@ -19,7 +19,7 @@ import { useNavigate } from "react-router";
 import { q } from "@/api/queries";
 import type { SearchOut } from "@/api/schema";
 import { cx } from "@/lib/cx";
-import { fold } from "@/lib/format";
+import { bestMatches } from "@/lib/format";
 import { useMe } from "@/session";
 import { StatusIcon } from "@/ui/icons";
 import { useModal } from "@/ui/modals";
@@ -221,8 +221,8 @@ function useResults(text: string): Group[] {
         { name: "Hacer", items: actions },
       ].filter((group) => group.items.length);
     }
-    const wantedText = fold(text);
-    const matches = (item: Result) => fold(`${item.title} ${item.detail ?? ""}`).includes(wantedText);
+    const matching = (all: readonly Result[]) =>
+      bestMatches(all, text, (item) => `${item.title} ${item.detail ?? ""}`);
     const items: Result[] = (text.length > 1 ? (found.data ?? []) : []).map((item) => ({
       id: `${item.kind}-${item.link}-${item.key ?? item.title}`,
       title: item.title,
@@ -232,8 +232,8 @@ function useResults(text: string): Group[] {
     }));
     return [
       { name: "Encontrado", items },
-      { name: "Ir a", items: places.filter(matches).map(({ detail: _, ...place }) => place) },
-      { name: "Hacer", items: actions.filter(matches) },
+      { name: "Ir a", items: matching(places).map(({ detail: _, ...place }) => place) },
+      { name: "Hacer", items: matching(actions) },
       {
         name: "Copiloto",
         items: [

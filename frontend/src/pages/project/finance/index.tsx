@@ -110,10 +110,33 @@ function Report({ project, data }: { project: ProjectOut; data: FinanceOut }) {
       {!kpis.isError && shown?.length !== 0 && (
         <KpiStrip kpis={shown} count={KPIS.length} currency={project.currency} />
       )}
-      {charts.curve && <ChartFigure level={2} data={charts.curve} project_id={project.id} />}
+      {charts.curve && (
+        <ChartFigure
+          level={2}
+          data={charts.curve}
+          project_id={project.id}
+          asks="¿Cómo vamos de presupuesto y de valor ganado?"
+        />
+      )}
       <div className="grid gap-10 lg:grid-cols-2">
-        {charts.category && <ChartFigure level={2} data={charts.category} project_id={project.id} />}
-        {charts.period && <ChartFigure level={2} data={charts.period} project_id={project.id} />}
+        {charts.category && (
+          <ChartFigure
+            level={2}
+            data={charts.category}
+            name="Presupuesto por categoría"
+            project_id={project.id}
+            asks="¿En qué se está yendo el presupuesto?"
+          />
+        )}
+        {charts.period && (
+          <ChartFigure
+            level={2}
+            data={charts.period}
+            name="Presupuesto por periodo"
+            project_id={project.id}
+            asks="¿Cómo va el gasto mes a mes?"
+          />
+        )}
       </div>
     </div>
   );

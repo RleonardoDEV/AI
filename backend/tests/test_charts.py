@@ -10,6 +10,7 @@ from typing import Any
 
 import pytest
 
+from app.charts.describe import describe_chart
 from app.charts.engine import run_chart
 from app.charts.fields import datasets
 from app.charts.library import chart_library, dashboard_templates
@@ -474,3 +475,120 @@ def test_rows_only_use_declared_fields(one: ChartSource) -> None:
         for row in build_rows(dataset.key, one)[:1]:
             missing = dataset.fields.keys() - row.keys()
             assert missing <= extra, (dataset.key, missing)
+
+
+# ── Contado en una frase ────────────────────────────────────────────────────
+def _told(source: ChartSource, **spec: Any) -> str:
+    return describe_chart(_run(source, title="Gráfico", **spec)).replace("\u00a0", " ")
+
+
+def test_a_ranking_names_the_largest_and_counts_the_rest(one: ChartSource) -> None:
+    status = {"type": "share", "dataset": "tasks", "x": {"field": "status"}}
+    assert _told(one, **status) == (
+        "Gráfico: Terminada (1), En curso (1), Pendiente (1) y 1 valor más."
+    )
+    owner = {"type": "hbar", "dataset": "tasks", "x": {"field": "owner"}}
+    assert _told(one, **owner) == "Gráfico: Ana (2) y Beto (1)."
+    hours: dict[str, Any] = {
+        "series": {"field": "status"},
+        "measures": [{"field": "remaining_hours", "agg": "sum"}],
+        "filters": [{"field": "open", "values": [True]}],
+    }
+    assert _told(one, **owner, **hours) == (
+        "Gráfico: Beto (60 h) y Ana (20 h). Por estado: En curso (20 h) y Pendiente (60 h)."
+    )
+
+
+def test_two_measures_name_the_largest_and_the_latest_with_both() -> None:
+    def line(month: int, category: str, planned: float, actual: float | None) -> BudgetRow:
+        return BudgetRow(
+            item=f"{category} {month}",
+            category=category,
+            period=f"2026-{month}",
+            planned_amount=planned,
+            actual_amount=actual,
+        )
+
+    budget = (
+        line(10, "Equipo", 1000, 1200),
+        line(11, "Equipo", 1000, 900),
+        line(11, "Nube", 300, 400),
+        line(12, "Nube", 500, None),
+    )
+    source = _source(_slice("Uno", budget=budget))
+    library = chart_library()
+    by_category = library["budget_by_category"].spec.model_dump(exclude={"title"})
+    assert _told(source, **by_category) == (
+        "Gráfico: Presupuesto (2800 €) y Gasto real (2500 €). Lo mayor, Equipo: 2000 € y 2100 €."
+    )
+    # De diciembre hay presupuesto pero todavía no gasto: lo último es noviembre.
+    by_month = library["budget_by_month"].spec.model_dump(exclude={"title"})
+    assert _told(source, **by_month) == (
+        "Gráfico: Presupuesto (2800 €) y Gasto real (2500 €). Lo último, nov 2026: 1300 € y 1300 €."
+    )
+
+
+def test_weekly_photographs_are_never_added_up() -> None:
+    """Tres semanas con 4 tareas bloqueadas son 4, no 12."""
+    source = _source(
+        _slice("Uno", history=_snapshots([1, 2])), _slice("Dos", history=_snapshots([3, 7]))
+    )
+    weekly: dict[str, Any] = {
+        "dataset": "history",
+        "x": {"field": "date"},
+        "measures": [{"field": "tasks_blocked"}],
+    }
+    for kind in ("line", "area", "bar"):
+        assert _told(source, type=kind, **weekly) == "Gráfico: baja de 4 (7 dic) a 0 (21 dic)."
+    # Con varias series, delante la que más se ha movido.
+    text = _told(source, type="line", series={"field": "project"}, **weekly)
+    assert text == (
+        "Gráfico: Dos baja de 3 (7 dic) a 0 (21 dic); Uno baja de 1 (7 dic) a 0 (21 dic)."
+    )
+    still = _source(_slice("Uno", history=_snapshots([0, 0])))
+    assert _told(still, type="line", **weekly) == "Gráfico: sigue en 0 entre 7 dic y 21 dic."
+
+
+def test_a_count_by_week_tells_the_peak_and_the_latest() -> None:
+    tasks = (
+        done("A", day(12, 1), day(12, 4), day(12, 4)),
+        done("B", day(12, 1), day(12, 4), day(12, 4)),
+        done("C", day(12, 7), day(12, 11), day(12, 11)),
+    )
+    text = _told(
+        _source(_slice("Uno", tasks=tasks)),
+        type="bar",
+        dataset="tasks",
+        x={"field": "actual_end", "grain": "week"},
+    )
+    assert text == "Gráfico: el máximo, 2 (30 nov); lo último, 1 (7 dic)."
+
+
+def test_lists_tables_and_matrices_say_what_is_inside(one: ChartSource) -> None:
+    tasks: dict[str, Any] = {"type": "list", "dataset": "tasks", "order_by": "planned_end"}
+    assert _told(one, columns=["status", "title"], limit=2, **tasks) == (
+        "Gráfico: «Tarea A», «Tarea B» y 1 más."
+    )
+    two = _source(_slice("Uno", history=_snapshots([1])), _slice("Dos", history=_snapshots([1])))
+    table = _told(
+        two,
+        type="table",
+        dataset="projects",
+        x={"field": "project"},
+        measures=[{"field": "tasks_total"}, {"kpi": "progress"}],
+    )
+    # Los dos iguales: sin un «de 1 a 1».
+    assert table == "Gráfico: tareas 1 en todos; avance 0 % en todos."
+    level = {"probability": Level.HIGH, "impact": Level.MEDIUM, "status": RiskStatus.OPEN}
+    risks = tuple(RiskRow(risk_id=f"R{i}", description="x", **level) for i in range(3))
+    matrix = chart_library()["risk_matrix"].spec.model_dump(exclude={"title"})
+    assert _told(_source(_slice("Uno", risks=risks)), **matrix) == (
+        "Gráfico: el máximo, 3 (probabilidad: Alta; impacto: Medio)."
+    )
+    single = _source(_slice("Uno", risks=risks[:1]))
+    assert _told(single, **matrix) == "Gráfico: 1 casilla con un solo elemento."
+
+
+def test_an_empty_chart_says_so(one: ChartSource) -> None:
+    risks = {"type": "hbar", "dataset": "risks", "x": {"field": "category"}}
+    assert _told(one, **risks) == "Gráfico: sin datos."

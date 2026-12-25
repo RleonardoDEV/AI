@@ -74,7 +74,7 @@ export function KpiSheet({
             icon={MessageSquareText}
             onClick={() => {
               onClose();
-              askAssistant(`¿Por qué está así «${kpi.name}» y qué puedo hacer?`, project?.id);
+              askAssistant(`¿Por qué está así «${kpi.name}» y qué puedo hacer?`, project?.id ?? null);
             }}
           >
             Preguntar al copiloto
@@ -100,7 +100,9 @@ export function KpiSheet({
         </div>
         <Plot
           title="Semana a semana"
+          name={`${kpi.name}, semana a semana`}
           project_id={project?.id}
+          onAsk={onClose}
           spec={{
             type: "line",
             dataset: "history",
@@ -111,6 +113,8 @@ export function KpiSheet({
         {!project && (
           <Plot
             title="Por proyecto"
+            name={`${kpi.name}, por proyecto`}
+            onAsk={onClose}
             spec={{
               type: "hbar",
               dataset: "projects",
@@ -132,18 +136,31 @@ export function KpiSheet({
 
 function Plot({
   title,
+  name,
   spec,
   project_id,
+  onAsk,
 }: {
   title: string;
+  name: string;
   spec: ChartSpec;
   project_id?: string | undefined;
+  onAsk: () => void;
 }) {
-  const chart = useQuery(q.chart({ spec, project_ids: project_id ? [project_id] : [] }));
+  const source = { spec, project_ids: project_id ? [project_id] : [] };
+  const chart = useQuery(q.chart(source));
   return (
     <Loaded query={chart} bones={<Bones rows={5} />}>
       {(data) => (
-        <ChartFigure data={{ ...data, subtitle: null }} title={title} level={2} project_id={project_id} />
+        <ChartFigure
+          data={{ ...data, subtitle: null }}
+          title={title}
+          name={name}
+          level={2}
+          project_id={project_id}
+          source={source}
+          onAsk={onAsk}
+        />
       )}
     </Loaded>
   );

@@ -18,7 +18,7 @@ export function Talks({ onPick }: { onPick?: () => void }) {
     <Loaded query={talks} bones={<Bones rows={4} />}>
       {(items) =>
         items.length ? (
-          <ul className="-mx-2 grid gap-px">
+          <ul className="-mx-2 grid grid-cols-1 gap-px">
             {items.map((item) => (
               <Talk key={item.id} item={item} onPick={onPick} />
             ))}

@@ -19,7 +19,7 @@ from app.assistant.toolbox import (
     ToolOutput,
     tool,
 )
-from app.assistant.tools.status import FACT, RECOMMENDATION, join
+from app.assistant.tools.status import FACT, RECOMMENDATION
 from app.intelligence.grading import plural
 from app.intelligence.mywork import WorkGroup, WorkItem, focus
 from app.services.work import gather_work
@@ -55,7 +55,7 @@ def _note(item: WorkItem, today: dt.date) -> str:
     """Lo que hace falta saber de cada asunto, en media línea."""
     if item.group is WorkGroup.WAITING:
         if item.waiting_for:
-            return f"espera a {join([f'«{t}»' for t in item.waiting_for[:3]])}"
+            return f"espera a {fmt.join([f'«{t}»' for t in item.waiting_for[:3]])}"
         return f"bloqueada: {item.blocked_reason}" if item.blocked_reason else "bloqueada"
     if item.due is None:
         return "sin fecha"
@@ -98,7 +98,7 @@ async def get_my_work(box: Toolbox, args: MyWorkArgs) -> ToolOutput:
         if number
     ]
     lead = f"Tienes {plural(len(mine), *_NAMES[args.kind])} a tu nombre"
-    lead += f": {join(parts)}." if parts else ", sin nada vencido ni para hoy."
+    lead += f": {fmt.join(parts)}." if parts else ", sin nada vencido ni para hoy."
     data = [
         {
             "project": s.project.code,
@@ -125,7 +125,7 @@ async def get_my_work(box: Toolbox, args: MyWorkArgs) -> ToolOutput:
         text = f"{_named(s, item)}: {_note(item, box.today)}."
         output.findings.append(box.say(text, _place(s, item), FACT))
     if work.done and args.kind in ("all", "task"):
-        titles = join([f"«{d.title}»" for _, d in work.done[:5]])
+        titles = fmt.join([f"«{d.title}»" for _, d in work.done[:5]])
         text = f"Desde el {fmt.weekday(since)} has terminado {titles}."
         output.findings.append(box.say(text, PORTFOLIO, FACT))
     return output

@@ -154,6 +154,7 @@ async def test_tools_only_read(admin: Api) -> None:
     # Lo que no se ofrece son las que preparan algo que hay que confirmar en pantalla.
     assert set(TOOLS) - set(EXPOSED) == {
         "create_chart",
+        "propose_baseline",
         "propose_changes",
         "propose_replan",
         "propose_report",

@@ -98,6 +98,8 @@ class ChartData(BaseModel):
     stat: Stat | None = None
     references: list[Reference] = Field(default_factory=list)
     stacked: bool = False
+    # Cada valor es una foto o una proporción: sumarlos no significa nada.
+    is_level: bool = False
     currency: str = "EUR"
     row_count: int = 0
     claim: ClaimType = ClaimType.FACT

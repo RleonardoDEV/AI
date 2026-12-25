@@ -15,6 +15,7 @@ from typing import Any, Literal
 
 import structlog
 
+from app import formatting as fmt
 from app.assistant import tools as _catalog  # noqa: F401 - da de alta las herramientas
 from app.assistant.answer import (
     ANSWER_SCHEMA,
@@ -27,7 +28,7 @@ from app.assistant.answer import (
     to_draft,
     verify,
 )
-from app.assistant.local import NOT_UNDERSTOOD, STARTERS, plan_answer, read
+from app.assistant.local import NOT_UNDERSTOOD, STARTERS, plan_answer
 from app.assistant.prompts import (
     CHART_SYSTEM,
     NO_MORE_CALLS,
@@ -35,8 +36,8 @@ from app.assistant.prompts import (
     UNREADABLE_CALL,
     user_prompt,
 )
+from app.assistant.reading import read
 from app.assistant.toolbox import TOOLS, ChartItem, Toolbox, ToolInputError, call_tool
-from app.assistant.tools.status import join
 from app.llm.base import (
     LLMClient,
     LLMError,
@@ -190,7 +191,7 @@ async def _answer_locally(run: _Run, question: str) -> None:
     if problem:
         run.notice(problem)
     elif plan.skipped:
-        missed = join([f"«{text[:80]}»" for text in plan.skipped])
+        missed = fmt.join([f"«{text[:80]}»" for text in plan.skipped])
         run.notice(f"No he sabido interpretar {missed}. Pídelo por separado.")
     run.suggest(plan.follow_ups)
 

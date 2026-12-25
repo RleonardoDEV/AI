@@ -440,7 +440,7 @@ function Outcome({ project, data }: { project: ProjectOut; data: WhatIfOut }) {
             );
           })}
         </dl>
-        {chart && <ChartFigure data={chart} project_id={project.id} />}
+        {chart && <ChartFigure data={chart} project_id={project.id} asks={null} />}
       </div>
       {data.moved.length > 0 && (
         <details>

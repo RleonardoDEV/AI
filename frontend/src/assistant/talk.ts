@@ -5,6 +5,7 @@ import { ApiError, errorText, send } from "@/api/client";
 import { q } from "@/api/queries";
 import type {
   AnswerOut,
+  AskedChartIn,
   ChartItemOut,
   CitationOut,
   ConversationDetailOut,
@@ -25,6 +26,7 @@ export interface Live {
   message_id: string;
   question: string;
   project_id: string | undefined;
+  chart?: AskedChartIn | undefined;
   answer: AnswerOut;
   state: "running" | "stopped" | "failed";
   error: string | null;
@@ -115,7 +117,12 @@ function append(client: QueryClient, id: string, message: MessageOut) {
   );
 }
 
-export async function ask(client: QueryClient, question: string, project_id?: string): Promise<void> {
+export async function ask(
+  client: QueryClient,
+  question: string,
+  project_id?: string,
+  chart?: AskedChartIn,
+): Promise<void> {
   stop(client);
   const control = new AbortController();
   running = control;
@@ -125,6 +132,7 @@ export async function ask(client: QueryClient, question: string, project_id?: st
     message_id: "answer",
     question,
     project_id,
+    chart,
     answer: EMPTY,
     state: "running",
     error: null,
@@ -138,7 +146,12 @@ export async function ask(client: QueryClient, question: string, project_id?: st
 
   const open = () =>
     send("post", "/assistant/ask", {
-      body: { question, conversation_id: now.conversation_id, project_id: project_id ?? null },
+      body: {
+        question,
+        conversation_id: now.conversation_id,
+        project_id: project_id ?? null,
+        chart: chart ?? null,
+      },
       signal: control.signal,
     });
   try {

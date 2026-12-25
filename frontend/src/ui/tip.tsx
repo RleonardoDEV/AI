@@ -10,6 +10,16 @@ interface TipTarget {
 
 const triggerOf = (id: string) => document.querySelector(`[interestfor="${id}"]`);
 
+/**
+ * La aclaración sobra con el menú del botón abierto, porque taparía su primera orden, y también
+ * cuando el foco ha vuelto solo a él tras elegir con el ratón: nadie está preguntando qué es.
+ */
+function isUnasked(trigger: Element | null): boolean {
+  if (!trigger) return false;
+  const isLeftover = trigger.matches(":focus") && !trigger.matches(":hover, :focus-visible");
+  return trigger.ariaExpanded === "true" || isLeftover;
+}
+
 /** Aclaración breve al pasar por encima o al llegar con el teclado. Solo para lo prescindible. */
 export function Tip({ text, children }: { text: ReactNode; children: ReactElement<TipTarget> }) {
   const id = useId();
@@ -23,9 +33,8 @@ export function Tip({ text, children }: { text: ReactNode; children: ReactElemen
         popover="hint"
         role="tooltip"
         className="tip"
-        // Con el menú del botón ya abierto, la aclaración solo taparía su primera orden.
         onBeforeToggle={(event) => {
-          if (event.newState === "open" && triggerOf(id)?.ariaExpanded === "true") event.preventDefault();
+          if (event.newState === "open" && isUnasked(triggerOf(id))) event.preventDefault();
         }}
         onToggle={(event) => {
           if (event.newState === "open") placeByHand(event.currentTarget, triggerOf(id), "center");

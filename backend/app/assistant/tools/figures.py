@@ -10,6 +10,7 @@ from app import formatting as fmt
 from app.assistant.toolbox import (
     MAX_ROWS,
     PORTFOLIO,
+    Finding,
     Place,
     ProjectArgs,
     ScopeArgs,
@@ -18,9 +19,16 @@ from app.assistant.toolbox import (
     ToolOutput,
     tool,
 )
-from app.assistant.tools.status import FACT, INFERENCE, PREDICTION, join, workload_for
+from app.assistant.tools.status import (
+    FACT,
+    INFERENCE,
+    PREDICTION,
+    RECOMMENDATION,
+    workload_for,
+)
 from app.intelligence.grading import plural
-from app.intelligence.kpi.catalog import Kpi, KpiValue, build_kpi, kpi_value
+from app.intelligence.kpi.catalog import Kpi, KpiValue, build_kpi, builtin_kpis, kpi_value
+from app.intelligence.kpi.evm import EvmResult
 from app.intelligence.kpi.metrics import metric_catalog
 from app.intelligence.rag.search import normalize
 from app.labels import HEALTH
@@ -29,6 +37,8 @@ from app.schemas.domain import HealthStatus
 from app.services.kpis import MetricHistory, current_metrics, has_mixed_currency, workspace_kpis
 
 _WORST = (HealthStatus.RED, HealthStatus.ORANGE, HealthStatus.YELLOW, HealthStatus.GREEN)
+NO_CATEGORY = "Sin categoría"
+_NAMELESS = "partidas sin categoría"
 
 
 async def _catalog(box: Toolbox) -> dict[str, Kpi]:
@@ -217,6 +227,46 @@ async def get_metric_trend(box: Toolbox, args: TrendArgs) -> ToolOutput:
     return out
 
 
+def _overspent(by_category: Mapping[str, list[float]], currency: str) -> str | None:
+    """Las categorías que ya han gastado más de lo que tenían."""
+    over = sorted(
+        ((actual - planned, name) for name, (planned, actual) in by_category.items()), reverse=True
+    )
+    names = [
+        f"{_NAMELESS if name == NO_CATEGORY else name} (+{fmt.money(amount, currency)})"
+        for amount, name in over[:3]
+        if amount >= 1
+    ]
+    return f"Ya se ha gastado más de lo presupuestado en {fmt.join(names)}." if names else None
+
+
+def _what_is_left(box: Toolbox, evm: EvmResult, currency: str, place: Place) -> list[Finding]:
+    """Si con el dinero que queda se puede acabar lo que falta, y qué hacer si no."""
+    money, work = evm.bac - evm.ac, evm.bac - evm.ev
+    if work < evm.bac * 0.005:
+        return []
+    value = fmt.money(work, currency)
+    if money <= 0:
+        text = f"El presupuesto está agotado y falta trabajo valorado en {value}."
+        status: HealthStatus | None = HealthStatus.RED
+    else:
+        needed = work / money
+        # El mismo semáforo que el KPI: lo que allí sale en rojo aquí pide una decisión.
+        status = builtin_kpis()["tcpi"].status(needed)
+        text = (
+            f"Quedan {fmt.money(money, currency)} para un trabajo valorado en {value}: para acabar "
+            f"dentro del presupuesto habría que rendir {fmt.number(needed, 2)} veces lo previsto."
+        )
+    if status in (None, HealthStatus.UNKNOWN, HealthStatus.GREEN):
+        return []
+    action = (
+        "Pedir una ampliación del presupuesto o recortar alcance: con lo que queda no llega."
+        if status is HealthStatus.RED
+        else "Revisar las partidas que más se desvían mientras todavía hay margen."
+    )
+    return [box.say(text, place, INFERENCE), box.say(action, place, RECOMMENDATION)]
+
+
 @tool(
     "get_finance",
     "Revisando el presupuesto",
@@ -241,7 +291,7 @@ async def get_finance(box: Toolbox, args: ProjectArgs) -> ToolOutput:
     else:
         by_category: dict[str, list[float]] = {}
         for row in item.analysis.data.budget:
-            bucket = by_category.setdefault(row.category or "Sin categoría", [0.0, 0.0])
+            bucket = by_category.setdefault(row.category or NO_CATEGORY, [0.0, 0.0])
             bucket[0] += row.planned_amount or 0
             bucket[1] += row.actual_amount or 0
         data = {
@@ -269,6 +319,8 @@ async def get_finance(box: Toolbox, args: ProjectArgs) -> ToolOutput:
             place,
             data,
         )
+        if overspent := _overspent(by_category, item.currency):
+            out.findings.append(box.say(overspent, place))
     if evm.cpi is not None:
         meaning = (
             "cuesta más de lo previsto"
@@ -303,6 +355,8 @@ async def get_finance(box: Toolbox, args: ProjectArgs) -> ToolOutput:
                 PREDICTION,
             )
         )
+    if evm.unit == "currency":
+        out.findings += _what_is_left(box, evm, item.currency, place)
     return out
 
 
@@ -365,6 +419,17 @@ async def get_team_load(box: Toolbox, args: TeamArgs) -> ToolOutput:
     else:
         lead = f"Nadie supera su disponibilidad {where} en las próximas semanas."
     out = box.listing(lead, place, rows)
+    stretched = [(i, p) for i, p in people if (p.allocation_pct or 0) > 100]
+    if stretched:
+        busy = [
+            f"{p.name} ({fmt.quantity(p.allocation_pct, 'pct')}"
+            f"{f' en {i.name}' if len(scoped) > 1 else ''})"
+            for i, p in stretched[:4]
+        ]
+        out.findings += [
+            box.say(f"Con más de una jornada asignada: {fmt.join(busy)}.", place),
+            box.say("Repartir parte de su trabajo o ajustar su dedicación.", place, RECOMMENDATION),
+        ]
     shown = people if args.person else (over or people)
     for item, person in shown[:6]:
         prefix = f"{item.name} · " if len(scoped) > 1 else ""
@@ -388,7 +453,7 @@ async def get_team_load(box: Toolbox, args: TeamArgs) -> ToolOutput:
     ]
     away.sort(key=lambda row: row[2])
     if away:
-        names = join(
+        names = fmt.join(
             [f"{p.name} del {fmt.day_month(a)} al {fmt.day_month(b)}" for _, p, a, b in away[:4]]
         )
         out.findings.append(box.say(f"Ausencias previstas: {names}.", place, FACT))

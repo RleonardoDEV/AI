@@ -2477,12 +2477,22 @@ export interface components {
         };
         /** AskIn */
         AskIn: {
+            chart?: components["schemas"]["AskedChartIn"] | null;
             /** Conversation Id */
             conversation_id?: string | null;
             /** Project Id */
             project_id?: string | null;
             /** Question */
             question: string;
+        };
+        /**
+         * AskedChartIn
+         * @description El gráfico por el que se pregunta, tal como se está viendo.
+         */
+        AskedChartIn: {
+            /** Project Ids */
+            project_ids?: string[];
+            spec: components["schemas"]["ChartSpec"];
         };
         /** AssistantStatusOut */
         AssistantStatusOut: {
@@ -2856,6 +2866,11 @@ export interface components {
             group?: components["schemas"]["Axis"] | null;
             /** Is Empty */
             readonly is_empty: boolean;
+            /**
+             * Is Level
+             * @default false
+             */
+            is_level?: boolean;
             /** Notes */
             notes?: string[];
             /** Points */
@@ -6281,6 +6296,22 @@ export interface components {
             is_enabled: boolean;
         };
         /**
+         * TakeBaseline
+         * @description Línea base: el plan de hoy guardado, para comparar con él más adelante.
+         */
+        TakeBaseline: {
+            /** Is Reference */
+            is_reference?: boolean | null;
+            /**
+             * Kind
+             * @default take_baseline
+             * @constant
+             */
+            kind?: "take_baseline";
+            /** Name */
+            name: string;
+        };
+        /**
          * TaskAction
          * @description Añade una tarea al plan: una revisión o un cierre que se repite.
          */
@@ -6902,6 +6933,7 @@ export type AnswerOut = components['schemas']['AnswerOut'];
 export type AppConfigOut = components['schemas']['AppConfigOut'];
 export type AppliedOut = components['schemas']['AppliedOut'];
 export type AskIn = components['schemas']['AskIn'];
+export type AskedChartIn = components['schemas']['AskedChartIn'];
 export type AssistantStatusOut = components['schemas']['AssistantStatusOut'];
 export type AttentionOut = components['schemas']['AttentionOut'];
 export type Axis = components['schemas']['Axis'];
@@ -7136,6 +7168,7 @@ export type StatementEdit = components['schemas']['StatementEdit'];
 export type StatementsBlock = components['schemas']['StatementsBlock'];
 export type StepOut = components['schemas']['StepOut'];
 export type SwitchIn = components['schemas']['SwitchIn'];
+export type TakeBaseline = components['schemas']['TakeBaseline'];
 export type TaskAction = components['schemas']['TaskAction'];
 export type TaskChangeOut = components['schemas']['TaskChangeOut'];
 export type TaskIn = components['schemas']['TaskIn'];

@@ -271,12 +271,16 @@ export function ChartView({
   menu: ReactNode;
   project_id: string | undefined;
 }) {
+  const { spec } = piece.recipe;
   return (
     <ChartFigure
       data={piece.data}
       title={piece.title ?? piece.data.title}
       menu={menu}
       project_id={project_id}
+      source={spec ? { spec, project_ids: project_id ? [project_id] : [] } : undefined}
+      // Los de la galería se conocen por su nombre, aunque en el informe se llamen de otra manera.
+      asks={spec ? undefined : `Explícame el gráfico «${piece.data.title}».`}
     />
   );
 }

@@ -171,7 +171,9 @@ def _register(analysis: ProjectAnalysis) -> list[AttentionItem]:
                     urgency="critical" if age >= 14 else "warning",
                     title=item.title,
                     detail=f"Incidencia alta abierta desde hace {_days(age)}.",
-                    action="Fijar responsable y fecha de resolución",
+                    action="Acordar la fecha de resolución"
+                    if item.owner
+                    else "Fijar responsable y fecha de resolución",
                     ref_type="register",
                     ref_key=item.item_id,
                     owner=item.owner,
@@ -188,7 +190,9 @@ def _risks(analysis: ProjectAnalysis) -> list[AttentionItem]:
             urgency="warning" if risk.severity_score >= 9 else "info",
             title=risk.description,
             detail="Riesgo alto sin plan de mitigación.",
-            action="Definir la mitigación y quién la lleva",
+            action="Definir la mitigación"
+            if risk.owner
+            else "Definir la mitigación y quién la lleva",
             ref_type="risk",
             ref_key=risk.risk_id,
             owner=risk.owner,

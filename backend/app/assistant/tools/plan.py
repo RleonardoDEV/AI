@@ -21,7 +21,7 @@ from app.assistant.toolbox import (
     ToolOutput,
     tool,
 )
-from app.assistant.tools.status import FACT, PREDICTION, join
+from app.assistant.tools.status import FACT, PREDICTION
 from app.intelligence.grading import plural
 from app.intelligence.rag.search import normalize
 from app.intelligence.whatif.engine import Change, simulate
@@ -326,7 +326,7 @@ async def get_delay_prediction(box: Toolbox, args: ProjectArgs) -> ToolOutput:
     )
     weights = sorted((f for f in forecast.factors if f.points >= 1), key=lambda f: -f.points)
     if weights:
-        causes = join(
+        causes = fmt.join(
             [f"{f.label.lower()} (+{fmt.quantity(f.points, 'points')})" for f in weights[:3]]
         )
         out.findings.append(box.say(f"Lo que más pesa: {causes}.", place, PREDICTION))
@@ -345,10 +345,14 @@ async def get_delay_prediction(box: Toolbox, args: ProjectArgs) -> ToolOutput:
     return out
 
 
+# Cambios que se prueban a la vez en una simulación.
+MAX_CHANGES = 12
+
+
 class WhatIfArgs(ProjectArgs):
     changes: list[Change] = Field(
         min_length=1,
-        max_length=12,
+        max_length=MAX_CHANGES,
         description="Cambios que se prueban a la vez. Las tareas se citan por su código y las "
         "personas por su nombre completo: consúltalos antes si no los conoces.",
     )
@@ -434,7 +438,7 @@ async def simulate_changes(box: Toolbox, args: WhatIfArgs) -> ToolOutput:
             f"{fmt.short_date(finish[1])}."
         )
     out = box.listing(lead, place, data, PREDICTION)
-    out.findings.append(box.say(f"Se ha simulado: {join(list(result.changes))}.", place))
+    out.findings.append(box.say(f"Se ha simulado: {fmt.join(list(result.changes))}.", place))
     if chance[0] is not None and chance[1] is not None:
         text = _compare(
             "La probabilidad de retraso",
@@ -456,7 +460,7 @@ async def simulate_changes(box: Toolbox, args: WhatIfArgs) -> ToolOutput:
         )
         out.findings.append(box.say(f"{text}.", place, PREDICTION))
     if moved:
-        names = join(
+        names = fmt.join(
             [f"«{m['title']}» ({fmt.signed(float(str(m['days'])), 'days')})" for m in moved[:3]]
         )
         out.findings.append(box.say(f"Lo que más se mueve: {names}.", place, PREDICTION))

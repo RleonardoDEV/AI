@@ -4,6 +4,7 @@ import { type ReactNode, type RefObject, useCallback, useEffect, useRef, useStat
 import { useMatch } from "react-router";
 import { ApiError } from "@/api/client";
 import { q } from "@/api/queries";
+import type { AskedChartIn } from "@/api/schema";
 import { cx } from "@/lib/cx";
 import { pendingQuestion, takeAssistantFocus } from "@/shell/ui";
 import { Button, IconButton } from "@/ui/button";
@@ -27,9 +28,9 @@ export function Thread({ isPage }: { isPage?: boolean }) {
   const { isAway, toEnd } = useFollow(turns.length > 0, isPage ? null : box, content);
 
   const send = useCallback(
-    (text: string, about: string | undefined = project_id) => {
+    (text: string, about: string | null | undefined = project_id, chart?: AskedChartIn) => {
       toEnd();
-      void ask(client, text, about);
+      void ask(client, text, about ?? undefined, chart);
     },
     [client, project_id, toEnd],
   );
@@ -40,8 +41,10 @@ export function Thread({ isPage }: { isPage?: boolean }) {
     const question = pending && pendingQuestion.get();
     if (!question) return;
     pendingQuestion.set(null);
-    send(question.text, question.project_id);
-  }, [pending, send]);
+    // Lo que venga después, como las preguntas que se sugieren, sigue hablando de lo mismo.
+    if (question.project_id !== undefined) setProject(question.project_id);
+    send(question.text, question.project_id, question.chart);
+  }, [pending, send, setProject]);
 
   // Se borró desde otro dispositivo: se empieza de cero.
   const isLost = saved.error instanceof ApiError && saved.error.status === 404;
@@ -81,7 +84,10 @@ export function Thread({ isPage }: { isPage?: boolean }) {
                     {isNow && now.state === "failed" && (
                       <p className="flex flex-wrap items-center gap-2" role="alert">
                         {now.error}
-                        <Button size="sm" onClick={() => send(now.question, now.project_id)}>
+                        <Button
+                          size="sm"
+                          onClick={() => send(now.question, now.project_id ?? null, now.chart)}
+                        >
                           Reintentar
                         </Button>
                       </p>
@@ -240,9 +246,9 @@ function useScope(
 ): [project_id: string | undefined, set: (id: string | null) => void] {
   const open = useMatch("/projects/:id/*")?.params.id;
   const [picked, setPicked] = useState<{ on: string | undefined; id: string | null } | null>(null);
+  const set = useCallback((id: string | null) => setPicked({ on: open, id }), [open]);
   // Lo elegido vale para la pantalla en la que se eligió.
-  if (picked && picked.on === open) return [picked.id ?? undefined, (id) => setPicked({ on: open, id })];
-  return [open ?? talked ?? undefined, (id) => setPicked({ on: open, id })];
+  return [(picked && picked.on === open ? picked.id : (open ?? talked)) ?? undefined, set];
 }
 
 function Scope({ value, onChange }: { value: string | undefined; onChange: (id: string | null) => void }) {

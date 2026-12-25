@@ -138,6 +138,13 @@
   html:has(#content) {
     scrollbar-gutter: stable;
   }
+  /* El velo de una ventana no llega al hueco de la barra: se oscurece igual, o queda una raya clara. */
+  html:has(dialog:modal) {
+    background: light-dark(
+      color-mix(in srgb, #191919 40%, var(--surface)),
+      color-mix(in srgb, #000 65%, var(--surface))
+    );
+  }
 
   /* En el teléfono, la barra de abajo no puede tapar lo que tiene el foco. */
   @media (width < 40rem) {

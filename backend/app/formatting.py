@@ -7,6 +7,8 @@ en todas partes.
 from __future__ import annotations
 
 import datetime as dt
+import re
+from collections.abc import Sequence
 from decimal import ROUND_HALF_UP, Decimal
 
 NBSP = "\u00a0"
@@ -134,6 +136,17 @@ def change(value: float, unit: str, currency: str | None = "EUR") -> str:
         # Las décimas de una simulación no significan nada.
         return signed(float(rounded(value)), "points")
     return signed(value, "points" if unit == "pct" else unit, currency)
+
+
+_I_SOUND = re.compile(r"[«(]?(?:i(?!on)|hi(?![aeo]))", re.IGNORECASE)
+
+
+def join(items: Sequence[str]) -> str:
+    """«a, b y c», con «e» delante del sonido i: «riesgos e incidencias»."""
+    if len(items) < 2:
+        return "".join(items)
+    link = "e" if _I_SOUND.match(items[-1]) else "y"
+    return f"{', '.join(items[:-1])} {link} {items[-1]}"
 
 
 def lower_first(text: str) -> str:

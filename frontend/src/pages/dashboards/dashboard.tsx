@@ -151,7 +151,7 @@ function Dashboard({ item }: { item: DashboardDetailOut }) {
           results={data.data ?? NONE}
           isFetching={data.isFetching}
           error={data.error}
-          project_id={project_ids.length === 1 ? project_ids[0] : undefined}
+          project_ids={project_ids}
           onChange={draft ? setDraft : undefined}
           onEdit={setEditing}
         />
@@ -228,7 +228,7 @@ function Grid({
   results,
   isFetching,
   error,
-  project_id,
+  project_ids,
   onChange,
   onEdit,
 }: {
@@ -236,7 +236,7 @@ function Grid({
   results: readonly BatchItemOut[];
   isFetching: boolean;
   error: Error | null;
-  project_id: string | undefined;
+  project_ids: string[];
   onChange: ((widgets: Widget[]) => void) | undefined;
   onEdit: (widget: Widget) => void;
 }) {
@@ -266,7 +266,7 @@ function Grid({
             place={places[index] as Place}
             result={byId.get(widget.id)}
             error={error}
-            project_id={project_id}
+            project_ids={project_ids}
             isDragged={dragged === widget.id}
             tools={
               onChange && {
@@ -312,7 +312,7 @@ function Tile({
   place,
   result,
   error,
-  project_id,
+  project_ids,
   isDragged,
   tools,
 }: {
@@ -320,7 +320,7 @@ function Tile({
   place: Place;
   result: BatchItemOut | undefined;
   error: Error | null;
-  project_id: string | undefined;
+  project_ids: string[];
   isDragged: boolean;
   tools: Tools | undefined;
 }) {
@@ -373,7 +373,8 @@ function Tile({
           title={title}
           level={2}
           isFilling
-          project_id={project_id}
+          project_id={project_ids.length === 1 ? project_ids[0] : undefined}
+          source={widget.spec ? { spec: widget.spec, project_ids } : undefined}
           className="min-h-0 flex-1"
         />
       )}

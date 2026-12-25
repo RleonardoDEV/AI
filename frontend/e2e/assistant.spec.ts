@@ -1,4 +1,4 @@
-import { DEMO, expect, open, projectPath, test } from "./base";
+import { DEMO, expect, open, pick, projectPath, test } from "./base";
 
 test.use({ storageState: DEMO });
 
@@ -29,4 +29,46 @@ test("el copiloto contesta con fuentes y propone cambios que solo hace si se ace
   await apply.click();
   await expect(page.getByRole("link", { name: "Ver la tarea" })).toBeVisible();
   expect(await tasks()).toContain(title);
+});
+
+test("preguntar por un gráfico explica ese, y lo que venga después sigue hablando de lo mismo", async ({
+  page,
+}) => {
+  await open(page, "/kpis");
+  await page.getByRole("button", { name: "Rendimiento de coste (CPI)" }).click();
+  await pick(page, "Opciones de «Semana a semana»", "Preguntar al copiloto");
+  // La ventana del KPI se cierra: la respuesta llega detrás.
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  const answers = page.getByRole("log");
+  await expect(answers).toHaveAttribute("aria-busy", "false");
+  await expect(answers.getByText(/^Rendimiento de coste \(CPI\), semana a semana: /)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Preguntar sobre: Toda la cartera" })).toBeVisible();
+
+  await open(page, await projectPath(page, "ERP", "/finance"));
+  await pick(page, "Opciones de «Por categoría»", "Preguntar al copiloto");
+  await expect(answers.getByText("¿En qué se está yendo el presupuesto?")).toBeVisible();
+  await expect(answers.getByRole("figure", { name: "Presupuesto por categoría" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Preguntar sobre: ERP financiero" })).toBeVisible();
+});
+
+test("varias cosas de una vez: se revisan y se aplican juntas", async ({ page }, {
+  retry,
+  repeatEachIndex,
+}) => {
+  const mark = `${retry + 1}.${repeatEachIndex + 1}`;
+  await open(page, "/assistant");
+  const question = page.getByRole("textbox", { name: "Tu pregunta" });
+  await question.fill(`En ISO crea estas tareas: ordenar el archivo ${mark} y repasar los permisos ${mark}`);
+  await page.keyboard.press("Enter");
+  await page.getByRole("button", { name: "Aplicar las 2" }).click();
+  await expect(page.getByRole("link", { name: "Ver la tarea" })).toHaveCount(2);
+  await page.getByRole("link", { name: "Ver la tarea" }).first().click();
+  await expect(page.getByRole("dialog").getByText(`Ordenar el archivo ${mark}`)).toBeVisible();
+
+  await open(page, "/assistant");
+  await question.fill(`Guarda una línea base «Antes de fiestas ${mark}» de ISO`);
+  await page.keyboard.press("Enter");
+  await page.getByRole("button", { name: /^Aplicar: Guardar la línea base/ }).click();
+  await page.getByRole("link", { name: "Ver las líneas base" }).click();
+  await expect(page.getByRole("dialog").getByText(`Antes de fiestas ${mark}`, { exact: true })).toBeVisible();
 });

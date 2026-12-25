@@ -332,6 +332,20 @@ def describe_result(item: Measured, currency: str) -> str:
     return f"{text}, y el objetivo es {target} (partía de {start})"
 
 
+def describe_missing(item: Measured, currency: str) -> str | None:
+    """«subir «Entregas a tiempo» 12 puntos», o None si no falta nada o no se sabe."""
+    result = item.result
+    if item.is_met or item.value is None:
+        return None
+    unit = "points" if result.unit in ("pct", "chance") else result.unit
+    gap = abs(result.target - item.value)
+    if not any(c in "123456789" for c in fmt.quantity(gap, unit, currency)):
+        # Por menos de lo que se enseña: decir «0 puntos» no explicaría nada.
+        return f"{'subir' if item.direction == 'up' else 'bajar'} algo «{result.name}»"
+    verb = "subir" if item.direction == "up" else "bajar"
+    return f"{verb} «{result.name}» {fmt.quantity(gap, unit, currency)}"
+
+
 def describe_goal(standing: Standing, starts_on: dt.date, ends_on: dt.date) -> str:
     """Una frase con el avance, el plazo y qué lo frena."""
     if standing.state is GoalState.UPCOMING:

@@ -5,7 +5,7 @@ from __future__ import annotations
 from pydantic import Field
 
 from app import formatting as fmt
-from app.assistant.proposals import Proposal, Replan
+from app.assistant.proposals import Proposal, Replan, TakeBaseline
 from app.assistant.toolbox import (
     MAX_ROWS,
     ProjectArgs,
@@ -15,14 +15,14 @@ from app.assistant.toolbox import (
     ToolOutput,
     tool,
 )
-from app.assistant.tools.status import PREDICTION, RECOMMENDATION, join
+from app.assistant.tools.status import PREDICTION, RECOMMENDATION
 from app.authz.projects import can_edit
 from app.intelligence.grading import plural
 from app.intelligence.rag.search import normalize
-from app.intelligence.schedule.compare import ChangeKind, moved_text, summarize
+from app.intelligence.schedule.compare import ChangeKind, moved_text, photograph, summarize
 from app.intelligence.schedule.replan import ReplanOptions
 from app.models import Baseline
-from app.services.baselines import compare_with, list_baselines
+from app.services.baselines import MAX_BASELINES, compare_with, list_baselines
 from app.services.replanning import Outlook, ReplanPreview, preview_replan
 
 
@@ -94,13 +94,84 @@ async def compare_with_baseline(box: Toolbox, args: BaselineArgs) -> ToolOutput:
     out.findings += [box.say(text, place) for text in texts[1:]]
     added = [c for c in result.changes if ChangeKind.ADDED in c.kinds]
     if added:
-        names = join([f"«{c.title}»" for c in added[:4]])
+        names = fmt.join([f"«{c.title}»" for c in added[:4]])
         out.findings.append(box.say(f"Lo que se ha añadido: {names}.", place))
     moved = sorted((c for c in result.changes if c.days), key=lambda c: -abs(c.days or 0))
     if moved:
-        names = join([f"«{c.title}» ({moved_text(c.days or 0)})" for c in moved[:3]])
+        names = fmt.join([f"«{c.title}» ({moved_text(c.days or 0)})" for c in moved[:3]])
         out.findings.append(box.say(f"Las fechas que más se han movido: {names}.", place))
     return out
+
+
+class NewBaselineArgs(ProjectArgs):
+    name: str | None = Field(
+        default=None, min_length=1, max_length=120, description="Vacío = «Plan del» y la fecha."
+    )
+    is_reference: bool | None = Field(
+        default=None,
+        description="Si el plan se comparará con esta. Vacío = solo si es la primera.",
+    )
+
+
+@tool(
+    "propose_baseline",
+    "Preparando una línea base",
+    """Prepara una línea base para que quien pregunta la confirme: guarda el plan de hoy, con sus
+    fechas, horas y presupuesto, para poder compararlo más adelante. Úsala si piden guardar, fijar
+    o congelar el plan. Para ver qué ha cambiado, usa compare_with_baseline.""",
+    NewBaselineArgs,
+)
+async def propose_baseline(box: Toolbox, args: NewBaselineArgs) -> ToolOutput:
+    item = await box.load_one(args.project)
+    data = item.analysis.data
+    async with box.context.db.sessions() as db:
+        is_editable = item.project.archived_at is None and await can_edit(
+            db, box.principal, item.project.id
+        )
+        saved = await list_baselines(db, item.project)
+    if not is_editable:
+        raise ToolInputError(
+            f"Quien pregunta solo tiene permiso de lectura en {item.name}: no se puede guardar "
+            "ninguna línea base."
+        )
+    if not data.tasks:
+        raise ToolInputError(f"{item.name} todavía no tiene tareas: no hay plan que guardar.")
+    if sum(not b.is_automatic for b in saved) >= MAX_BASELINES:
+        raise ToolInputError(
+            f"{item.name} ya tiene {MAX_BASELINES} líneas base, que es el máximo. Borra alguna "
+            "en el plan."
+        )
+    # Es un nombre que se podrá buscar y corregir: con espacios de los que se teclean.
+    name = args.name or f"Plan del {fmt.day_month(box.today)}".replace(fmt.NBSP, " ")
+    photo = photograph(data.tasks, data.budget, item.project.target_end)
+    # Igual que al guardarla: la primera es la referencia si no se dice otra cosa.
+    is_reference = args.is_reference
+    if is_reference is None:
+        is_reference = not any(b.is_reference for b in saved)
+    details = [
+        ("Fin planificado", _date(photo.end)),
+        ("Contenido", plural(len(photo.tasks), "tarea o hito", "tareas e hitos")),
+        ("Trabajo estimado", fmt.quantity(photo.hours, "hours")),
+        ("Es la de referencia", "Sí" if is_reference else "No"),
+    ]
+    title = f"Guardar la línea base «{name}»"
+    box.proposals.append(
+        Proposal(
+            id=f"p{len(box.proposals) + 1}",
+            project_id=item.project.id,
+            project=item.name,
+            title=title,
+            details=details,
+            item=TakeBaseline(name=name, is_reference=args.is_reference),
+        )
+    )
+    text = (
+        f"{title} de {item.name}, con el plan tal como está hoy. Confírmalo para guardarla: "
+        "después podrás ver qué ha cambiado desde entonces."
+    )
+    return ToolOutput(
+        [box.say(text, item.view("Líneas base", "plan"), RECOMMENDATION, value=details)]
+    )
 
 
 class ReplanArgs(ProjectArgs):

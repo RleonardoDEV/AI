@@ -118,7 +118,16 @@ function Goal({ goal }: { goal: GoalOut }) {
           {goal.closed_at && <Fact name="Cerrado">{shortDate(goal.closed_at.slice(0, 10))}</Fact>}
         </dl>
       </div>
-      {!path.is_empty && <ChartFigure level={2} data={path} project_id={project_id} className="mt-10" />}
+      {!path.is_empty && (
+        <ChartFigure
+          level={2}
+          data={path}
+          name={goal.name}
+          project_id={project_id}
+          asks={questionAbout(goal)}
+          className="mt-10"
+        />
+      )}
       <Section title="Resultados" className="mt-10">
         <ul className="grid gap-x-12 border-line border-t lg:grid-cols-2">
           {goal.results.map((result) => (
@@ -135,6 +144,8 @@ function Goal({ goal }: { goal: GoalOut }) {
 }
 
 const percent = (value: number) => quantity(Math.round(value), "pct");
+const questionAbout = (goal: GoalOut) =>
+  `¿Cómo va el objetivo «${goal.name}» y qué haría falta para cumplirlo?`;
 
 function Fact({ name, children }: { name: string; children: ReactNode }) {
   return (
@@ -157,7 +168,7 @@ function Result({
   project_id: string | undefined;
 }) {
   const data = useMemo(() => seriesOf(result, goal.currency, today), [result, goal.currency, today]);
-  if (!data.is_empty) return <ChartFigure data={data} project_id={project_id} />;
+  if (!data.is_empty) return <ChartFigure data={data} project_id={project_id} asks={questionAbout(goal)} />;
   return (
     <div className="grid max-w-md gap-2">
       <div className="flex items-start gap-3">
@@ -220,12 +231,7 @@ function GoalMenu({
       align="end"
       trigger={<IconButton icon={EllipsisVertical} label="Opciones del objetivo" hint="Opciones" />}
     >
-      <MenuItem
-        icon={MessagesSquare}
-        onSelect={() =>
-          askAssistant(`¿Cómo va el objetivo «${goal.name}» y qué haría falta para cumplirlo?`, project_id)
-        }
-      >
+      <MenuItem icon={MessagesSquare} onSelect={() => askAssistant(questionAbout(goal), project_id ?? null)}>
         Preguntar al copiloto
       </MenuItem>
       {goal.can_edit && (

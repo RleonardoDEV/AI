@@ -73,7 +73,8 @@ function Plan({
   const [text, setText] = useParam("q");
   const [owner, setOwner] = useParam("owner");
   const [show, setShow] = useParam("show");
-  const [dialog, setDialog] = useState<"import" | "replan" | "baselines" | "minutes" | null>(null);
+  // En la dirección, para poder enlazar cada ventana: el copiloto lleva a las líneas base.
+  const [dialog, setDialog] = useParam("open");
   const [compare, setCompare] = useState<Compare>("forecast");
   const zoom = ganttZoom.use();
   const preferred = preferredView.use();
@@ -121,10 +122,14 @@ function Plan({
       {adding && project.can_edit && (
         <NewTask project={project} onClose={() => setAdding(null)} onOpen={() => undefined} />
       )}
-      {dialog === "import" && <ImportDialog project_id={project.id} onClose={() => setDialog(null)} />}
-      {dialog === "replan" && <Replan project={project} onClose={() => setDialog(null)} />}
       {dialog === "baselines" && <Baselines project={project} onClose={() => setDialog(null)} />}
-      {dialog === "minutes" && <MinutesDialog project={project} onClose={() => setDialog(null)} />}
+      {project.can_edit && (
+        <>
+          {dialog === "import" && <ImportDialog project_id={project.id} onClose={() => setDialog(null)} />}
+          {dialog === "replan" && <Replan project={project} onClose={() => setDialog(null)} />}
+          {dialog === "minutes" && <MinutesDialog project={project} onClose={() => setDialog(null)} />}
+        </>
+      )}
     </>
   );
 
@@ -183,34 +188,40 @@ function Plan({
           ]}
         />
         <FilterSelect label="Todas las tareas" value={show} onChange={setShow} options={SHOW} />
-        {project.can_edit && (
-          <div className="ms-auto flex gap-2">
-            <Menu
-              align="end"
-              trigger={<IconButton icon={Ellipsis} label="Más opciones del plan" variant="default" />}
-            >
+        <div className="ms-auto flex gap-2">
+          <Menu
+            align="end"
+            trigger={<IconButton icon={Ellipsis} label="Más opciones del plan" variant="default" />}
+          >
+            {project.can_edit && (
               <MenuItem icon={CalendarSync} onSelect={() => setDialog("replan")}>
                 Reajustar las fechas
               </MenuItem>
-              <MenuItem icon={History} onSelect={() => setDialog("baselines")}>
-                Líneas base
-              </MenuItem>
-              <MenuItem icon={NotebookPen} onSelect={() => setDialog("minutes")}>
-                Pasar un acta al plan
-              </MenuItem>
-              <MenuDivider />
-              <MenuItem icon={FileUp} onSelect={() => setDialog("import")}>
-                Actualizar desde Excel
-              </MenuItem>
-              <MenuItem icon={Download} onSelect={() => save.mutate()}>
-                Descargar en Excel
-              </MenuItem>
-            </Menu>
+            )}
+            <MenuItem icon={History} onSelect={() => setDialog("baselines")}>
+              Líneas base
+            </MenuItem>
+            {project.can_edit && (
+              <>
+                <MenuItem icon={NotebookPen} onSelect={() => setDialog("minutes")}>
+                  Pasar un acta al plan
+                </MenuItem>
+                <MenuDivider />
+                <MenuItem icon={FileUp} onSelect={() => setDialog("import")}>
+                  Actualizar desde Excel
+                </MenuItem>
+              </>
+            )}
+            <MenuItem icon={Download} onSelect={() => save.mutate()}>
+              Descargar en Excel
+            </MenuItem>
+          </Menu>
+          {project.can_edit && (
             <Button variant="primary" icon={Plus} onClick={() => setAdding("1")}>
               Nueva tarea
             </Button>
-          </div>
-        )}
+          )}
+        </div>
       </div>
 
       <Notes

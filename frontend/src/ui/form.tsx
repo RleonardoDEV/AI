@@ -13,7 +13,7 @@ import {
 } from "react";
 import { errorText } from "@/api/client";
 import { cx } from "@/lib/cx";
-import { number } from "@/lib/format";
+import { number, shortDate } from "@/lib/format";
 import { Button, IconButton } from "./button";
 import { Dialog, type DialogProps, useClose } from "./dialog";
 
@@ -83,7 +83,10 @@ function problemOf(control: Control): string | null {
   if (validity.tooShort) return `Escribe al menos ${(control as HTMLInputElement).minLength} caracteres.`;
   if (validity.patternMismatch) return control.title || "El formato no es correcto.";
   if (validity.badInput) return "La fecha no es válida.";
-  if (validity.rangeUnderflow || validity.rangeOverflow) return "La fecha está fuera de lo posible.";
+  // Los números se comprueban más abajo: aquí solo llegan fechas.
+  if (validity.rangeUnderflow)
+    return `Tiene que ser a partir del ${shortDate((control as HTMLInputElement).min)}.`;
+  if (validity.rangeOverflow) return `Como muy tarde, el ${shortDate((control as HTMLInputElement).max)}.`;
   if (dataset.number !== undefined && value.trim()) {
     const parsed = parseNumber(value);
     if (parsed === null) return "Escribe un número.";

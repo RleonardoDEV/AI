@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import type { ReactElement } from "react";
 import { createMemoryRouter } from "react-router";
 import { RouterProvider } from "react-router/dom";
@@ -65,4 +65,14 @@ export function show(element: ReactElement, { path = "/", at = path }: { path?: 
     </QueryClientProvider>,
   );
   return { ...view, client, router };
+}
+
+/** Abre un menú y da sus órdenes. Aquí no hay capas: se le avisa como haría el navegador al pulsar. */
+export function openMenu(name: string) {
+  const trigger = screen.getByRole("button", { name });
+  const layer = document.getElementById(trigger.getAttribute("commandfor") ?? "") as HTMLElement;
+  fireEvent(layer, Object.assign(new Event("beforetoggle"), { newState: "open" }));
+  // La hoja de estilos de jsdom lo sigue teniendo por cerrado.
+  const items = within(layer).getAllByRole("menuitem", { hidden: true });
+  return new Map(items.map((item) => [item.textContent, item]));
 }

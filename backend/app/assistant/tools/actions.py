@@ -7,6 +7,7 @@ from functools import lru_cache
 import anyio.to_thread
 from pydantic import Field, ValidationError, model_validator
 
+from app import formatting as fmt
 from app.assistant.proposals import (
     CreateReport,
     CreateRoutine,
@@ -17,6 +18,7 @@ from app.assistant.proposals import (
 )
 from app.assistant.toolbox import (
     ALL,
+    ASKED_CHART,
     PORTFOLIO,
     ChartItem,
     Place,
@@ -27,12 +29,12 @@ from app.assistant.toolbox import (
     ToolOutput,
     tool,
 )
-from app.assistant.tools.status import RECOMMENDATION
+from app.assistant.tools.status import FACT, RECOMMENDATION
 from app.authz.projects import can_edit
 from app.charts.describe import compact_rows, describe_chart
 from app.charts.engine import run_chart
 from app.charts.fields import datasets
-from app.charts.library import chart_library
+from app.charts.library import LibraryChart, chart_library
 from app.charts.spec import ChartSpec
 from app.errors import AppError
 from app.intelligence.grading import plural
@@ -75,7 +77,11 @@ def chart_guide() -> str:
 
 
 class ChartArgs(ToolArgs):
-    library: str | None = Field(default=None, description="Clave de un gráfico de la galería.")
+    library: str | None = Field(
+        default=None,
+        description=f"Clave de un gráfico de la galería, o «{ASKED_CHART}»: el que tiene delante "
+        "quien pregunta, si pregunta por uno.",
+    )
     spec: ChartSpec | None = Field(default=None, description="Definición de un gráfico propio.")
     projects: list[str] = Field(
         default_factory=list,
@@ -89,6 +95,18 @@ class ChartArgs(ToolArgs):
         if (self.library is None) == (self.spec is None):
             raise ValueError("Indica library o spec, uno de los dos.")
         return self
+
+
+_GALLERY = Place("Galería de gráficos", "/dashboards", kind="engine")
+
+
+def _in_library(spec: ChartSpec) -> LibraryChart | None:
+    """El de la galería que dibuja lo mismo, aunque le hayan cambiado el título."""
+    bare = spec.model_copy(update={"title": None})
+    return next(
+        (c for c in chart_library().values() if c.spec.model_copy(update={"title": None}) == bare),
+        None,
+    )
 
 
 def _chosen(box: Toolbox, references: list[str]) -> tuple[Project, ...]:
@@ -109,15 +127,16 @@ def _chosen(box: Toolbox, references: list[str]) -> tuple[Project, ...]:
 async def create_chart(box: Toolbox, args: ChartArgs) -> ToolOutput:
     if len(box.charts) >= MAX_CHARTS:
         raise ToolInputError("Ya hay bastantes gráficos en esta respuesta.")
-    if args.library is not None:
+    if args.library == ASKED_CHART and box.asked is not None:
+        spec, projects = box.asked.spec, box.asked.projects
+    elif args.library is not None:
         chosen = chart_library().get(args.library)
         if chosen is None:
             raise ToolInputError(f"No existe el gráfico «{args.library}» en la galería.")
-        spec = chosen.spec
+        spec, projects = chosen.spec, _chosen(box, args.projects)
     else:
         assert args.spec is not None
-        spec = args.spec
-    projects = _chosen(box, args.projects)
+        spec, projects = args.spec, _chosen(box, args.projects)
     ids = tuple(p.id for p in projects)
     async with box.context.db.sessions() as db:
         source = await chart_source(box.context, db, box.principal, ids or None)
@@ -133,6 +152,10 @@ async def create_chart(box: Toolbox, args: ChartArgs) -> ToolOutput:
     if data.is_empty:
         return out
     box.charts.append(ChartItem(f"chart_{len(box.charts) + 1}", spec, data, ids))
+    if (known := _in_library(spec)) is not None:
+        out.findings.append(
+            box.say(f"Qué enseña: {fmt.lower_first(known.description)}", _GALLERY, FACT)
+        )
     return out
 
 
@@ -168,8 +191,10 @@ async def propose_changes(box: Toolbox, args: ProposeArgs) -> ToolOutput:
         if isinstance(change, UpdateTask) and not change.body.model_fields_set:
             raise ToolInputError("Indica qué campo de la tarea cambia.")
     out = ToolOutput()
+    told: list[tuple[str, list[tuple[str, str]]]] = []
     for change in args.items:
         title, details = describe(change, item.analysis.data.tasks, item.currency)
+        told.append((title, details))
         proposal = Proposal(
             id=f"p{len(box.proposals) + 1}",
             project_id=item.project.id,
@@ -179,16 +204,20 @@ async def propose_changes(box: Toolbox, args: ProposeArgs) -> ToolOutput:
             item=change,
         )
         box.proposals.append(proposal)
+    if len(told) == 1:
+        [(title, details)] = told
         fields = "; ".join(f"{name.lower()}, {value}" for name, value in details[:4])
-        out.findings.append(
-            box.say(
-                f"{title} en {item.name}{f': {fields}' if fields else ''}. Revísalo y confírmalo "
-                "para que se aplique.",
-                item.view("Propuesta"),
-                RECOMMENDATION,
-                value=details,
-            )
+        text = (
+            f"{title} en {item.name}{f': {fields}' if fields else ''}. Revísalo y confírmalo "
+            "para que se aplique."
         )
+    else:
+        # Cada una se ve entera en su ficha: aquí basta con decir cuántas son y qué falta.
+        text = (
+            f"He preparado {len(told)} cambios en {item.name}. Revísalos y confírmalos para que "
+            "se apliquen."
+        )
+    out.findings.append(box.say(text, item.view("Propuesta"), RECOMMENDATION, value=told))
     return out
 
 

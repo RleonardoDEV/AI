@@ -57,6 +57,11 @@ _WORDS = {
     "veinte": 20,
     "treinta": 30,
 }
+# Palabras que solo dicen cuándo.
+CALENDAR_WORDS = frozenset(
+    {*_MONTHS, *_WEEKDAYS, "hoy", "manana", "dias", "semana", "semanas", "mes", "meses"}
+    | {"proximo", "proxima", "viene", "fin", "finales"}
+)
 _MONTH = "|".join(sorted(_MONTHS, key=len, reverse=True))
 _COUNT = rf"(\d+(?:[.,]\d+)?|{'|'.join(_WORDS)})"
 _UNIT = r"(dias?|semanas?|mes(?:es)?)"

@@ -1,6 +1,8 @@
+import { QueryClient } from "@tanstack/react-query";
 import { describe, expect, it } from "vitest";
-import type { AnswerOut, MessageOut } from "@/api/schema";
-import { grown, type Live, turnsOf } from "./talk";
+import type { AnswerOut, AskedChartIn, MessageOut } from "@/api/schema";
+import { serve } from "@/testing/app";
+import { ask, grown, type Live, live, turnsOf } from "./talk";
 
 const message = (id: string, role: MessageOut["role"], text = id): MessageOut => ({
   id,
@@ -72,5 +74,19 @@ describe("los turnos de la conversación", () => {
     const failed = [...saved, message("q2", "user", "¿Y el coste?")];
     const again = running({ question_id: "q3", message_id: "a3" });
     expect(ids(turnsOf(failed, again))).toEqual(["q1", "a1", "q3", "a3"]);
+  });
+});
+
+describe("preguntar", () => {
+  it("si falla, guarda la pregunta entera para reintentarla: proyecto y gráfico", async () => {
+    const calls = serve({ "POST /assistant/ask": [503, { detail: "Ahora no.", code: "unavailable" }] });
+    const chart: AskedChartIn = { spec: { type: "bar", dataset: "tasks" }, project_ids: ["p"] };
+    await ask(new QueryClient(), "Explícame el gráfico «Horas».", "p", chart);
+    expect(calls[0]?.body).toMatchObject({
+      question: "Explícame el gráfico «Horas».",
+      project_id: "p",
+      chart,
+    });
+    expect(live.get()).toMatchObject({ state: "failed", project_id: "p", chart });
   });
 });

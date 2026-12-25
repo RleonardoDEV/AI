@@ -135,6 +135,7 @@ function AnswerChart({ item }: { item: ChartItemOut }) {
     <>
       <ChartFigure
         data={item.data}
+        source={{ spec: item.spec, project_ids: item.project_ids }}
         project_id={item.project_ids.length === 1 ? item.project_ids[0] : undefined}
         menu={
           me.can_write && (
@@ -277,6 +278,8 @@ function linkOf({ item, project_id, result }: Proposal): [to: string, name: stri
       return ["/routines", "Ver las rutinas"];
     case "replan":
       return [`${project}/plan`, "Ver el plan"];
+    case "take_baseline":
+      return [`${project}/plan?open=baselines`, "Ver las líneas base"];
     case "create_task":
     case "update_task":
       return [`${project}/plan?item=${key}`, "Ver la tarea"];
