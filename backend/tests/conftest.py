@@ -14,7 +14,7 @@ import os
 import shutil
 import sys
 import uuid
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Iterator
 from pathlib import Path
 from typing import Any
 
@@ -23,6 +23,8 @@ import pytest
 from openpyxl import Workbook
 from sqlalchemy import text
 from sqlalchemy.engine import make_url
+from sqlalchemy.ext.asyncio import create_async_engine
+from sqlalchemy.pool import NullPool
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -44,8 +46,41 @@ def _cheap_passwords() -> None:
     passwords._hasher = PasswordHasher(time_cost=1, memory_cost=64, parallelism=1)
 
 
-def _open(path: Path) -> Database:
-    return Database(f"sqlite+aiosqlite:///{path}")
+# SQLite por defecto. Con esta variable, las mismas pruebas sobre PostgreSQL.
+SERVER = os.environ.get("TEST_DATABASE_URL")
+
+
+def _open(name: Path | str) -> Database:
+    if SERVER is None:
+        return Database(f"sqlite+aiosqlite:///{name}")
+    return Database(make_url(SERVER).set(database=str(name)).render_as_string(hide_password=False))
+
+
+async def _on_server(command: str) -> None:
+    """Crear y borrar bases de datos no se puede dentro de una transacción."""
+    assert SERVER is not None
+    engine = create_async_engine(SERVER, isolation_level="AUTOCOMMIT", poolclass=NullPool)
+    async with engine.connect() as connection:
+        await connection.execute(text(command))
+    await engine.dispose()
+
+
+async def _copy(template: Path | str, folder: Path) -> Path | str:
+    """Copia de una base ya preparada: crear el esquema en cada prueba tarda cien veces más."""
+    if SERVER is None:
+        return Path(shutil.copy(template, folder / f"{uuid.uuid4().hex[:12]}.db"))
+    name = f"prueba_{uuid.uuid4().hex[:12]}"
+    await _on_server(f"CREATE DATABASE {name} TEMPLATE {template} STRATEGY FILE_COPY")
+    return name
+
+
+async def _drop(name: Path | str) -> None:
+    """Sin FORCE: exigiría permiso para echar al autovacuum, y sin él PostgreSQL ya lo espera.
+
+    Así, además, una conexión que alguien se deje abierta se nota aquí.
+    """
+    if SERVER is not None:
+        await _on_server(f"DROP DATABASE IF EXISTS {name}")
 
 
 def _context(db: Database) -> AppContext:
@@ -58,60 +93,52 @@ def _client(context: AppContext) -> Api:
 
 
 @pytest.fixture(scope="session")
-def blank_file(tmp_path_factory: pytest.TempPathFactory) -> Path:
-    """Base de datos vacía que se copia en cada test: crear el esquema tarda cien veces más."""
-    path = tmp_path_factory.mktemp("plantilla") / "vacia.db"
+def blank_file(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Path | str]:
+    """Base de datos con el esquema y sin nada más."""
+    name: Path | str = tmp_path_factory.mktemp("plantilla") / "vacia.db"
+    if SERVER is not None:
+        name = f"plantilla_{uuid.uuid4().hex[:12]}"
 
     async def create() -> None:
-        db = _open(path)
+        if SERVER is not None:
+            await _on_server(f"CREATE DATABASE {name}")
+        db = _open(name)
         async with db.engine.begin() as connection:
             await connection.run_sync(Base.metadata.create_all)
         await db.dispose()
 
     asyncio.run(create())
-    return path
+    yield name
+    asyncio.run(_drop(name))
 
 
 @pytest.fixture(scope="session")
-def demo_file(blank_file: Path, _cheap_passwords: None) -> tuple[Path, dict[str, Any]]:
+def demo_file(
+    tmp_path_factory: pytest.TempPathFactory, blank_file: Path | str, _cheap_passwords: None
+) -> Iterator[tuple[Path | str, dict[str, Any]]]:
     """Una visita a la demostración, con su sesión, para los tests que solo la consultan."""
-    path = blank_file.with_name("demo.db")
-    shutil.copy(blank_file, path)
 
-    async def visit() -> dict[str, Any]:
-        db = _open(path)
+    async def visit() -> tuple[Path | str, dict[str, Any]]:
+        name = await _copy(blank_file, tmp_path_factory.mktemp("demo"))
+        db = _open(name)
         api = _client(_context(db))
         session: dict[str, Any] = await api.post("/auth/demo", {"client": "native"}, expect=201)
         await api.http.aclose()
         await db.dispose()
-        return session
+        return name, session
 
-    return path, asyncio.run(visit())
+    name, session = asyncio.run(visit())
+    yield name, session
+    asyncio.run(_drop(name))
 
 
 @pytest.fixture
-async def database(tmp_path: Path, blank_file: Path) -> AsyncIterator[Database]:
-    """SQLite por defecto. Con TEST_DATABASE_URL, un esquema propio en PostgreSQL."""
-    url = os.environ.get("TEST_DATABASE_URL")
-    if url is None:
-        db = _open(Path(shutil.copy(blank_file, tmp_path / "test.db")))
-        yield db
-        await db.dispose()
-        return
-
-    schema = f"t_{uuid.uuid4().hex[:12]}"
-    root = Database(url)
-    async with root.engine.begin() as connection:
-        await connection.execute(text(f"CREATE SCHEMA {schema}"))
-    scoped = make_url(url).update_query_dict({"options": f"-csearch_path={schema}"})
-    db = Database(scoped.render_as_string(hide_password=False))
-    async with db.engine.begin() as connection:
-        await connection.run_sync(Base.metadata.create_all)
+async def database(tmp_path: Path, blank_file: Path | str) -> AsyncIterator[Database]:
+    name = await _copy(blank_file, tmp_path)
+    db = _open(name)
     yield db
     await db.dispose()
-    async with root.engine.begin() as connection:
-        await connection.execute(text(f"DROP SCHEMA {schema} CASCADE"))
-    await root.dispose()
+    await _drop(name)
 
 
 @pytest.fixture
@@ -129,18 +156,17 @@ async def anon(context: AppContext) -> AsyncIterator[Api]:
 
 @pytest.fixture
 async def demo(
-    tmp_path: Path, anon: Api, demo_file: tuple[Path, dict[str, Any]]
+    tmp_path: Path, demo_file: tuple[Path | str, dict[str, Any]]
 ) -> AsyncIterator[Api]:
     """Quien entra a la demostración, en una instalación sin nada más."""
-    if os.environ.get("TEST_DATABASE_URL"):
-        yield anon.use(await anon.post("/auth/demo", {"client": "native"}, expect=201))
-        return
-    path, session = demo_file
-    db = _open(Path(shutil.copy(path, tmp_path / "demo.db")))
+    template, session = demo_file
+    name = await _copy(template, tmp_path)
+    db = _open(name)
     api = _client(_context(db))
     yield api.use(session)
     await api.http.aclose()
     await db.dispose()
+    await _drop(name)
 
 
 @pytest.fixture

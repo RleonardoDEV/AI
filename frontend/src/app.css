@@ -207,6 +207,16 @@
       font-size: max(1rem, 1em);
     }
   }
+
+  /* De serie, un `fieldset` no se deja encoger y ensancha la página. */
+  fieldset {
+    min-inline-size: 0;
+  }
+  /* Lo que solo se lee en voz alta está en posición absoluta: si la zona que se desplaza no es
+     su referencia, se sale de ella y la página entera se ensancha. */
+  :where(.scroll-x, .overflow-auto, .overflow-x-auto, .overflow-y-auto) {
+    position: relative;
+  }
 }
 
 @theme inline {

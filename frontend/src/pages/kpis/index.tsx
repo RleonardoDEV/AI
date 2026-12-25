@@ -13,7 +13,7 @@ import { Button } from "@/ui/button";
 import { FilterSelect, SearchBox, Segmented } from "@/ui/form";
 import { StatusIcon } from "@/ui/icons";
 import { kpiText } from "@/ui/kpi";
-import { Empty, Loaded, PageHeader } from "@/ui/page";
+import { Empty, Headline, Loaded, PageHeader } from "@/ui/page";
 import { Delta, Tag } from "@/ui/status";
 import { KpiDialog } from "./editor";
 import { KpiSheet } from "./sheet";
@@ -37,7 +37,7 @@ export function Component() {
     <>
       <PageHeader
         title="KPI"
-        meta={values.data && summary(values.data, project?.name)}
+        meta={<Headline>{values.data && summary(values.data, project?.name)}</Headline>}
         actions={
           <>
             <FilterSelect

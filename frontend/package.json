@@ -11,6 +11,7 @@
     "check": "biome check . && npm run types",
     "fix": "biome check --write .",
     "test": "vitest run",
+    "e2e": "playwright test",
     "api": "node scripts/api.mjs",
     "icons": "tauri icon brand/icons.json",
     "desktop": "tauri dev",
@@ -33,6 +34,7 @@
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.12",
+    "@playwright/test": "1.63.0",
     "@tailwindcss/vite": "^4.3.5",
     "@tauri-apps/cli": "^2.13.1",
     "@testing-library/react": "^16.3.3",

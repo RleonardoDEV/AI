@@ -716,7 +716,8 @@ export function FilterSelect({
         value={value}
         onChange={(event) => onChange(event.target.value)}
         className={cx(
-          "min-h-control max-w-52 cursor-pointer appearance-none truncate rounded-md border bg-surface ps-2.5 pe-7 hover:bg-[color-mix(in_oklab,var(--surface)_95%,var(--ink))]",
+          // Con el ancho de lo elegido, no con el de la opción más larga: no cambia al llegar la lista.
+          "field-sizing-content min-h-control max-w-52 cursor-pointer appearance-none truncate rounded-md border bg-surface ps-2.5 pe-7 hover:bg-[color-mix(in_oklab,var(--surface)_95%,var(--ink))]",
           value ? "border-accent font-[560]" : "border-field",
         )}
       >

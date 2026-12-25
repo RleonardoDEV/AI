@@ -335,7 +335,7 @@ function Tile({
         SMALL[place.small],
         MEDIUM[place.medium],
         LARGE[place.large],
-        type === "stat" ? "min-h-34" : widget.kind === "text" || type === "share" ? "min-h-0" : "min-h-86",
+        type === "stat" ? "min-h-45" : widget.kind === "text" || type === "share" ? "min-h-0" : "min-h-86",
         tools && "border-line-2 border-dashed",
         isDragged && "rounded-md bg-accent-soft outline-2 outline-accent outline-offset-6",
       )}

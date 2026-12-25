@@ -1,7 +1,7 @@
 // La memoria de la aplicación. Se guarda también en el dispositivo para que, sin conexión,
 // se pueda seguir leyendo lo último que se vio. Al cerrar sesión se borra.
 import { QueryClient } from "@tanstack/react-query";
-import type { PersistQueryClientOptions } from "@tanstack/react-query-persist-client";
+import type { PersistedClient, PersistQueryClientOptions } from "@tanstack/react-query-persist-client";
 import { del, get, set } from "idb-keyval";
 import { ApiError, isReachable } from "./client";
 
@@ -39,15 +39,36 @@ isReachable.subscribe(() => {
 const NOT_KEPT = new Set(["config", "tokens", "sessions", "search", "users", "activity", "assistant"]);
 
 let timer: ReturnType<typeof setTimeout> | undefined;
+let latest: PersistedClient | undefined;
+
+function save() {
+  clearTimeout(timer);
+  timer = undefined;
+  if (latest) void set(STORE, latest).catch(() => undefined);
+  latest = undefined;
+}
+
+function discard(): Promise<void> {
+  clearTimeout(timer);
+  timer = undefined;
+  latest = undefined;
+  return del(STORE).catch(() => undefined);
+}
+
+// En el teléfono, dejar la aplicación suele ser lo último que se sabe de ella.
+globalThis.document?.addEventListener("visibilitychange", () => {
+  if (document.hidden) save();
+});
 
 export const persistence: Omit<PersistQueryClientOptions, "queryClient"> = {
   maxAge: 7 * DAY,
   buster: "1",
   persister: {
-    // Escribir en cada cambio frenaría la aplicación: se junta lo de un par de segundos.
+    // Escribir en cada cambio frenaría la aplicación: se junta lo de un par de segundos. El
+    // plazo cuenta desde el primero: si empezara de nuevo con cada uno, podría no llegar nunca.
     persistClient: (state) => {
-      clearTimeout(timer);
-      timer = setTimeout(() => void set(STORE, state).catch(() => undefined), 2000);
+      latest = state;
+      timer ??= setTimeout(save, 2000);
     },
     restoreClient: () => get(STORE).catch(() => undefined),
     removeClient: () => del(STORE).catch(() => undefined),
@@ -62,9 +83,8 @@ export const persistence: Omit<PersistQueryClientOptions, "queryClient"> = {
 };
 
 export async function forgetEverything(): Promise<void> {
-  clearTimeout(timer);
   client.clear();
-  await del(STORE).catch(() => undefined);
+  await discard();
 }
 
 /** Lo que se necesita para volver a entrar. */
@@ -75,8 +95,7 @@ const DOOR = new Set(["me", "config", "invitation"]);
  * desde otro sitio porque se ha perdido el portátil: en cuanto se conecte, se borra.
  */
 export async function forgetWork(): Promise<void> {
-  clearTimeout(timer);
   client.removeQueries({ predicate: ({ queryKey }) => !DOOR.has(String(queryKey[0])) });
   localStorage.removeItem("atalaya.talk");
-  await del(STORE).catch(() => undefined);
+  await discard();
 }

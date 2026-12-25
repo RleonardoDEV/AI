@@ -29,8 +29,9 @@ function useCreated() {
   return async (project: ProjectOut, where = "") => {
     await refresh(client, ...touched("project", project.id));
     toast(`«${project.name}» ya está en la cartera`);
-    // El diálogo se cierra al terminar el envío; se cambia de pantalla justo después.
-    setTimeout(() => void navigate(`/projects/${project.id}${where}`));
+    // Se espera a estar allí: si el diálogo se cerrara antes, quitaría el `?new=` de la dirección
+    // y con eso cancelaría el cambio de pantalla. Al volver atrás no se abre otra vez.
+    await navigate(`/projects/${project.id}${where}`, { replace: true });
   };
 }
 

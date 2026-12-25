@@ -2,7 +2,7 @@ import { Link } from "react-router";
 import type { ProjectSummaryOut } from "@/api/schema";
 import { cx } from "@/lib/cx";
 import { addMonths, startOfMonth, toDay } from "@/lib/dates";
-import { chance, dayMonth, monthName, plural, shortDate } from "@/lib/format";
+import { chance, dayMonth, monthName, nearDate, plural, shortDate } from "@/lib/format";
 import { HEALTH } from "@/lib/labels";
 import { StatusIcon } from "@/ui/icons";
 
@@ -114,10 +114,13 @@ function Row({ project, scale, today }: { project: ProjectSummaryOut; scale: Sca
           </span>
           <span className="min-w-0 flex-1">
             <span className="block truncate font-[600]">{project.name}</span>
-            <span className="block truncate text-ink-2 text-sm">{project.headline ?? "Todo en orden"}</span>
+            <span className="block truncate text-ink-2 text-sm">
+              {project.headline ??
+                (project.health === "UNKNOWN" ? "Faltan datos para valorarlo" : "Todo en orden")}
+            </span>
           </span>
           <span className="whitespace-nowrap text-end @3xl:hidden">
-            <Outcome project={project} />
+            <Outcome project={project} today={today} />
           </span>
         </span>
         <span aria-hidden="true" className="relative block h-13 @3xl:h-15">
@@ -177,7 +180,7 @@ function Row({ project, scale, today }: { project: ProjectSummaryOut; scale: Sca
           )}
         </span>
         <span className="hidden justify-self-end pe-1 text-end @3xl:block">
-          <Outcome project={project} />
+          <Outcome project={project} today={today} />
         </span>
         <span className="sr-only">
           {target_end && `Comprometido el ${shortDate(target_end)}.`}
@@ -190,24 +193,33 @@ function Row({ project, scale, today }: { project: ProjectSummaryOut; scale: Sca
   );
 }
 
-function Outcome({ project }: { project: ProjectSummaryOut }) {
-  const { slip_days, delay_probability } = project;
+function Outcome({ project, today }: { project: ProjectSummaryOut; today: string }) {
+  const [main, note] = outcomeOf(project, today);
   return (
     <>
-      <span className="block font-[600]">
-        {slip_days === null
-          ? "Sin previsión"
-          : slip_days > 0
-            ? `${plural(slip_days, "día")} tarde`
-            : slip_days < 0
-              ? `${plural(-slip_days, "día")} de margen`
-              : "Justo a tiempo"}
-      </span>
-      <span className="block text-ink-2 text-sm">
-        {delay_probability !== null && `Prob. de retraso ${chance(delay_probability)}`}
-      </span>
+      <span className="block font-[600]">{main}</span>
+      <span className="block text-ink-2 text-sm">{note}</span>
     </>
   );
+}
+
+/** Cómo va respecto a lo prometido; si no se ha prometido nada, cuándo acabaría. */
+export function outcomeOf(
+  { slip_days, delay_probability, projected_finish, target_end, progress_pct }: ProjectSummaryOut,
+  today: string,
+): [main: string, note: string | null] {
+  if (slip_days === null) {
+    if (progress_pct === 100) return ["Todo terminado", null];
+    if (!projected_finish || target_end) return ["Sin previsión", null];
+    return [`Hacia el ${nearDate(projected_finish, today)}`, "Sin fecha comprometida"];
+  }
+  const main =
+    slip_days > 0
+      ? `${plural(slip_days, "día")} tarde`
+      : slip_days < 0
+        ? `${plural(-slip_days, "día")} de margen`
+        : "Justo a tiempo";
+  return [main, delay_probability === null ? null : `Prob. de retraso ${chance(delay_probability)}`];
 }
 
 function Legend() {

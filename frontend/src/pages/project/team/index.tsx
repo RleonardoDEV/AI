@@ -79,19 +79,14 @@ function Team({
       {adding && <AddPerson project={project} onClose={() => setAdding(false)} />}
     </>
   );
-  if (!load.length) {
-    return (
-      <>
-        <Empty title="Todavía no hay equipo" action={action}>
-          Añade a quienes trabajan en el proyecto con su dedicación y sus ausencias: con eso se sabe quién va
-          sobrecargado y qué fechas son posibles.
-        </Empty>
-        {dialogs}
-      </>
-    );
-  }
+  const empty = (
+    <Empty title="Todavía no hay equipo" action={action}>
+      Añade a quienes trabajan en el proyecto con su dedicación y sus ausencias: con eso se sabe quién va
+      sobrecargado y qué fechas son posibles.
+    </Empty>
+  );
   const weeks = load[0]?.weeks ?? [];
-  return (
+  const grid = (
     <>
       <div className="mb-4 flex flex-wrap items-center gap-x-5 gap-y-3">
         <p className="me-auto max-w-[70ch]">{summaryOf(load, now)}</p>
@@ -164,6 +159,13 @@ function Team({
           Fuera
         </li>
       </ul>
+    </>
+  );
+  return (
+    <>
+      {load.length ? grid : empty}
+      {/* En el mismo sitio con equipo o sin él: si no, al añadir a la primera persona la
+          ventana volvería a abrirse. */}
       {dialogs}
     </>
   );

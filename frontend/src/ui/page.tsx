@@ -37,6 +37,17 @@ export function PageHeader({
   );
 }
 
+/** La frase que resume la pantalla. Mientras llega se le guarda el sitio: nada salta después. */
+export function Headline({ children }: { children: string | undefined }) {
+  return (
+    <p>
+      {children ?? (
+        <span aria-hidden="true" className="bone inline-block h-[0.85em] w-72 max-w-full align-middle" />
+      )}
+    </p>
+  );
+}
+
 export function Section({
   title,
   note,

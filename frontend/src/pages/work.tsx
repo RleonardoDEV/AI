@@ -19,7 +19,7 @@ import { useMe } from "@/session";
 import { Button } from "@/ui/button";
 import { CopyButton } from "@/ui/copy";
 import { DateField, FormDialog, SelectField, TextField } from "@/ui/form";
-import { Bones, Empty, Loaded, PageHeader, Section } from "@/ui/page";
+import { Bones, Empty, Headline, Loaded, PageHeader, Section } from "@/ui/page";
 import { Tag } from "@/ui/status";
 import { toast } from "@/ui/toast";
 
@@ -51,7 +51,7 @@ export function Component() {
     <>
       <PageHeader
         title="Mi trabajo"
-        meta={work.data && <p>{summaryOf(work.data)}</p>}
+        meta={<Headline>{work.data && summaryOf(work.data)}</Headline>}
         actions={
           <Button variant="primary" icon={Plus} onClick={() => setAdding(true)}>
             Nueva tarea

@@ -8,12 +8,10 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import secrets
-import time
-import uuid
-from collections.abc import AsyncIterator, Awaitable, Callable
+from collections.abc import AsyncIterator
 
 import structlog
-from fastapi import FastAPI, Request, Response
+from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import JSONResponse
@@ -32,6 +30,7 @@ from app.errors import install_error_handlers
 from app.llm.factory import build_llm
 from app.migrate import upgrade_database
 from app.models import AppUser, Tenant
+from app.observability.access import AccessLog
 from app.observability.logging import configure_logging
 from app.services.maintenance import maintenance_loop
 from app.services.routine_runs import routine_loop
@@ -106,28 +105,7 @@ def create_app(context: AppContext | None = None, *, background: bool = True) ->
         max_age=600,
     )
 
-    @app.middleware("http")
-    async def _access_log(
-        request: Request, call_next: Callable[[Request], Awaitable[Response]]
-    ) -> Response:
-        request_id = uuid.uuid4().hex[:12]
-        started = time.perf_counter()
-        with structlog.contextvars.bound_contextvars(request_id=request_id):
-            response = await call_next(request)
-            if request.url.path.startswith("/api/"):
-                route = request.scope.get("route")
-                # La plantilla de la ruta, no la URL: puede llevar un token.
-                log.info(
-                    "http.request",
-                    method=request.method,
-                    route=getattr(route, "path", "?"),
-                    status=response.status_code,
-                    ms=round((time.perf_counter() - started) * 1000, 1),
-                )
-                response.headers.setdefault("Cache-Control", "no-store")
-                response.headers["X-Content-Type-Options"] = "nosniff"
-        response.headers["X-Request-Id"] = request_id
-        return response
+    app.add_middleware(AccessLog)
 
     @app.get("/healthz", include_in_schema=False)
     async def healthz() -> JSONResponse:

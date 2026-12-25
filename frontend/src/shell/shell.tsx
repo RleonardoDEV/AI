@@ -247,7 +247,9 @@ function Projects() {
     .filter((item) => item.status !== "CLOSED")
     .sort((a, b) => rank(a.health) - rank(b.health) || a.name.localeCompare(b.name, "es"))
     .slice(0, 9);
-  if (!projects.length && !me.can_write) return null;
+  // Se guarda el sitio de unos cuantos: si no, todo lo que va debajo salta cuando llegan.
+  const holes = portfolio.isLoading ? 6 : 0;
+  if (!projects.length && !holes && !me.can_write) return null;
   return (
     <>
       <div className="mt-5 mb-1 flex items-center justify-between ps-2.5 max-lg:hidden">
@@ -272,6 +274,13 @@ function Projects() {
               <StatusIcon status={project.health} size={15} label={HEALTH[project.health]} />
               <span className="min-w-0 flex-1 truncate max-lg:sr-only">{project.name}</span>
             </NavLink>
+          </li>
+        ))}
+        {Array.from({ length: holes }, (_, index) => (
+          // biome-ignore lint/suspicious/noArrayIndexKey: huecos idénticos y sin estado
+          <li key={index} aria-hidden="true" className={cx(LINK, "hover:bg-transparent")}>
+            <span className="bone size-3.75 rounded-full" />
+            <span className="bone h-3 w-32 max-lg:hidden" />
           </li>
         ))}
       </ul>

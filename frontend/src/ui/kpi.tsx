@@ -120,20 +120,49 @@ export function KpiOrigin({
   );
 }
 
-/** Tira de indicadores separados por líneas finas; pasa a dos columnas en el teléfono. */
-export function KpiStrip({ kpis, currency }: { kpis: readonly KpiOut[]; currency: string }) {
+/** El sitio de un indicador que aún no ha llegado, con el alto que tendrá. */
+function KpiHole() {
+  return (
+    <div aria-hidden="true" className="grid content-start gap-1">
+      <p className="text-sm">
+        <span className="bone inline-block h-3 w-24 max-w-full" />
+      </p>
+      <p className="text-xl">
+        <span className="bone inline-block h-5 w-16" />
+      </p>
+      <div className="h-5.5" />
+    </div>
+  );
+}
+
+/**
+ * Tira de indicadores separados por líneas finas; pasa a dos columnas en el teléfono. Mientras
+ * llegan (`undefined`) les guarda el sitio, para que lo de abajo no salte.
+ */
+export function KpiStrip({
+  kpis,
+  count = 6,
+  currency,
+}: {
+  kpis: readonly KpiOut[] | undefined;
+  /** Cuántos se esperan. */
+  count?: number;
+  currency: string;
+}) {
+  const cells = kpis ?? Array.from({ length: count }, (_, index) => index);
   return (
     <div className="@container">
       <ul
-        style={{ "--columns": Math.min(kpis.length, 6) } as CSSProperties}
+        aria-busy={!kpis}
+        style={{ "--columns": Math.min(cells.length, 6) } as CSSProperties}
         className="grid grid-cols-2 border-line border-t @3xl:grid-cols-3 @5xl:grid-cols-[repeat(var(--columns),minmax(0,1fr))]"
       >
-        {kpis.map((kpi) => (
+        {cells.map((kpi) => (
           <li
-            key={kpi.key}
+            key={typeof kpi === "number" ? kpi : kpi.key}
             className="border-line border-b py-3.5 ps-4 pe-3 @3xl:not-nth-[3n+1]:border-s @5xl:border-s @max-3xl:even:border-s @max-3xl:odd:ps-0 @3xl:@max-5xl:nth-[3n+1]:ps-0 @5xl:first:border-s-0 @5xl:first:ps-0"
           >
-            <KpiFigure kpi={kpi} currency={currency} />
+            {typeof kpi === "number" ? <KpiHole /> : <KpiFigure kpi={kpi} currency={currency} />}
           </li>
         ))}
       </ul>

@@ -59,7 +59,8 @@ export function Component() {
           )
         }
       </Loaded>
-      {Boolean(budget.data?.length) && (
+      {/* Detrás del informe: si se adelantara, saltaría hacia abajo cuando él llegase. */}
+      {!finance.isPending && Boolean(budget.data?.length) && (
         <Section title="Partidas" actions={add} className="mt-12">
           <Lines project={project} rows={budget.data ?? []} onOpen={setEditing} />
         </Section>
@@ -79,7 +80,7 @@ export function Component() {
 
 function Report({ project, data }: { project: ProjectOut; data: FinanceOut }) {
   const kpis = useQuery(q.kpiValues(project.id));
-  const shown = KPIS.flatMap((key) => kpis.data?.find((kpi) => kpi.key === key) ?? []);
+  const shown = kpis.data && KPIS.flatMap((key) => kpis.data.find((kpi) => kpi.key === key) ?? []);
   const amount = (value: number | null) => quantity(value, data.unit, data.currency);
   const over = data.eac === null ? null : data.eac - data.bac;
   const charts = useMemo(() => chartsOf(data), [data]);
@@ -106,7 +107,9 @@ function Report({ project, data }: { project: ProjectOut; data: FinanceOut }) {
           {data.progress_is_declared && " El avance es el que declara el equipo."}
         </p>
       </div>
-      {shown.length > 0 && <KpiStrip kpis={shown} currency={project.currency} />}
+      {!kpis.isError && shown?.length !== 0 && (
+        <KpiStrip kpis={shown} count={KPIS.length} currency={project.currency} />
+      )}
       {charts.curve && <ChartFigure level={2} data={charts.curve} project_id={project.id} />}
       <div className="grid gap-10 lg:grid-cols-2">
         {charts.category && <ChartFigure level={2} data={charts.category} project_id={project.id} />}

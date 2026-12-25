@@ -15,7 +15,7 @@ import { Button, IconButton } from "@/ui/button";
 import { FormDialog, RadioField, Segmented, TextField } from "@/ui/form";
 import { StatusIcon } from "@/ui/icons";
 import { Menu, MenuDivider, MenuItem } from "@/ui/menu";
-import { Bones, Empty, Loaded, PageHeader, Section } from "@/ui/page";
+import { Bones, Empty, Headline, Loaded, PageHeader, Section } from "@/ui/page";
 
 /** Con qué se ha comparado: lo que manda el motor de alertas en `payload`. */
 interface Trend {
@@ -43,7 +43,7 @@ export function Component() {
   const shown = (alerts.data ?? []).filter((alert) => !ids.length || ids.includes(alert.project_id));
   return (
     <>
-      <PageHeader title="Alertas" meta={alerts.data && <p>{summaryOf(shown)}</p>}>
+      <PageHeader title="Alertas" meta={<Headline>{alerts.data && summaryOf(shown)}</Headline>}>
         <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
           <Segmented
             label="Qué alertas ver"

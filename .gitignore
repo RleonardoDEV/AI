@@ -23,6 +23,7 @@ node_modules/
 .next/
 out/
 npm-debug.log*
+playwright-report/
 
 # Datos: nunca se versionan documentos ni extractos corporativos
 data/

@@ -13,7 +13,7 @@ import { confirm, Dialog } from "@/ui/dialog";
 import { FilterSelect, Switch } from "@/ui/form";
 import { StatusIcon } from "@/ui/icons";
 import { Menu, MenuDivider, MenuItem } from "@/ui/menu";
-import { Bones, Empty, Loaded, PageHeader, Section } from "@/ui/page";
+import { Bones, Empty, Headline, Loaded, PageHeader, Section } from "@/ui/page";
 import { toast } from "@/ui/toast";
 import { type Draft, draftOf, EMPTY } from "./draft";
 import { RoutineDialog } from "./editor";
@@ -57,7 +57,7 @@ export function Component() {
     <>
       <PageHeader
         title="Rutinas"
-        meta={routines.data && routines.data.length > 0 && <p>{summaryOf(routines.data)}</p>}
+        meta={routines.data?.length !== 0 && <Headline>{routines.data && summaryOf(routines.data)}</Headline>}
         actions={
           <>
             <FilterSelect

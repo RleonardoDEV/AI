@@ -128,36 +128,30 @@ function Plan({
     </>
   );
 
-  if (!tasks.length) {
-    return (
-      <>
-        <Empty
-          title="El plan está vacío"
-          action={
-            project.can_edit && (
-              <>
-                <Button variant="primary" icon={ListPlus} onClick={() => setAdding("1")}>
-                  Añadir una tarea
-                </Button>
-                <Button icon={FileUp} onClick={() => setDialog("import")}>
-                  Importar de Excel
-                </Button>
-                <Button icon={NotebookPen} onClick={() => setDialog("minutes")}>
-                  Pasar un acta
-                </Button>
-              </>
-            )
-          }
-        >
-          Añade las tareas una a una, impórtalas de un Excel o pega el acta de una reunión para convertirla en
-          tareas.
-        </Empty>
-        {dialogs}
-      </>
-    );
-  }
-
-  return (
+  const empty = (
+    <Empty
+      title="El plan está vacío"
+      action={
+        project.can_edit && (
+          <>
+            <Button variant="primary" icon={ListPlus} onClick={() => setAdding("1")}>
+              Añadir una tarea
+            </Button>
+            <Button icon={FileUp} onClick={() => setDialog("import")}>
+              Importar de Excel
+            </Button>
+            <Button icon={NotebookPen} onClick={() => setDialog("minutes")}>
+              Pasar un acta
+            </Button>
+          </>
+        )
+      }
+    >
+      Añade las tareas una a una, impórtalas de un Excel o pega el acta de una reunión para convertirla en
+      tareas.
+    </Empty>
+  );
+  const plan = (
     <>
       <div className="mb-4 flex flex-wrap items-center gap-2">
         <Segmented<View>
@@ -289,7 +283,15 @@ function Plan({
       ) : (
         <Board project={project} items={shown} today={schedule.as_of} onOpen={setItem} />
       )}
+    </>
+  );
+
+  return (
+    <>
+      {tasks.length ? plan : empty}
       {sheet}
+      {/* Siempre en el mismo sitio: la ventana con la que se crea la primera tarea no puede
+          volver a empezar porque el plan deje de estar vacío. */}
       {dialogs}
     </>
   );

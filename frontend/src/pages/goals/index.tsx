@@ -12,7 +12,7 @@ import { useMe } from "@/session";
 import { Button } from "@/ui/button";
 import { FilterSelect, Segmented } from "@/ui/form";
 import { StatusIcon } from "@/ui/icons";
-import { Bones, Empty, Loaded, PageHeader, Section } from "@/ui/page";
+import { Bones, Empty, Headline, Loaded, PageHeader, Section } from "@/ui/page";
 import { Progress } from "@/ui/status";
 import { GoalDialog } from "./editor";
 import { aimOf, scopeOf, spanOf } from "./parts";
@@ -45,7 +45,7 @@ export function Component() {
     <>
       <PageHeader
         title="Objetivos"
-        meta={goals.data && !isClosed && <p>{summaryOf(goals.data)}</p>}
+        meta={!isClosed && <Headline>{goals.data && summaryOf(goals.data)}</Headline>}
         actions={add}
       >
         <div className="mt-5 flex flex-wrap items-center justify-between gap-3">

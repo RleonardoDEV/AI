@@ -30,7 +30,7 @@ import { ItemSheet, placeOfLink, readPlace, writePlace } from "@/project/sheet";
 import { IconButton } from "@/ui/button";
 import { DateField, FormDialog } from "@/ui/form";
 import { Menu, MenuDivider, MenuItem } from "@/ui/menu";
-import { Bones, Empty, Loaded, PageHeader } from "@/ui/page";
+import { Bones, Empty, Headline, Loaded, PageHeader } from "@/ui/page";
 import { Tag } from "@/ui/status";
 import { SwipeRow } from "@/ui/swipe";
 import { TabButtons } from "@/ui/tabs";
@@ -71,13 +71,12 @@ export function Component() {
       <PageHeader
         title="Bandeja"
         meta={
-          unread && (
-            <p>
-              {unread.priority
+          <Headline>
+            {unread &&
+              (unread.priority
                 ? `${plural(unread.priority, "aviso pide", "avisos piden")} tu atención.`
-                : "Nada pide tu atención."}
-            </p>
-          )
+                : "Nada pide tu atención.")}
+          </Headline>
         }
         actions={
           isMain && (

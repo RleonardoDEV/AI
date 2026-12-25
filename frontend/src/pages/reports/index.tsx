@@ -182,7 +182,11 @@ function NewReportForm({
   const [chosen, setChosen] = useState<string[]>([]);
   const create = useAction((body: ReportIn) => api.post("/reports", { body }), {
     touches: [["reports", "list"]],
-    onDone: (made) => navigate(`/reports/${made.id}`),
+    onDone: async (made) => {
+      // Al volver atrás se ve la lista, no otra vez esta ventana.
+      await navigate("/reports", { replace: true });
+      await navigate(`/reports/${made.id}`);
+    },
   });
 
   return (

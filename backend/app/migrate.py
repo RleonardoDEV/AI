@@ -9,11 +9,13 @@ from pathlib import Path
 
 from alembic import command
 from alembic.config import Config
-from sqlalchemy import Connection
+from sqlalchemy import Connection, text
 
 from app.db import Database
 
 _SCRIPTS = Path(__file__).parent / "migrations"
+# Un número cualquiera, siempre el mismo: identifica este candado en PostgreSQL.
+_LOCK = 4_270_001
 
 
 def alembic_config() -> Config:
@@ -23,6 +25,10 @@ def alembic_config() -> Config:
 
 
 def _upgrade(connection: Connection) -> None:
+    if connection.dialect.name == "postgresql":
+        # En un despliegue conviven un momento la versión que sale y la que entra: la segunda
+        # que llegue espera, y encuentra el trabajo hecho.
+        connection.execute(text(f"SELECT pg_advisory_xact_lock({_LOCK})"))
     config = alembic_config()
     config.attributes["connection"] = connection
     command.upgrade(config, "head")
