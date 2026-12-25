@@ -343,7 +343,7 @@ async def _insert_people(db: AsyncSession, tenant: Tenant) -> dict[str, AppUser]
             name=name,
             role=UserRole.ADMIN if name == VISITOR else UserRole.MEMBER,
             # Ninguna contraseña da esto: cuentas en uso en las que nadie puede entrar.
-            password_hash="!",
+            password_hash="!",  # noqa: S106
             last_login_at=utcnow() - dt.timedelta(hours=5 * number),
         )
         for number, name in enumerate(names, start=1)
