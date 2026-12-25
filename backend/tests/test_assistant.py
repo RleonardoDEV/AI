@@ -101,10 +101,8 @@ async def test_draws_a_chart(admin: Api) -> None:
     assert final(events)["charts"] == [chart]
 
 
-async def test_local_engine_never_shows_unsupported_figures(admin: Api) -> None:
+async def test_local_engine_never_shows_unsupported_figures(demo: Api) -> None:
     """Sobre la demo: ninguna frase se descarta ni lleva cifras sin respaldo."""
-    demo = admin.anonymous()
-    demo.use(await demo.post("/auth/demo", {"client": "native"}, expect=201))
     portal = next(p["id"] for p in await demo.get("/projects") if p["code"] == "PORTAL")
     questions = (
         "¿Cómo va el proyecto?",

@@ -24,11 +24,6 @@ async def visit(api: Api) -> Api:
     return other.use(await other.post("/auth/demo", {"client": "native"}, expect=201))
 
 
-@pytest.fixture
-async def demo(anon: Api) -> Api:
-    return await visit(anon)
-
-
 # ── Guion ───────────────────────────────────────────────────────────────────
 @pytest.mark.parametrize("story", STORIES, ids=lambda s: s.code)
 @pytest.mark.parametrize("today", [TODAY, dt.date(2026, 3, 1), dt.date(2027, 8, 14)])

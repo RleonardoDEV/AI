@@ -18,7 +18,6 @@ from tests.factories import TODAY, day
 from tests.test_api_projects import iso, sample
 from tests.test_assistant import ask, final, propose, texts
 from tests.test_collaboration import notices, share
-from tests.test_demo import visit
 
 
 async def baseline(api: Api, project: str, name: str = "Plan inicial", **extra: Any) -> Any:
@@ -589,8 +588,7 @@ class TestCopilot:
 
 
 # ── Demo ────────────────────────────────────────────────────────────────────
-async def test_demo_has_its_initial_plans(anon: Api) -> None:
-    demo = await visit(anon)
+async def test_demo_has_its_initial_plans(demo: Api) -> None:
     projects = {p["code"]: p["id"] for p in await demo.get("/projects")}
     for code, project in projects.items():
         saved = await demo.get(f"/projects/{project}/baselines")

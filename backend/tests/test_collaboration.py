@@ -28,7 +28,6 @@ from tests.api import Api
 from tests.factories import TODAY, day, done, project, task
 from tests.test_api_projects import sample
 from tests.test_assistant import ask, texts
-from tests.test_demo import visit
 
 
 async def share(api: Api, project_id: str, person: Api, role: str = "EDITOR") -> None:
@@ -446,8 +445,7 @@ async def test_checklist_travels_with_the_task(admin: Api) -> None:
 
 
 # ── Búsqueda ────────────────────────────────────────────────────────────────
-async def test_search_finds_anything_you_can_see(admin: Api) -> None:
-    demo = await visit(admin)
+async def test_search_finds_anything_you_can_see(demo: Api) -> None:
     first = {
         query: (await demo.get("/search", params={"q": query}))[0]
         for query in ("migracion nube", "ERP", "pasarela", "marcos iturbe", "acta oleada")
@@ -531,19 +529,16 @@ def test_calendar_lines_are_folded_without_breaking_characters() -> None:
         ("¿Por dónde empiezo?", "asuntos abiertos a tu nombre"),
     ],
 )
-async def test_copilot_knows_whose_work_it_is(admin: Api, question: str, expected: str) -> None:
-    demo = await visit(admin)
+async def test_copilot_knows_whose_work_it_is(demo: Api, question: str, expected: str) -> None:
     said = texts(await ask(demo, question))
     assert expected in said[0] and said[1].startswith("Empieza por «")
 
 
-async def test_copilot_does_not_confuse_other_people_with_you(admin: Api) -> None:
-    demo = await visit(admin)
+async def test_copilot_does_not_confuse_other_people_with_you(demo: Api) -> None:
     assert "Irene Cobos" in texts(await ask(demo, "¿Qué tiene pendiente Irene?"))[0]
 
 
-async def test_demo_visitor_has_work_and_mentions(admin: Api) -> None:
-    demo = await visit(admin)
+async def test_demo_visitor_has_work_and_mentions(demo: Api) -> None:
     work = await demo.get("/me/work")
     assert {i["kind"] for i in work["items"]} >= {"task", "decision", "risk"}
     assert len(work["focus"]) == 3 and all(i["why"] for i in work["focus"])

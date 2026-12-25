@@ -21,7 +21,6 @@ from tests.api import Api
 from tests.llm import FakeSession, answer
 from tests.test_api_projects import sample
 from tests.test_assistant import ask, final, only, use
-from tests.test_demo import visit
 
 Report = dict[str, Any]
 
@@ -344,8 +343,7 @@ def _texts(kind: str, content: bytes) -> str:
 
 
 @pytest.mark.parametrize("kind", list(FORMATS))
-async def test_every_template_exports_in_every_format(anon: Api, kind: str) -> None:
-    demo = await visit(anon)
+async def test_every_template_exports_in_every_format(demo: Api, kind: str) -> None:
     ids = {p["code"]: p["id"] for p in await demo.get("/projects")}
     for template in report_templates().values():
         chosen = [ids["ERP"]] if "project" in template.scopes else []
@@ -404,8 +402,7 @@ async def test_file_names_are_safe(admin: Api) -> None:
     )
 
 
-async def test_the_demo_comes_with_reports(anon: Api) -> None:
-    demo = await visit(anon)
+async def test_the_demo_comes_with_reports(demo: Api) -> None:
     reports = await demo.get("/reports")
     assert {(r["template"], r["status"]) for r in reports} == {
         ("portfolio", "DRAFT"),

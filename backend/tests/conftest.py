@@ -7,13 +7,16 @@ Estas fixtures reproducen ese desorden a propósito (docs/00, P4).
 
 from __future__ import annotations
 
+import asyncio
 import datetime as dt
 import io
 import os
+import shutil
 import sys
 import uuid
 from collections.abc import AsyncIterator
 from pathlib import Path
+from typing import Any
 
 import httpx
 import pytest
@@ -41,14 +44,57 @@ def _cheap_passwords() -> None:
     passwords._hasher = PasswordHasher(time_cost=1, memory_cost=64, parallelism=1)
 
 
+def _open(path: Path) -> Database:
+    return Database(f"sqlite+aiosqlite:///{path}")
+
+
+def _context(db: Database) -> AppContext:
+    settings = Settings(_env_file=None, app_env="local", log_level="ERROR")
+    return AppContext(settings=settings, db=db, fixed_today=TODAY)
+
+
+def _client(context: AppContext) -> Api:
+    return Api(httpx.ASGITransport(app=create_app(context, background=False)), context)
+
+
+@pytest.fixture(scope="session")
+def blank_file(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """Base de datos vacía que se copia en cada test: crear el esquema tarda cien veces más."""
+    path = tmp_path_factory.mktemp("plantilla") / "vacia.db"
+
+    async def create() -> None:
+        db = _open(path)
+        async with db.engine.begin() as connection:
+            await connection.run_sync(Base.metadata.create_all)
+        await db.dispose()
+
+    asyncio.run(create())
+    return path
+
+
+@pytest.fixture(scope="session")
+def demo_file(blank_file: Path, _cheap_passwords: None) -> tuple[Path, dict[str, Any]]:
+    """Una visita a la demostración, con su sesión, para los tests que solo la consultan."""
+    path = blank_file.with_name("demo.db")
+    shutil.copy(blank_file, path)
+
+    async def visit() -> dict[str, Any]:
+        db = _open(path)
+        api = _client(_context(db))
+        session: dict[str, Any] = await api.post("/auth/demo", {"client": "native"}, expect=201)
+        await api.http.aclose()
+        await db.dispose()
+        return session
+
+    return path, asyncio.run(visit())
+
+
 @pytest.fixture
-async def database(tmp_path: Path) -> AsyncIterator[Database]:
+async def database(tmp_path: Path, blank_file: Path) -> AsyncIterator[Database]:
     """SQLite por defecto. Con TEST_DATABASE_URL, un esquema propio en PostgreSQL."""
     url = os.environ.get("TEST_DATABASE_URL")
     if url is None:
-        db = Database(f"sqlite+aiosqlite:///{tmp_path}/test.db")
-        async with db.engine.begin() as connection:
-            await connection.run_sync(Base.metadata.create_all)
+        db = _open(shutil.copy(blank_file, tmp_path / "test.db"))
         yield db
         await db.dispose()
         return
@@ -70,17 +116,31 @@ async def database(tmp_path: Path) -> AsyncIterator[Database]:
 
 @pytest.fixture
 def context(database: Database) -> AppContext:
-    settings = Settings(_env_file=None, app_env="local", log_level="ERROR")
-    return AppContext(settings=settings, db=database, fixed_today=TODAY)
+    return _context(database)
 
 
 @pytest.fixture
 async def anon(context: AppContext) -> AsyncIterator[Api]:
     """Alguien sin sesión, contra una instalación recién creada."""
-    app = create_app(context, background=False)
-    api = Api(httpx.ASGITransport(app=app), context)
+    api = _client(context)
     yield api
     await api.http.aclose()
+
+
+@pytest.fixture
+async def demo(
+    tmp_path: Path, anon: Api, demo_file: tuple[Path, dict[str, Any]]
+) -> AsyncIterator[Api]:
+    """Quien entra a la demostración, en una instalación sin nada más."""
+    if os.environ.get("TEST_DATABASE_URL"):
+        yield anon.use(await anon.post("/auth/demo", {"client": "native"}, expect=201))
+        return
+    path, session = demo_file
+    db = _open(shutil.copy(path, tmp_path / "demo.db"))
+    api = _client(_context(db))
+    yield api.use(session)
+    await api.http.aclose()
+    await db.dispose()
 
 
 @pytest.fixture
