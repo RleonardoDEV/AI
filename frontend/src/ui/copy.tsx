@@ -7,11 +7,13 @@ import { Button } from "./button";
 export function CopyButton({
   text,
   children = "Copiar",
-  variant,
+  variant = "default",
+  size = "md",
 }: {
   text: string;
   children?: string;
   variant?: "primary" | "default" | "quiet";
+  size?: "md" | "sm";
 }) {
   const [result, setResult] = useState<"done" | "failed" | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -31,7 +33,8 @@ export function CopyButton({
     <span className="relative inline-flex">
       <Button
         icon={result === "done" ? Check : result === "failed" ? X : Copy}
-        variant={variant ?? "default"}
+        variant={variant}
+        size={size}
         onClick={copy}
       >
         {children}

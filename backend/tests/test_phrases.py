@@ -58,12 +58,20 @@ def test_periods_and_lengths() -> None:
         ("riesgos por probabilidad e impacto", "heatmap", "risks", "impact"),
         ("reparto de tareas por estado", "share", "tasks", "status"),
         ("tareas terminadas por semana", "bar", "tasks", "actual_end"),
+        ("incidencias abiertas por semana", "area", "history", "date"),
     ],
 )
 def test_charts(text: str, kind: str, dataset: str, field: str) -> None:
     spec = suggest_chart(text, builtin_kpis(), ["Marta Ruiz"])
     assert spec is not None and spec.x is not None
     assert (spec.type, spec.dataset, spec.x.field) == (kind, dataset, field)
+
+
+def test_a_chart_splits_by_everything_that_is_asked() -> None:
+    """Se parece al «Estado de las tareas» de la galería, pero no es lo que se pide."""
+    spec = suggest_chart("gráfico de tareas por responsable y estado", builtin_kpis())
+    assert spec is not None and spec.x is not None and spec.series is not None
+    assert (spec.x.field, spec.series.field) == ("owner", "status")
 
 
 def test_chart_filters_by_person_and_admits_not_knowing() -> None:

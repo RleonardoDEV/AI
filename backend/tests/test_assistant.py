@@ -386,6 +386,45 @@ async def test_nothing_changes_until_it_is_confirmed(admin: Api) -> None:
         assert after["B"][name] == before["B"][name], name
 
 
+@pytest.mark.parametrize(
+    ("question", "expected"),
+    [
+        (
+            "Marca B como terminada y crea la tarea «Avisar y cerrar» antes del 8 de enero",
+            [
+                ("update_task", {"status": "DONE"}),
+                ("create_task", {"title": "Avisar y cerrar", "planned_end": "2027-01-08"}),
+            ],
+        ),
+        # Varios cambios de la misma tarea son una sola propuesta.
+        (
+            "Marca B como bloqueada, ponle prioridad alta y luego asígnala a Marta",
+            [("update_task", {"status": "BLOCKED", "priority": "HIGH", "owner": "Marta"})],
+        ),
+        (
+            "Crea la tarea Revisar y cambiar el contrato y asígnala a Marta",
+            [("create_task", {"title": "Revisar y cambiar el contrato", "owner": "Marta"})],
+        ),
+    ],
+)
+async def test_several_orders_in_one_sentence(
+    admin: Api, question: str, expected: list[tuple[str, dict[str, Any]]]
+) -> None:
+    project = await sample(admin)
+    events = await ask(admin, question, project_id=project)
+    found = [p["item"] for p in only(events, "proposal")]
+    assert [(i["kind"], i["body"]) for i in found] == expected
+    assert final(events)["notice"] is None
+
+
+async def test_says_which_part_of_an_order_it_did_not_understand(admin: Api) -> None:
+    project = await sample(admin)
+    question = "Marca B como terminada y manda un ramo de flores"
+    events = await ask(admin, question, project_id=project)
+    assert len(only(events, "proposal")) == 1
+    assert "«manda un ramo de flores»" in final(events)["notice"]
+
+
 async def test_a_proposal_is_applied_only_once(admin: Api) -> None:
     project = await sample(admin)
     _, path = await propose(admin, project, "Crea una tarea: Revisar contratos, prioridad alta")

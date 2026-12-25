@@ -12,10 +12,7 @@ import { Button } from "@/ui/button";
 import { Segmented } from "@/ui/form";
 import { Bones, Empty, Loaded } from "@/ui/page";
 import { Avatar, Tag } from "@/ui/status";
-import { AddPerson, PersonSheet } from "./person";
-
-/** Por encima de esto no cabe en la semana, aunque se apriete. */
-const TOO_MUCH = 110;
+import { AddPerson, PersonSheet, TOO_MUCH } from "./person";
 
 export function Component() {
   const project = useProject();
@@ -142,7 +139,7 @@ function Team({
                   </button>
                 </th>
                 {person.weeks.map((week) => (
-                  <Cell key={week.start} week={week} person={person} />
+                  <Cell key={week.start} week={week} />
                 ))}
               </tr>
             ))}
@@ -192,14 +189,12 @@ function Away({ className }: { className?: string }) {
   );
 }
 
-function Cell({ week, person }: { week: PersonLoadOut["weeks"][number]; person: PersonLoadOut }) {
+/** Las horas de cada semana están en la ficha de la persona, a un toque de aquí. */
+function Cell({ week }: { week: PersonLoadOut["weeks"][number] }) {
   const { load_pct, hours, capacity } = week;
-  const about = `${person.name}, semana del ${dayMonth(week.start)}: ${
-    capacity === 0 ? "fuera" : `${plural(Math.round(hours), "hora")} de ${number(capacity)}`
-  }`;
   if (capacity === 0) {
     return (
-      <td title={about} className="relative h-11 p-0">
+      <td className="relative h-11 p-0">
         <Away className="absolute inset-0 rounded-sm" />
         {/* Con trabajo asignado en una semana en la que no está, el problema es mayor. */}
         <span className={cx("sr-only", hours > 0 && "not-sr-only absolute inset-0 grid place-items-center")}>
@@ -217,7 +212,7 @@ function Cell({ week, person }: { week: PersonLoadOut["weeks"][number]; person: 
       ? ["var(--sunken)", "var(--ink-2)"]
       : [`var(--h${step})`, `var(--on-h${step})`];
   return (
-    <td title={about} className="p-0">
+    <td className="p-0">
       <span
         className="tnum grid h-11 place-items-center rounded-sm text-sm forced-color-adjust-none"
         style={{ background: fill, color: ink, fontWeight: isOver ? 640 : undefined }}

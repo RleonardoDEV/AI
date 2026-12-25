@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import calendar
 import datetime as dt
+import itertools
 import re
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field, replace
@@ -45,6 +46,8 @@ class Plan:
     say: str | None = None
     # No se ha reconocido la pregunta: se prueba suerte en los documentos.
     is_guess: bool = False
+    # Partes de lo pedido que no se han entendido, tal como se escribieron.
+    skipped: tuple[str, ...] = ()
 
 
 CAPABILITIES = (
@@ -126,12 +129,21 @@ def _mentioned_people(text: str, scoped: Sequence[Scoped]) -> list[str]:
     return first if len({normalize(n).split()[0] for n in first}) == len(first) else []
 
 
-def _mentioned_task(text: str, item: Scoped | None) -> TaskRow | None:
+# Claves de tarea que en minúscula son palabras: «asígnala a Marta» no habla de la tarea A.
+_WORDS = frozenset("aeouy")
+
+
+def _mentioned_task(raw: str, item: Scoped | None) -> TaskRow | None:
     if item is None:
         return None
+    text = normalize(raw)
     tasks = item.analysis.data.tasks
     for task in tasks:
-        if has(re.escape(normalize(task.task_id)), text) or normalize(task.task) in text:
+        key = normalize(task.task_id)
+        named = re.search(rf"\b{task.task_id}\b", raw) if key in _WORDS else None
+        if named or (key not in _WORDS and has(re.escape(key), text)):
+            return task
+        if normalize(task.task) in text:
             return task
     words = set(terms(text))
     scored = []
@@ -168,7 +180,7 @@ async def read(box: Toolbox, question: str) -> Reading:
         item=item,
         is_named=named is not None,
         people=_mentioned_people(text, scoped),
-        task=_mentioned_task(text, item),
+        task=_mentioned_task(question, item),
         can_write=box.principal.can_write,
     )
 
@@ -274,19 +286,87 @@ def _update(r: Reading) -> dict[str, Any] | None:
     if r.has(r"pon\w*|actualiza\w*|marca\w*") and (pct := spanish.percent(r.text)) is not None:
         body["progress_pct"] = min(100.0, pct)
         body.pop("status", None)
+    if r.has("prioridad") and (level := _level(r.text)):
+        body["priority"] = level
     days = spanish.dates(r.text, r.today)
     if r.has(r"mueve\w*|cambia\w*|pasa\w*|replanifica\w*") and days and not body:
         body["planned_end"] = str(days[-1])
     return {"kind": "update_task", "task": r.task.task_id, "body": body} if body else None
 
 
+# «Marca B4 como terminada y crea la tarea…»: dónde empieza cada orden. Solo cuentan los
+# imperativos: en «crea la tarea Revisar y cambiar el contrato» hay una sola.
+_ORDER = (
+    r"(?:cr[eé]a|a[ñn][aá]de|agr[eé]ga|ap[uú]nta|reg[ií]stra|abre|an[oó]ta|m[aá]rca|pon|p[aá]sa|"
+    r"c[aá]mbia|actual[ií]za|as[ií]gna|reas[ií]gna|mu[eé]ve|replanif[ií]ca|haz|prepara|gen[eé]ra|"
+    r"dib[uú]ja|m[aá]nda|env[ií]a|recu[eé]rda|av[ií]sa)(?:me|se)?(?:l[aeo]s?)?"
+)
+_NEXT_ORDER = re.compile(
+    r"(?:\s*[,;.]\s*(?:y\s+)?|\s+y\s+)(?:luego\s+|despu[eé]s\s+|tambi[eé]n\s+|adem[aá]s,?\s+)*"
+    rf"(?={_ORDER}\b)",
+    re.IGNORECASE,
+)
+
+
+def _orders(r: Reading) -> list[Reading]:
+    """Cada orden de la frase por separado, con la persona y la tarea que nombra."""
+    # Lo que va entre comillas es un título: ahí dentro no empieza nada.
+    hidden = re.sub(r"[«\"“][^»\"”]*[»\"”]", lambda m: "_" * len(m[0]), r.raw)
+    cuts = [(0, 0), *(m.span() for m in _NEXT_ORDER.finditer(hidden)), (len(r.raw), 0)]
+    parts = [r.raw[a[1] : b[0]] for a, b in itertools.pairwise(cuts)]
+    if len(parts) == 1:
+        return [r]
+    pieces = []
+    for raw in parts:
+        text = normalize(raw)
+        people = _mentioned_people(text, r.scoped)
+        pieces.append(
+            replace(r, raw=raw, text=text, people=people, task=_mentioned_task(raw, r.item))
+        )
+    return pieces
+
+
 def _propose(r: Reading) -> Plan | None:
-    item = _creation(r) or _update(r)
-    if item is None:
+    items: list[dict[str, Any]] = []
+    others: list[Step] = []
+    skipped: list[str] = []
+    before: TaskRow | None = None
+    for piece in _orders(r):
+        # «…y asígnala a Marta»: la de antes.
+        is_same = piece.task is None and before is not None
+        order = replace(piece, task=before) if is_same else piece
+        change = _creation(piece) or _update(order)
+        if change is None:
+            if _follow_creation(piece, items):
+                continue
+            other = _report(piece) or (_chart(piece) if items else None)
+            if other and other.steps:
+                others += other.steps
+            else:
+                skipped.append(piece.raw.strip(" ,.;"))
+            continue
+        before = order.task if change["kind"] == "update_task" else None
+        last = items[-1] if items else {}
+        if change["kind"] == "update_task" and last.get("task") == change["task"]:
+            last["body"] |= change["body"]
+        else:
+            items.append(change)
+    if not items:
         return None
     if r.item is None:
         return _ask_project(r)
-    return Plan((Step("propose_changes", {"project": r.project, "items": [item]}),))
+    propose = Step("propose_changes", {"project": r.project, "items": items})
+    return Plan((propose, *others), skipped=tuple(skipped))
+
+
+def _follow_creation(r: Reading, items: Sequence[dict[str, Any]]) -> bool:
+    """«Crea la tarea X y asígnala a Marta»: completa lo que se acaba de crear."""
+    if not items or not items[-1]["kind"].startswith("create_"):
+        return False
+    if not (r.has(r"(?:re)?asigna\w*") and r.people):
+        return False
+    items[-1]["body"]["owner"] = r.people[-1]
+    return True
 
 
 # De la plantilla más concreta a la más general.

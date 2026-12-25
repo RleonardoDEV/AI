@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { EllipsisVertical, LogOut, MessagesSquare, Monitor, Moon, Plus, Search, Sun } from "lucide-react";
 import { lazy, type ReactNode, Suspense, useEffect, useState } from "react";
-import { NavLink, Outlet, ScrollRestoration, useLocation, useNavigation } from "react-router";
+import { NavLink, Outlet, ScrollRestoration, useLocation, useNavigate, useNavigation } from "react-router";
 import { q } from "@/api/queries";
 import type { HealthStatus } from "@/api/schema";
 import { cx } from "@/lib/cx";
@@ -18,7 +18,7 @@ import { Toaster } from "@/ui/toast";
 import { More } from "./more";
 import { Palette } from "./palette";
 import { FOLLOW, HOME, type Place, SETTINGS } from "./places";
-import { assistantOpen, paletteOpen } from "./ui";
+import { assistantOpen, paletteOpen, toggleAssistant } from "./ui";
 
 const Assistant = lazy(() => import("@/assistant/panel"));
 const MOD = isApple ? "⌘" : "Ctrl";
@@ -27,6 +27,7 @@ export function Shell() {
   const isAssistantOpen = assistantOpen.use();
   const { pathname } = useLocation();
   useShortcuts();
+  usePhoneAssistant(isAssistantOpen);
   // En su propia pantalla el copiloto ya ocupa todo: el panel sobraría.
   const showsPanel = isAssistantOpen && !pathname.startsWith("/assistant");
   return (
@@ -58,7 +59,7 @@ export function Shell() {
       </div>
       <BottomNav />
       <Palette />
-      <Toaster />
+      <Toaster isAside={showsPanel} />
       <ConfirmHost />
       <Announcer />
       <ScrollRestoration />
@@ -66,12 +67,22 @@ export function Shell() {
   );
 }
 
+/** En el teléfono no cabe al lado: el copiloto es otra pantalla. */
+function usePhoneAssistant(isOpen: boolean) {
+  const navigate = useNavigate();
+  useEffect(() => {
+    if (!isOpen || !matchMedia("(width < 40rem)").matches) return;
+    assistantOpen.set(false);
+    navigate("/assistant");
+  }, [isOpen, navigate]);
+}
+
 function useShortcuts() {
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
       if (!(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey) return;
       if (event.key === "k") paletteOpen.set(true);
-      else if (event.key === "j") assistantOpen.set(!assistantOpen.get());
+      else if (event.key === "j") toggleAssistant();
       else return;
       event.preventDefault();
     }
@@ -189,7 +200,7 @@ function AssistantButton() {
       label="Copiloto"
       keys={`${MOD} J`}
       isOn={isOpen}
-      onClick={() => assistantOpen.set(!isOpen)}
+      onClick={toggleAssistant}
     />
   );
 }

@@ -10,3 +10,18 @@ export function askAssistant(text: string, project_id?: string): void {
   pendingQuestion.set({ text, project_id });
   assistantOpen.set(true);
 }
+
+let wantsFocus = false;
+
+/** Abre o cierra el panel. Si lo abre una persona, el cursor va al cuadro para preguntar. */
+export function toggleAssistant(): void {
+  wantsFocus = !assistantOpen.get();
+  assistantOpen.set(!assistantOpen.get());
+}
+
+/** Al recargar la página con el panel abierto no hay que quitarle el foco a nadie. */
+export function takeAssistantFocus(): boolean {
+  const had = wantsFocus;
+  wantsFocus = false;
+  return had;
+}

@@ -34,6 +34,14 @@ export function buttonClass({ variant = "default", size = "md" }: Look = {}, ext
   return cx(BASE, VARIANT[variant], SIZE[size], extra);
 }
 
+const iconClass = (variant: Variant, size: Size, extra?: string) =>
+  cx(
+    BASE,
+    VARIANT[variant],
+    size === "md" ? "size-(--control)" : "size-[max(1.75rem,calc(var(--control)-.375rem))]",
+    extra,
+  );
+
 export interface ButtonProps extends ComponentProps<"button">, Look {
   busy?: boolean;
 }
@@ -98,16 +106,32 @@ export function IconButton({
         type="button"
         aria-label={label}
         aria-busy={busy || undefined}
-        className={cx(
-          BASE,
-          VARIANT[variant],
-          size === "md" ? "size-(--control)" : "size-[max(1.75rem,calc(var(--control)-.375rem))]",
-          className,
-        )}
+        className={iconClass(variant, size, className)}
         {...rest}
       >
         {busy ? <Spinner /> : <Icon size={size === "md" ? 18 : 16} strokeWidth={1.75} aria-hidden="true" />}
       </button>
+    </Tip>
+  );
+}
+
+/** Un enlace con aspecto de botón de icono: lleva a otra pantalla. */
+export function IconLink({
+  icon: Icon,
+  label,
+  hint,
+  to,
+}: {
+  icon: LucideIcon;
+  label: string;
+  hint?: string;
+  to: LinkProps["to"];
+}) {
+  return (
+    <Tip text={hint ?? label}>
+      <Link to={to} aria-label={label} className={iconClass("quiet", "md")}>
+        <Icon size={18} strokeWidth={1.75} aria-hidden="true" />
+      </Link>
     </Tip>
   );
 }

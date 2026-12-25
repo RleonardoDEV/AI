@@ -87,15 +87,30 @@ def _has(pattern: str, text: str) -> bool:
     return re.search(rf"\b(?:{pattern})\b", text) is not None
 
 
+def _splits_like(spec: ChartSpec, asked: list[dict[str, Any]]) -> bool:
+    """Si el gráfico reparte ya por todo lo que se pide. Una semana es una semana, sea la
+    de fin prevista o la de fin real."""
+    known = datasets()[spec.dataset].fields
+    split = {d.field for d in (spec.x, spec.series) if d} | set(spec.columns)
+    has_time = any(known[field].kind == "date" for field in split if field in known)
+    return all(has_time if "grain" in d else d["field"] in split for d in asked)
+
+
 def _from_library(text: str) -> ChartSpec | None:
-    """Pedir un gráfico de la galería por su nombre es la petición más clara."""
+    """Pedir un gráfico de la galería por su nombre es la petición más clara.
+
+    Si además se dice cómo repartirlo, tiene que ser así: «tareas por responsable y
+    estado» no es «Estado de las tareas».
+    """
     if _has(r"riesgos?", text) and _has("probabilidad", text) and _has("impacto", text):
         return chart_library()["risk_matrix"].spec
     wanted = set(terms(text))
     best: tuple[int, ChartSpec] | None = None
     for item in chart_library().values():
         name = set(terms(item.name))
-        if name and name <= wanted and (best is None or len(name) > best[0]):
+        if not name or not name <= wanted or (best is not None and len(name) <= best[0]):
+            continue
+        if _splits_like(item.spec, _dimensions(datasets()[item.spec.dataset], text)):
             best = (len(name), item.spec)
     return best[1] if best and best[0] >= 2 else None
 
@@ -103,7 +118,8 @@ def _from_library(text: str) -> ChartSpec | None:
 def _dimensions(dataset: DatasetDef, text: str) -> list[dict[str, Any]]:
     """Campos tras «por», en el orden en que se piden."""
     found: list[tuple[int, dict[str, Any]]] = []
-    for match in re.finditer(r"\b(?:por|segun|y|cada|entre)\s+((?:\w+\s*){1,4})", text):
+    # Mirando sin consumir: en «por responsable y estado» el segundo empieza dentro del primero.
+    for match in re.finditer(r"\b(?:por|segun|y|cada|entre)\s+(?=((?:\w+\s*){1,4}))", text):
         tail = match[1]
         for key, pattern in _SYNONYMS.items():
             if key in dataset.fields and re.match(rf"(?:{pattern})\b", tail):

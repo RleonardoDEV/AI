@@ -116,7 +116,11 @@ function Drawing({ data, isFilling, className }: ChartProps) {
       {drawn && drawn.legend.length > 1 && <Legend items={drawn.legend} />}
       <div
         ref={box}
-        className={cx("relative", isFilling && "min-h-0 flex-1 overflow-y-auto overflow-x-hidden")}
+        // Una barra segmentada no crece: su leyenda va justo debajo, no al fondo del hueco.
+        className={cx(
+          "relative",
+          isFilling && data.type !== "share" && "min-h-0 flex-1 overflow-y-auto overflow-x-hidden",
+        )}
         style={drawn ? undefined : { minHeight: 180 * u }}
       >
         {drawn && (

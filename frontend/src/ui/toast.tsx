@@ -1,6 +1,7 @@
 import { X } from "lucide-react";
 import { useEffect, useRef, useSyncExternalStore } from "react";
 import { Link } from "react-router";
+import { cx } from "@/lib/cx";
 import { IconButton } from "./button";
 import { StatusIcon } from "./icons";
 
@@ -45,7 +46,8 @@ function subscribe(listener: () => void) {
   return () => listeners.delete(listener);
 }
 
-export function Toaster() {
+/** Con `isAside` se aparta del panel del copiloto, que ocupa ese lado. */
+export function Toaster({ isAside }: { isAside?: boolean }) {
   const items = useSyncExternalStore(subscribe, () => toasts);
   const region = useRef<HTMLDivElement>(null);
   const count = items.length;
@@ -65,7 +67,10 @@ export function Toaster() {
       popover="manual"
       aria-label="Avisos"
       aria-live="polite"
-      className="fixed inset-auto end-4 bottom-4 m-0 grid w-[min(24rem,calc(100dvw-2rem))] gap-2 overflow-visible bg-transparent p-0 text-ink max-md:bottom-20"
+      className={cx(
+        "fixed inset-auto end-4 bottom-4 m-0 grid w-[min(24rem,calc(100dvw-2rem))] gap-2 overflow-visible bg-transparent p-0 text-ink max-md:bottom-20",
+        isAside && "md:end-[26rem]",
+      )}
     >
       {items.map((item) => (
         <Item key={item.id} item={item} />

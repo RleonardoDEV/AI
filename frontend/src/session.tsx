@@ -67,6 +67,7 @@ export async function leave(): Promise<void> {
   // Aunque el servidor no conteste, en este dispositivo no queda nada.
   await api.post("/auth/logout").catch(() => undefined);
   setSessionToken(null);
+  localStorage.removeItem("atalaya.talk");
   await forgetEverything();
   location.assign("/");
 }

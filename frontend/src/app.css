@@ -139,6 +139,13 @@
     scrollbar-gutter: stable;
   }
 
+  /* En el teléfono, la barra de abajo no puede tapar lo que tiene el foco. */
+  @media (width < 40rem) {
+    html:has(#content) {
+      scroll-padding-bottom: calc(4rem + env(safe-area-inset-bottom));
+    }
+  }
+
   body {
     height: 100%;
     color: var(--ink);

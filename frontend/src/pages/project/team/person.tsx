@@ -6,13 +6,17 @@ import { api } from "@/api/client";
 import { q, touched, useAction } from "@/api/queries";
 import type { AbsenceIo, PersonLoadOut, ProjectOut, ResourceOut, ResourcePatch } from "@/api/schema";
 import { today } from "@/lib/dates";
-import { nearDate, plural, quantity } from "@/lib/format";
+import { dayMonth, nearDate, plural, quantity } from "@/lib/format";
 import { usePeopleNames } from "@/project/fields";
 import { Button, IconButton } from "@/ui/button";
 import { confirm, Dialog, useClose } from "@/ui/dialog";
 import { EditDate, EditNumber, EditText, Property } from "@/ui/edit";
 import { CheckField, DateField, Form, FormDialog, NumberField, SuggestField, TextField } from "@/ui/form";
+import { StatusIcon } from "@/ui/icons";
 import { Avatar, TaskDot } from "@/ui/status";
+
+/** Por encima de esto no cabe en la semana, aunque se apriete. */
+export const TOO_MUCH = 110;
 
 export function PersonSheet({
   project,
@@ -96,8 +100,47 @@ export function PersonSheet({
             <p className="text-ink-2">Nada en este proyecto.</p>
           )}
         </section>
+        {load && load.weeks.length > 0 && <Weeks weeks={load.weeks} />}
       </div>
     </Dialog>
+  );
+}
+
+/** Las horas detrás de los porcentajes del mapa de carga. */
+function Weeks({ weeks }: { weeks: PersonLoadOut["weeks"] }) {
+  return (
+    <section>
+      <h2 className="mb-1.5 text-base">Horas por semana</h2>
+      <table className="table">
+        <thead>
+          <tr>
+            <th scope="col">Semana del</th>
+            <th scope="col" className="num">
+              Trabajo
+            </th>
+            <th scope="col" className="num">
+              Caben
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {weeks.map((week) => (
+            <tr key={week.start}>
+              <td>{dayMonth(week.start)}</td>
+              <td className="num">
+                <span className="inline-flex items-center gap-1.5">
+                  {(week.load_pct ?? 0) > TOO_MUCH || (week.capacity === 0 && week.hours > 0) ? (
+                    <StatusIcon status="RED" size={14} label="No cabe:" />
+                  ) : null}
+                  {quantity(week.hours, "hours")}
+                </span>
+              </td>
+              <td className="num">{week.capacity === 0 ? "fuera" : quantity(week.capacity, "hours")}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </section>
   );
 }
 

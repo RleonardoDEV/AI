@@ -36,6 +36,7 @@ from app.assistant.prompts import (
     user_prompt,
 )
 from app.assistant.toolbox import TOOLS, ChartItem, Toolbox, ToolInputError, call_tool
+from app.assistant.tools.status import join
 from app.llm.base import (
     LLMClient,
     LLMError,
@@ -186,6 +187,11 @@ async def _answer_locally(run: _Run, question: str) -> None:
     if not run.answer.statements:
         run.note(problem or NO_ANSWER, plan.follow_ups or STARTERS)
         return
+    if problem:
+        run.notice(problem)
+    elif plan.skipped:
+        missed = join([f"«{text[:80]}»" for text in plan.skipped])
+        run.notice(f"No he sabido interpretar {missed}. Pídelo por separado.")
     run.suggest(plan.follow_ups)
 
 

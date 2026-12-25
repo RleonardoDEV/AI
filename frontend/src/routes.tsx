@@ -73,6 +73,7 @@ export const routes: RouteObject[] = [
           { path: "kpis", lazy: () => import("@/pages/kpis") },
           { path: "reports", lazy: () => import("@/pages/reports") },
           { path: "reports/:id", lazy: () => import("@/pages/reports/report") },
+          { path: "assistant", lazy: () => import("@/pages/assistant") },
           { path: "*", Component: Missing },
         ],
       },
