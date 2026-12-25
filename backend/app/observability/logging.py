@@ -47,7 +47,7 @@ def _redact(
 
 
 # Direcciones que son una llave en sí mismas: quien las lee en un registro, entra.
-_SECRET_PATH = re.compile(r"(/s/|/calendar/)[^/?\s]+")
+_SECRET_PATH = re.compile(r"(/s/|/calendar/|/invitations?/)[^/?\s]+")
 
 
 def _hide_secrets(record: logging.LogRecord) -> bool:

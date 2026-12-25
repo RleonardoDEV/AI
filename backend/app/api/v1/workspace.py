@@ -8,7 +8,7 @@ from typing import Annotated, Any
 
 from fastapi import APIRouter, Query
 from pydantic import EmailStr, Field, StringConstraints
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, select
 
 from app.api.v1.auth import Name, WorkspaceOut, forbid_in_demo
 from app.api.v1.common import ApiModel, Input
@@ -19,7 +19,7 @@ from app.errors import ConflictError, InvalidError, NotFoundError
 from app.models import AppUser, AuditLog, Project, UserRole, UserSession, utcnow
 from app.services import audit
 from app.services.events import Event
-from app.services.workspace import WorkspaceSettings
+from app.services.workspace import WorkspaceSettings, has_other_admin
 
 router = APIRouter(tags=["espacio"])
 
@@ -169,15 +169,7 @@ async def _find_user(db: Db, principal: Admin, user_id: uuid.UUID) -> AppUser:
 
 
 async def _forbid_last_admin(db: Db, user: AppUser) -> None:
-    others = await db.scalar(
-        select(func.count()).where(
-            AppUser.tenant_id == user.tenant_id,
-            AppUser.id != user.id,
-            AppUser.role == UserRole.ADMIN,
-            AppUser.is_active.is_(True),
-        )
-    )
-    if not others:
+    if not await has_other_admin(db, user):
         raise InvalidError("Tiene que quedar al menos un administrador activo.")
 
 

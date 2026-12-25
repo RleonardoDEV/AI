@@ -1,12 +1,14 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { createContext, type ReactNode, useContext, useEffect } from "react";
+import { createContext, type ReactNode, useContext, useEffect, useRef } from "react";
 import { forgetEverything, forgetWork } from "@/api/cache";
 import { api, sessionEnded } from "@/api/client";
 import { useLiveUpdates } from "@/api/live";
 import { q } from "@/api/queries";
 import type { MeOut, SessionOut } from "@/api/schema";
 import { isNative, setSessionToken, showBadge } from "@/lib/platform";
+import { forgetSignInProblem, signInProblem } from "@/lib/signin";
 import { Failure } from "@/ui/page";
+import { toast } from "@/ui/toast";
 
 const MeContext = createContext<MeOut | null>(null);
 
@@ -15,6 +17,11 @@ export function useMe(): MeOut {
   const me = useContext(MeContext);
   if (!me) throw new Error("useMe solo se puede usar con la sesión abierta.");
   return me;
+}
+
+/** Si aquí se entra con la cuenta de Microsoft, y no con una contraseña propia. */
+export function useMicrosoft(): boolean {
+  return useQuery(q.config()).data?.auth === "entra";
 }
 
 export function SessionGate({ entry, children }: { entry: ReactNode; children: ReactNode }) {
@@ -31,6 +38,15 @@ export function SessionGate({ entry, children }: { entry: ReactNode; children: R
   useEffect(() => {
     if (isOut) void forgetWork();
   }, [isOut]);
+
+  // La sesión es del navegador, no de la pestaña: en otra puede haber entrado otra persona.
+  const id = me.data?.id;
+  const known = useRef(id);
+  useEffect(() => {
+    const hasChanged = known.current !== undefined && id !== undefined && known.current !== id;
+    known.current = id;
+    if (hasChanged) void forgetEverything().then(() => location.reload());
+  }, [id]);
 
   if (me.data) {
     return (
@@ -54,6 +70,12 @@ export function SessionGate({ entry, children }: { entry: ReactNode; children: R
 
 function Live() {
   useLiveUpdates();
+  useEffect(() => {
+    // Se ha vuelto de Microsoft sin poder entrar, pero la sesión de antes sigue abierta.
+    const problem = signInProblem();
+    forgetSignInProblem();
+    if (problem) toast(problem, { isError: true });
+  }, []);
   return null;
 }
 
@@ -61,6 +83,7 @@ function Live() {
 export function useEnter(): (session: SessionOut) => Promise<void> {
   const client = useQueryClient();
   return async (session) => {
+    forgetSignInProblem();
     setSessionToken(session.token ?? null);
     const previous = client.getQueryData(q.me().queryKey);
     if (previous && previous.id !== session.me.id) await forgetEverything();

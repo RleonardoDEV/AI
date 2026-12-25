@@ -10,11 +10,21 @@ import datetime as dt
 import hashlib
 import secrets
 import uuid
+from dataclasses import dataclass
+from typing import Any
 
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models import AppUser, Invitation, Tenant, UserSession, utcnow
+from app.models import (
+    AppUser,
+    Invitation,
+    KeyPurpose,
+    OneTimeKey,
+    Tenant,
+    UserSession,
+    utcnow,
+)
 
 COOKIE_NAME = "atalaya_session"
 # Cabecera que un formulario de otra web no puede añadir. Con la cookie
@@ -22,6 +32,10 @@ COOKIE_NAME = "atalaya_session"
 CLIENT_HEADER = "x-atalaya-client"
 _TOUCH_EVERY = dt.timedelta(minutes=10)
 INVITATION_TTL = dt.timedelta(days=7)
+DEVICE_CODE_TTL = dt.timedelta(minutes=5)
+# Sin los que se confunden al leerlos en una pantalla y escribirlos en otra: 0 y O, 1, I y L.
+_CODE_ALPHABET = "23456789ABCDEFGHJKMNPQRSTUVWXYZ"
+_CODE_LENGTH = 8
 
 
 def new_token() -> str:
@@ -85,8 +99,9 @@ async def open_session(
 
 
 async def resolve_session(
-    db: AsyncSession, token: str, *, ttl_days: int
+    db: AsyncSession, token: str, *, extend_days: int | None
 ) -> tuple[AppUser, Tenant, uuid.UUID] | None:
+    """De quién es la sesión. Usarla la alarga `extend_days`; sin valor, dura lo que dure."""
     row = (
         await db.execute(
             select(UserSession, AppUser, Tenant)
@@ -103,7 +118,8 @@ async def resolve_session(
         return None
     if now - session.last_seen_at > _TOUCH_EVERY:
         session.last_seen_at = now
-        session.expires_at = now + dt.timedelta(days=ttl_days)
+        if extend_days is not None:
+            session.expires_at = now + dt.timedelta(days=extend_days)
         await db.commit()
     return user, tenant, session.id
 
@@ -118,3 +134,50 @@ async def issue_invitation(db: AsyncSession, user: AppUser) -> str:
         )
     )
     return token
+
+
+def _plain_code(typed: str) -> str:
+    return "".join(c for c in typed.upper() if c.isalnum())
+
+
+async def issue_device_code(db: AsyncSession, user: AppUser) -> str:
+    """Código para entrar en otro dispositivo. Pedir otro anula el anterior."""
+    code = "".join(secrets.choice(_CODE_ALPHABET) for _ in range(_CODE_LENGTH))
+    await db.execute(
+        delete(OneTimeKey).where(
+            OneTimeKey.user_id == user.id, OneTimeKey.purpose == KeyPurpose.DEVICE
+        )
+    )
+    db.add(
+        OneTimeKey(
+            purpose=KeyPurpose.DEVICE,
+            key_hash=hash_token(code),
+            user_id=user.id,
+            expires_at=utcnow() + DEVICE_CODE_TTL,
+        )
+    )
+    return f"{code[:4]}-{code[4:]}"
+
+
+@dataclass(frozen=True, slots=True)
+class TakenKey:
+    user_id: uuid.UUID | None
+    data: dict[str, Any]
+
+
+async def take_key(db: AsyncSession, purpose: KeyPurpose, key: str) -> TakenKey | None:
+    """La llave, si vale. Se borra al leerla: dos peticiones a la vez no la usan dos veces."""
+    plain = _plain_code(key) if purpose is KeyPurpose.DEVICE else key
+    row = (
+        await db.execute(
+            delete(OneTimeKey)
+            .where(
+                OneTimeKey.key_hash == hash_token(plain),
+                OneTimeKey.purpose == purpose,
+                OneTimeKey.expires_at > utcnow(),
+            )
+            .returning(OneTimeKey.user_id, OneTimeKey.data)
+        )
+    ).one_or_none()
+    await db.commit()
+    return TakenKey(row.user_id, row.data) if row is not None else None

@@ -46,7 +46,7 @@ class AppUser(IdMixin, TenantMixin, TimestampMixin, Base):
     # Vacío hasta que la persona acepta la invitación o si entra con Entra ID.
     password_hash: Mapped[str | None] = mapped_column(String(255))
     # `oid` de Entra ID cuando el acceso es corporativo.
-    external_id: Mapped[str | None] = mapped_column(String(64), index=True)
+    external_id: Mapped[str | None] = mapped_column(String(64), index=True, unique=True)
     is_active: Mapped[bool] = mapped_column(default=True)
     preferences: Mapped[dict[str, Any]] = mapped_column(default=dict)
     last_login_at: Mapped[dt.datetime | None]
@@ -76,6 +76,27 @@ class Invitation(IdMixin, Base):
         ForeignKey("app_user.id", ondelete="CASCADE"), index=True
     )
     token_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    expires_at: Mapped[dt.datetime]
+
+
+class KeyPurpose(StrEnum):
+    # El viaje de ida y vuelta a Microsoft para iniciar sesión.
+    ENTRA = "ENTRA"
+    # El código con el que alguien que ya está dentro entra en otro dispositivo.
+    DEVICE = "DEVICE"
+
+
+class OneTimeKey(IdMixin, Base):
+    """Llave que se usa una vez y caduca en minutos. Solo se guarda su hash."""
+
+    __tablename__ = "one_time_key"
+
+    purpose: Mapped[str] = mapped_column(String(16))
+    key_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    user_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("app_user.id", ondelete="CASCADE"), index=True
+    )
+    data: Mapped[dict[str, Any]] = mapped_column(default=dict)
     expires_at: Mapped[dt.datetime]
 
 

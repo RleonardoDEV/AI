@@ -3,13 +3,14 @@ import { ArrowRight } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router";
 import { ApiError, api } from "@/api/client";
-import { q, useAction } from "@/api/queries";
+import { q } from "@/api/queries";
 import type { AppConfigOut } from "@/api/schema";
-import { isNative, serverUrl, setServerUrl } from "@/lib/platform";
-import { useEnter } from "@/session";
+import { isNative, publicUrl, serverUrl, setServerUrl } from "@/lib/platform";
+import { goToMicrosoft, signInProblem } from "@/lib/signin";
+import { useEnter, useMicrosoft } from "@/session";
 import { Button } from "@/ui/button";
 import { Form, PasswordField, TextField } from "@/ui/form";
-import { BrandMark } from "@/ui/icons";
+import { BrandMark, MicrosoftMark, Spinner } from "@/ui/icons";
 import { Failure } from "@/ui/page";
 
 const kind = { client: isNative ? "native" : "web" } as const;
@@ -68,6 +69,7 @@ function Tower() {
 /** Puerta de entrada: primera cuenta, acceso o demostración, según cómo esté el servidor. */
 export function Entry() {
   const [hasServer, setHasServer] = useState(!isNative || Boolean(serverUrl()));
+  const [hasCode, setHasCode] = useState(false);
   const config = useQuery({ ...q.config(), enabled: hasServer });
   if (!hasServer) return <Server onDone={() => setHasServer(true)} />;
   const footer = isNative && (
@@ -79,8 +81,19 @@ export function Entry() {
     </p>
   );
   if (config.data) {
-    const Screen = config.data.needs_setup ? Setup : Login;
-    return <Screen config={config.data} footer={footer} />;
+    const { auth, needs_setup } = config.data;
+    if (hasCode) return <Code footer={footer} onBack={() => setHasCode(false)} />;
+    const Screen =
+      auth === "entra"
+        ? isNative
+          ? FromBrowser
+          : needs_setup
+            ? MicrosoftSetup
+            : MicrosoftLogin
+        : needs_setup
+          ? Setup
+          : Login;
+    return <Screen config={config.data} footer={footer} onCode={() => setHasCode(true)} />;
   }
   if (config.isError) {
     return (
@@ -95,6 +108,7 @@ export function Entry() {
 interface ScreenProps {
   config: AppConfigOut;
   footer: ReactNode;
+  onCode: () => void;
 }
 
 function Server({ onDone }: { onDone: () => void }) {
@@ -138,9 +152,8 @@ function Server({ onDone }: { onDone: () => void }) {
   );
 }
 
-function Login({ config, footer }: ScreenProps) {
+function Login({ config, footer, onCode }: ScreenProps) {
   const enter = useEnter();
-  const demo = useAction(() => api.post("/auth/demo", { body: kind }), { onDone: enter });
   return (
     <Frame title="Entrar" footer={footer}>
       <Form
@@ -181,28 +194,222 @@ function Login({ config, footer }: ScreenProps) {
       <p className="mt-4 text-ink-2 text-sm">
         ¿Has olvidado la contraseña? Pide a quien administra tu espacio que te envíe una invitación nueva.
       </p>
-      {config.demo_enabled && <Demo busy={demo.isPending} open={() => demo.mutate()} />}
+      <CodeHint onCode={onCode} />
+      {config.demo_enabled && <Demo />}
     </Frame>
   );
 }
 
-function Demo({ busy, open }: { busy: boolean; open: () => void }) {
+function CodeHint({ onCode }: { onCode: () => void }) {
+  return (
+    <p className="mt-2 text-ink-2 text-sm">
+      ¿Ya has entrado en otro dispositivo?{" "}
+      <button type="button" className="text-accent underline" onClick={onCode}>
+        Entra con un código
+      </button>
+    </p>
+  );
+}
+
+/** Entrar con el código que da otro dispositivo en el que la sesión ya está abierta. */
+function Code({ footer, onBack }: { footer: ReactNode; onBack: () => void }) {
+  return (
+    <Frame
+      title="Entrar con un código"
+      intro="En el dispositivo donde ya has entrado, abre Ajustes y pulsa «Entrar en otro dispositivo»."
+      footer={footer}
+    >
+      <CodeForm isFirst>
+        <Button onClick={onBack}>Volver</Button>
+      </CodeForm>
+    </Frame>
+  );
+}
+
+function CodeForm({ isFirst = false, children }: { isFirst?: boolean; children?: ReactNode }) {
+  const enter = useEnter();
+  const [isBusy, setBusy] = useState(false);
+  return (
+    <Form
+      className="grid gap-4"
+      onBusy={setBusy}
+      onSubmit={async (values) => {
+        const body = { ...kind, code: values.required("code") };
+        await enter(await api.post("/auth/device-code/redeem", { body }));
+      }}
+    >
+      <TextField
+        name="code"
+        label="Código"
+        // Se ha pedido entrar así y esta pantalla solo tiene un campo.
+        autoFocus={isFirst}
+        autoComplete="one-time-code"
+        autoCapitalize="characters"
+        autoCorrect="off"
+        spellCheck={false}
+        enterKeyHint="go"
+        maxLength={40}
+        required
+        missing="Escribe el código."
+      />
+      <div className="flex gap-2">
+        <Button type="submit" variant="primary" busy={isBusy} className="flex-1">
+          Entrar
+        </Button>
+        {children}
+      </div>
+    </Form>
+  );
+}
+
+/** Como lo pide Microsoft: su marca sin tocar y estas palabras. */
+function MicrosoftForm({
+  start,
+  children,
+}: {
+  start?: (setup: SetupValues) => object;
+  children?: ReactNode;
+}) {
+  const [isBusy, setBusy] = useState(false);
+  return (
+    <Form
+      className="grid gap-4"
+      onBusy={setBusy}
+      onSubmit={(values) =>
+        goToMicrosoft(
+          start?.({
+            workspace: values.required("workspace"),
+            setup_code: values.text("setup_code") ?? "",
+          }),
+        )
+      }
+    >
+      {children}
+      <button
+        type="submit"
+        aria-busy={isBusy || undefined}
+        className="inline-flex min-h-11 items-center justify-center gap-3 rounded-md border border-[#8c8c8c] bg-[#fff] px-3 font-[600] text-[#3b3b3b] hover:bg-[#f3f3f3] dark:border-[#5e5e5e] dark:bg-[#2f2f2f] dark:text-[#fff] dark:hover:bg-[#3b3b3b]"
+      >
+        {isBusy ? <Spinner /> : <MicrosoftMark />}
+        Iniciar sesión con Microsoft
+      </button>
+    </Form>
+  );
+}
+
+interface SetupValues {
+  workspace: string;
+  setup_code: string;
+}
+
+function Problem() {
+  const problem = signInProblem();
+  return problem && <p className="mb-5 rounded-md bg-warning-soft px-3 py-2 text-pretty">{problem}</p>;
+}
+
+function MicrosoftLogin({ config, footer, onCode }: ScreenProps) {
+  return (
+    <Frame title="Entrar" intro="Con tu cuenta profesional o educativa." footer={footer}>
+      <Problem />
+      <MicrosoftForm />
+      <CodeHint onCode={onCode} />
+      {config.demo_enabled && <Demo />}
+    </Frame>
+  );
+}
+
+function MicrosoftSetup({ config, footer }: ScreenProps) {
+  return (
+    <Frame
+      title="Crear tu espacio de trabajo"
+      intro="La cuenta con la que entres ahora, profesional o educativa, será la que administre el espacio."
+      footer={footer}
+    >
+      <Problem />
+      <MicrosoftForm start={(values) => values}>
+        <SetupCode config={config} />
+        <WorkspaceName />
+      </MicrosoftForm>
+      {config.demo_enabled && <Demo />}
+    </Frame>
+  );
+}
+
+/** La aplicación instalada no puede recoger la respuesta de Microsoft: la recoge el navegador. */
+function FromBrowser({ config, footer }: ScreenProps) {
+  return (
+    <Frame
+      title="Entrar"
+      intro={
+        <>
+          Tu organización entra con Microsoft.{" "}
+          <a href={publicUrl("/settings")} target="_blank" rel="noreferrer" className="text-accent underline">
+            Ábrelo en el navegador
+          </a>
+          , entra allí y pulsa «Entrar en otro dispositivo». Te dará un código.
+        </>
+      }
+      footer={footer}
+    >
+      <CodeForm />
+      {config.demo_enabled && <Demo />}
+    </Frame>
+  );
+}
+
+function Demo() {
+  const enter = useEnter();
+  const [isBusy, setBusy] = useState(false);
   return (
     <section className="mt-8 border-line border-t pt-6">
       <h2 className="text-md">Verlo funcionando</h2>
       <p className="mt-1 text-ink-2">
         Siete proyectos inventados con meses de historia. Puedes tocar lo que quieras: nadie más lo ve.
       </p>
-      <Button className="mt-3" icon={ArrowRight} busy={busy} onClick={open}>
-        {busy ? "Preparando los datos…" : "Abrir la demostración"}
-      </Button>
+      <Form
+        className="mt-3"
+        onBusy={setBusy}
+        onSubmit={async () => enter(await api.post("/auth/demo", { body: kind }))}
+      >
+        <Button type="submit" icon={ArrowRight} busy={isBusy}>
+          {isBusy ? "Preparando los datos…" : "Abrir la demostración"}
+        </Button>
+      </Form>
     </section>
+  );
+}
+
+function SetupCode({ config }: { config: AppConfigOut }) {
+  return (
+    config.needs_setup_code && (
+      <TextField
+        name="setup_code"
+        label="Código de instalación"
+        hint="Está en el registro del servidor, escrito al arrancar."
+        autoCapitalize="none"
+        spellCheck={false}
+        required
+        missing="Copia el código que ha escrito el servidor al arrancar."
+      />
+    )
+  );
+}
+
+function WorkspaceName() {
+  return (
+    <TextField
+      name="workspace"
+      label="Nombre de la organización o del equipo"
+      autoComplete="organization"
+      maxLength={120}
+      required
+      missing="Escribe el nombre del equipo."
+    />
   );
 }
 
 function Setup({ config, footer }: ScreenProps) {
   const enter = useEnter();
-  const demo = useAction(() => api.post("/auth/demo", { body: kind }), { onDone: enter });
   return (
     <Frame
       title="Crear tu espacio de trabajo"
@@ -226,24 +433,8 @@ function Setup({ config, footer }: ScreenProps) {
           )
         }
       >
-        {config.needs_setup_code && (
-          <TextField
-            name="setup_code"
-            label="Código de instalación"
-            hint="Está en el registro del servidor, escrito al arrancar."
-            autoCapitalize="none"
-            spellCheck={false}
-            required
-            missing="Copia el código que ha escrito el servidor al arrancar."
-          />
-        )}
-        <TextField
-          name="workspace"
-          label="Nombre de la organización o del equipo"
-          autoComplete="organization"
-          required
-          missing="Escribe el nombre del equipo."
-        />
+        <SetupCode config={config} />
+        <WorkspaceName />
         <TextField name="name" label="Tu nombre" autoComplete="name" required missing="Escribe tu nombre." />
         <TextField
           name="email"
@@ -266,7 +457,7 @@ function Setup({ config, footer }: ScreenProps) {
           Crear el espacio
         </Button>
       </Form>
-      {config.demo_enabled && <Demo busy={demo.isPending} open={() => demo.mutate()} />}
+      {config.demo_enabled && <Demo />}
     </Frame>
   );
 }
@@ -274,6 +465,8 @@ function Setup({ config, footer }: ScreenProps) {
 export function Invitation() {
   const { token = "" } = useParams();
   const enter = useEnter();
+  const usesMicrosoft = useMicrosoft();
+  const config = useQuery(q.config());
   const navigate = useNavigate();
   const invitation = useQuery({
     queryKey: ["invitation", token],
@@ -290,8 +483,23 @@ export function Invitation() {
       </Frame>
     );
   }
-  if (!invitation.data) return <div aria-busy="true" />;
+  if (!invitation.data || config.isPending) return <div aria-busy="true" />;
   const { name, email, workspace } = invitation.data;
+  if (usesMicrosoft) {
+    return (
+      <Frame
+        title={`Hola, ${name.split(" ")[0]}`}
+        intro={
+          <>
+            Te han invitado a <strong className="font-[600] text-ink">{workspace}</strong>. Entra con tu
+            cuenta profesional o educativa para aceptar.
+          </>
+        }
+      >
+        <MicrosoftForm start={() => ({ invitation: token })} />
+      </Frame>
+    );
+  }
   return (
     <Frame
       title={`Hola, ${name.split(" ")[0]}`}

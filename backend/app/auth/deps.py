@@ -45,7 +45,10 @@ async def get_principal(request: Request, context: Ctx, db: Db) -> Principal:
         raise UnauthorizedError("Inicia sesión para continuar.")
     if from_cookie and request.method not in _SAFE_METHODS and CLIENT_HEADER not in request.headers:
         raise ForbiddenError("Petición rechazada: no procede de la aplicación.", code="csrf")
-    resolved = await resolve_session(db, token, ttl_days=context.settings.session_ttl_days)
+    settings = context.settings
+    # Con Entra ID no se alarga: cada pocos días hay que volver a pasar por Microsoft.
+    extend_days = None if settings.uses_entra else settings.session_days
+    resolved = await resolve_session(db, token, extend_days=extend_days)
     if resolved is None:
         raise UnauthorizedError("Tu sesión ha caducado. Vuelve a entrar.")
     user, tenant, session_id = resolved

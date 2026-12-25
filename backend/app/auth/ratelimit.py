@@ -27,5 +27,10 @@ class RateLimiter:
         if len(self._hits) > 10_000:
             self._hits = defaultdict(deque, {k: v for k, v in self._hits.items() if v})
 
+    def forgive(self, key: str) -> None:
+        """Descuenta el último intento: acertar no puede acercar a nadie al límite."""
+        if hits := self._hits.get(key):
+            hits.pop()
+
     def clear(self, key: str) -> None:
         self._hits.pop(key, None)

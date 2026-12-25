@@ -97,7 +97,9 @@ const SAY: Record<string, Record<string, Say>> = {
     opened: ({ client }) => (client === "native" ? "ha entrado desde la aplicación" : "ha entrado"),
   },
   password: { changed: () => "ha cambiado su contraseña" },
+  account: { linked: () => "ha unido su cuenta de Microsoft" },
   user: {
+    joined: () => "ha entrado por primera vez, con un rol dado en Entra ID",
     invited: ({ target }, nameOf) => `ha creado un enlace de entrada para ${withName(target, nameOf)}`,
     updated: (detail, nameOf) =>
       `ha cambiado la cuenta de ${withName(detail.target, nameOf)}${changes(detail)}`,

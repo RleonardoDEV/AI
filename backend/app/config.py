@@ -46,7 +46,10 @@ class Settings(BaseSettings):
     # Sin valor: local en APP_ENV=local y entra en cualquier otro entorno. Usar
     # cuentas locales fuera de local tiene que ser una decisión explícita.
     auth_provider: Literal["local", "entra"] | None = None
-    session_ttl_days: int = Field(default=30, ge=1, le=365)
+    # Días que dura una sesión. Sin valor: 30 con cuentas propias, que se alargan al
+    # usarla, y 7 con Entra ID, que no se alargan: quien deja la organización deja de
+    # entrar sin que nadie tenga que acordarse de quitarle la cuenta.
+    session_ttl_days: int | None = Field(default=None, ge=1, le=365)
     # Sin valor: activada solo en local.
     demo_enabled: bool | None = None
     cors_origins: str = f"http://localhost:5173 {_NATIVE_ORIGINS}"
@@ -102,6 +105,14 @@ class Settings(BaseSettings):
         if self.auth_provider is not None:
             return self.auth_provider
         return "local" if self.app_env is AppEnv.LOCAL else "entra"
+
+    @property
+    def uses_entra(self) -> bool:
+        return self.effective_auth_provider == "entra"
+
+    @property
+    def session_days(self) -> int:
+        return self.session_ttl_days or (7 if self.uses_entra else 30)
 
     @property
     def is_demo_enabled(self) -> bool:
@@ -167,10 +178,12 @@ class Settings(BaseSettings):
                 "Registrar contenido de documentos corporativos fuera de local "
                 "es una fuga de datos (docs/04 §4)."
             )
-        if self.effective_auth_provider == "entra" and not self.microsoft_configured:
+        if self.uses_entra:
+            self._validate_entra()
+        if self.retrieval_provider == "m365":
             raise ValueError(
-                "Faltan AZURE_TENANT_ID / AZURE_API_CLIENT_ID fuera de local. Para usar "
-                "cuentas propias en un servidor, declara AUTH_PROVIDER=local."
+                "RETRIEVAL_PROVIDER=m365 todavía no está disponible. Los documentos se suben "
+                "a cada proyecto y se buscan aquí: usa RETRIEVAL_PROVIDER=local."
             )
         if self.uses_language_model and not self.llm_api_key:
             raise ValueError(
@@ -182,6 +195,25 @@ class Settings(BaseSettings):
         if self.llm_provider in ("openai", "azure_openai") and not self.llm_model_synthesis:
             # Con Azure es el nombre del despliegue, que solo conoce quien lo creó.
             raise ValueError(f"LLM_PROVIDER={self.llm_provider} exige LLM_MODEL_SYNTHESIS.")
+
+    def _validate_entra(self) -> None:
+        if not self.microsoft_configured:
+            raise ValueError(
+                "Faltan AZURE_TENANT_ID / AZURE_API_CLIENT_ID fuera de local. Para usar "
+                "cuentas propias en un servidor, declara AUTH_PROVIDER=local."
+            )
+        if self.azure_tenant_id.lower() in ("common", "organizations", "consumers"):
+            raise ValueError(
+                "AZURE_TENANT_ID tiene que ser el de tu organización: con "
+                f"«{self.azure_tenant_id}» podría entrar gente de cualquier otra."
+            )
+        if not self.azure_api_client_secret:
+            raise ValueError("AUTH_PROVIDER=entra exige AZURE_API_CLIENT_SECRET.")
+        if not self.public_url:
+            raise ValueError(
+                "AUTH_PROVIDER=entra exige PUBLIC_URL: es la dirección a la que Microsoft "
+                "devuelve a la persona, y tiene que estar dada de alta en Entra ID."
+            )
 
 
 @lru_cache(maxsize=1)

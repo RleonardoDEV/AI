@@ -7,7 +7,7 @@ import type { InvitedOut, UserOut, UserRole } from "@/api/schema";
 import { ago, localDate, NBSP, plural, shortDate } from "@/lib/format";
 import { USER_ROLE } from "@/lib/labels";
 import { publicUrl } from "@/lib/platform";
-import { useMe } from "@/session";
+import { useMe, useMicrosoft } from "@/session";
 import { Button, IconButton } from "@/ui/button";
 import { CopyField } from "@/ui/copy";
 import { confirm, Dialog, useClose } from "@/ui/dialog";
@@ -155,6 +155,7 @@ function PersonMenu({
   onInvited: (invited: InvitedOut) => void;
 }) {
   const path = { user_id: user.id };
+  const usesMicrosoft = useMicrosoft();
   const link = useAction(() => api.post("/users/{user_id}/invitation", { path }), { onDone: onInvited });
   const activate = useAction(
     (is_active: boolean) => api.patch("/users/{user_id}", { path, body: { is_active } }),
@@ -184,7 +185,11 @@ function PersonMenu({
       </MenuItem>
       {user.is_active && (
         <MenuItem icon={KeyRound} onSelect={() => link.mutate()}>
-          {user.is_pending ? "Nuevo enlace de invitación" : "Enlace para cambiar la contraseña"}
+          {user.is_pending
+            ? "Nuevo enlace de invitación"
+            : usesMicrosoft
+              ? "Enlace para usar otra cuenta de Microsoft"
+              : "Enlace para cambiar la contraseña"}
         </MenuItem>
       )}
       <MenuDivider />
@@ -210,6 +215,7 @@ function PersonDialog({
   onClose: () => void;
   onInvited: (invited: InvitedOut) => void;
 }) {
+  const usesMicrosoft = useMicrosoft();
   const save = useAction(
     (body: { name: string; role: UserRole }) =>
       api.patch("/users/{user_id}", { path: { user_id: user?.id ?? "" }, body }),
@@ -257,21 +263,29 @@ function PersonDialog({
           autoCorrect="off"
           spellCheck={false}
           missing="Escribe su correo."
-          hint="Será su usuario. No se le envía nada: el enlace se lo das tú."
+          hint={`${usesMicrosoft ? "Para reconocerle en la lista." : "Será su usuario."} No se le envía nada: el enlace se lo das tú.`}
         />
       )}
       <RadioField name="role" label="Rol" defaultValue={user?.role ?? "MEMBER"} options={ROLES} />
+      {usesMicrosoft && (
+        <p className="text-pretty text-ink-2 text-sm">
+          Si en Entra ID tiene asignado un rol de esta aplicación, vale aquel: se aplica cada vez que entra.
+        </p>
+      )}
     </FormDialog>
   );
 }
 
 function InvitedDialog({ invited, onClose }: { invited: InvitedOut; onClose: () => void }) {
   const { user, token, expires_at } = invited;
+  const usesMicrosoft = useMicrosoft();
   const first = user.name.split(" ")[0];
+  const other = usesMicrosoft ? "Otra cuenta de Microsoft" : "Contraseña nueva";
+  const what = usesMicrosoft ? "entra con su cuenta de Microsoft" : "elige su contraseña";
   return (
     <Dialog
-      title={user.is_pending ? `Invitación para ${first}` : `Contraseña nueva para ${first}`}
-      description={`Envíale este enlace por donde habléis. Al abrirlo elige su contraseña. Sirve hasta el${NBSP}${shortDate(localDate(expires_at))}.`}
+      title={`${user.is_pending ? "Invitación" : other} para ${first}`}
+      description={`Envíale este enlace por donde habléis. Al abrirlo ${what}. Sirve hasta el${NBSP}${shortDate(localDate(expires_at))}.`}
       width="34rem"
       onClose={onClose}
       footer={<DoneButton />}

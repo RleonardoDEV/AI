@@ -13,6 +13,7 @@ from zoneinfo import ZoneInfo
 from fastapi import Depends, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.auth.entra import EntraClient
 from app.auth.ratelimit import RateLimiter
 from app.config import Settings
 from app.db import Database
@@ -32,6 +33,10 @@ class AppContext:
     routine_limiter: RateLimiter = field(default_factory=lambda: RateLimiter(30, 60 * 60))
     mcp_limiter: RateLimiter = field(default_factory=lambda: RateLimiter(600, 60 * 60))
     share_limiter: RateLimiter = field(default_factory=lambda: RateLimiter(10, 15 * 60))
+    # Ir a Microsoft no prueba ninguna contraseña: una oficina entera comparte dirección.
+    entra_limiter: RateLimiter = field(default_factory=lambda: RateLimiter(200, 15 * 60))
+    # None = cuentas propias.
+    entra: EntraClient | None = None
     # None = sin proveedor de IA: responde el motor incluido.
     llm: LLMClient | None = None
     # Confirmar dos veces la misma propuesta no puede aplicarla dos veces.

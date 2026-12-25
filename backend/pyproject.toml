@@ -61,7 +61,11 @@ app = ["**/*.yaml", "**/*.ttf", "**/*.woff2", "**/*.css", "**/*.txt", "**/*.mako
 testpaths = ["tests"]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
-filterwarnings = ["error::DeprecationWarning:app.*"]
+filterwarnings = [
+    "error::DeprecationWarning:app.*",
+    # Decidido en app/auth/entra.py.
+    "ignore:response_mode='form_post':UserWarning",
+]
 
 [tool.ruff]
 line-length = 100

@@ -12,6 +12,7 @@ from app.api.v1 import (
     comments,
     dashboards,
     documents,
+    entra,
     events,
     exchange,
     goals,
@@ -32,6 +33,7 @@ from app.api.v1 import (
 api_router = APIRouter(prefix="/api/v1")
 for module in (
     auth,
+    entra,
     workspace,
     projects,
     items,

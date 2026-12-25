@@ -14,13 +14,20 @@ from sqlalchemy import delete, func, select
 from app.api.v1.common import ApiModel, Input, Message
 from app.auth.deps import CurrentUser, Principal
 from app.auth.passwords import MIN_LENGTH, hash_password, needs_rehash, verify_password
-from app.auth.sessions import COOKIE_NAME, hash_token, open_session
+from app.auth.sessions import (
+    COOKIE_NAME,
+    DEVICE_CODE_TTL,
+    hash_token,
+    issue_device_code,
+    open_session,
+    take_key,
+)
 from app.brand import APP_NAME, APP_VERSION
 from app.context import AppContext, Ctx, Db
 from app.dev.demo.reports import add_reports
 from app.dev.demo.seed import create_demo
 from app.errors import ConflictError, ForbiddenError, InvalidError, NotFoundError, UnauthorizedError
-from app.models import AppUser, Invitation, Tenant, UserRole, UserSession, utcnow
+from app.models import AppUser, Invitation, KeyPurpose, Tenant, UserRole, UserSession, utcnow
 from app.services import audit
 from app.services.dashboards import starter_dashboards
 from app.services.workspace import WorkspaceSettings
@@ -35,6 +42,8 @@ Name = Annotated[str, StringConstraints(min_length=1, max_length=120)]
 class AppConfigOut(ApiModel):
     app_name: str
     version: str
+    # Con qué se entra: cuentas propias o las de Microsoft de la organización.
+    auth: Literal["local", "entra"]
     needs_setup: bool
     needs_setup_code: bool
     demo_enabled: bool
@@ -73,6 +82,8 @@ class MeOut(ApiModel):
     role: UserRole
     can_write: bool
     is_admin: bool
+    # Falso con cuentas de Microsoft y en la demostración: no hay ninguna que cambiar.
+    has_password: bool
     preferences: dict[str, str | bool | None]
     workspace: WorkspaceOut
 
@@ -124,6 +135,16 @@ class AcceptInvitationIn(Input):
     client: ClientKind = "web"
 
 
+class DeviceCodeOut(ApiModel):
+    code: str
+    expires_at: dt.datetime
+
+
+class DeviceCodeIn(Input):
+    code: str = Field(max_length=40)
+    client: ClientKind = "web"
+
+
 class DeviceOut(ApiModel):
     id: uuid.UUID
     client: str
@@ -143,12 +164,13 @@ def me_out(user: AppUser, tenant: Tenant) -> MeOut:
         role=role,
         can_write=role is not UserRole.VIEWER,
         is_admin=role is UserRole.ADMIN,
+        has_password=user.password_hash is not None,
         preferences=user.preferences or {},
         workspace=WorkspaceOut.of(tenant),
     )
 
 
-async def _has_accounts(db: Db) -> bool:
+async def has_accounts(db: Db) -> bool:
     count = await db.scalar(
         select(func.count())
         .select_from(AppUser)
@@ -158,12 +180,12 @@ async def _has_accounts(db: Db) -> bool:
     return bool(count)
 
 
-def _is_https(request: Request) -> bool:
+def is_https(request: Request) -> bool:
     forwarded = request.headers.get("x-forwarded-proto", "")
     return request.url.scheme == "https" or forwarded.split(",")[0].strip() == "https"
 
 
-async def _start_session(
+async def start_session(
     context: AppContext,
     db: Db,
     request: Request,
@@ -173,7 +195,7 @@ async def _start_session(
     client: ClientKind,
 ) -> SessionOut:
     # El espacio de demostración se borra al día siguiente: la cookie, también.
-    ttl = 1 if tenant.is_demo else context.settings.session_ttl_days
+    ttl = 1 if tenant.is_demo else context.settings.session_days
     agent = request.headers.get("user-agent", "")
     token = await open_session(db, user, client=client, ttl_days=ttl, user_agent=agent)
     audit.record(db, tenant_id=tenant.id, user_id=user.id, action="session.opened", client=client)
@@ -186,14 +208,20 @@ async def _start_session(
         max_age=ttl * 86400,
         httponly=True,
         samesite="lax",
-        secure=_is_https(request),
+        secure=is_https(request),
         path="/",
     )
     return SessionOut(me=me_out(user, tenant))
 
 
-def _client_ip(request: Request) -> str:
+def client_ip(request: Request) -> str:
     return request.client.host if request.client else "?"
+
+
+def require_own_accounts(context: AppContext) -> None:
+    """Con Entra ID no hay contraseñas: ni se crean, ni se cambian, ni sirven para entrar."""
+    if context.settings.uses_entra:
+        raise ForbiddenError("Aquí se entra con la cuenta de Microsoft.", code="entra")
 
 
 def forbid_in_demo(principal: Principal) -> None:
@@ -207,10 +235,11 @@ def forbid_in_demo(principal: Principal) -> None:
 @router.get("/config")
 async def read_config(context: Ctx, db: Db) -> AppConfigOut:
     settings = context.settings
-    needs_setup = settings.effective_auth_provider == "local" and not await _has_accounts(db)
+    needs_setup = not await has_accounts(db)
     return AppConfigOut(
         app_name=APP_NAME,
         version=APP_VERSION,
+        auth=settings.effective_auth_provider,
         needs_setup=needs_setup,
         needs_setup_code=needs_setup and context.setup_code is not None,
         demo_enabled=settings.is_demo_enabled,
@@ -219,40 +248,55 @@ async def read_config(context: Ctx, db: Db) -> AppConfigOut:
     )
 
 
+async def check_setup(context: AppContext, db: Db, request: Request, code: str) -> None:
+    """Solo se puede empezar una vez, y fuera de local solo quien ve el registro."""
+    context.login_limiter.check(f"setup:{client_ip(request)}")
+    if await has_accounts(db):
+        raise ConflictError("Esta instalación ya tiene cuentas. Pide una invitación.")
+    if context.setup_code is not None and not secrets.compare_digest(
+        context.setup_code.encode(), code.encode()
+    ):
+        raise ForbiddenError("El código de instalación no es correcto. Está en el registro.")
+
+
+async def create_workspace(db: Db, name: str, user: AppUser) -> tuple[Tenant, AppUser]:
+    """El espacio de trabajo y quien lo administra."""
+    tenant = Tenant(name=name, settings=WorkspaceSettings().dump())
+    db.add(tenant)
+    await db.flush()
+    user.tenant_id, user.role = tenant.id, UserRole.ADMIN
+    db.add(user)
+    await db.flush()
+    db.add_all(starter_dashboards(tenant, user.id))
+    return tenant, user
+
+
 @router.post("/auth/setup", status_code=201)
 async def setup(
     body: SetupIn, context: Ctx, db: Db, request: Request, response: Response
 ) -> SessionOut:
     """Crea el espacio de trabajo y su primera cuenta. Solo funciona una vez."""
-    context.login_limiter.check(f"setup:{_client_ip(request)}")
-    if await _has_accounts(db):
-        raise ConflictError("Esta instalación ya tiene cuentas. Pide una invitación.")
-    if context.setup_code is not None and not secrets.compare_digest(
-        context.setup_code.encode(), body.setup_code.encode()
-    ):
-        raise ForbiddenError("El código de instalación no es correcto. Está en el registro.")
-    tenant = Tenant(name=body.workspace, settings=WorkspaceSettings().dump())
-    db.add(tenant)
-    await db.flush()
-    user = AppUser(
-        tenant_id=tenant.id,
-        email=body.email.lower(),
-        name=body.name,
-        role=UserRole.ADMIN,
-        password_hash=hash_password(body.password),
+    require_own_accounts(context)
+    await check_setup(context, db, request, body.setup_code)
+    tenant, user = await create_workspace(
+        db,
+        body.workspace,
+        AppUser(
+            email=body.email.lower(),
+            name=body.name,
+            password_hash=hash_password(body.password),
+        ),
     )
-    db.add(user)
-    await db.flush()
-    db.add_all(starter_dashboards(tenant, user.id))
-    return await _start_session(context, db, request, response, user, tenant, body.client)
+    return await start_session(context, db, request, response, user, tenant, body.client)
 
 
 @router.post("/auth/login")
 async def login(
     body: LoginIn, context: Ctx, db: Db, request: Request, response: Response
 ) -> SessionOut:
-    email = body.email.lower()
-    context.login_limiter.check(f"mail:{email}", f"ip:{_client_ip(request)}")
+    require_own_accounts(context)
+    email, origin = body.email.lower(), f"ip:{client_ip(request)}"
+    context.login_limiter.check(f"mail:{email}", origin)
     row = (
         await db.execute(
             select(AppUser, Tenant)
@@ -267,7 +311,8 @@ async def login(
     if user.password_hash and needs_rehash(user.password_hash):
         user.password_hash = hash_password(body.password)
     context.login_limiter.clear(f"mail:{email}")
-    return await _start_session(context, db, request, response, user, tenant, body.client)
+    context.login_limiter.forgive(origin)
+    return await start_session(context, db, request, response, user, tenant, body.client)
 
 
 @router.post("/auth/demo", status_code=201)
@@ -277,9 +322,9 @@ async def start_demo(
     """Abre una copia propia de la cartera de ejemplo. No exige cuenta."""
     if not context.settings.is_demo_enabled:
         raise ForbiddenError("Esta instalación no ofrece demostración.", code="demo_disabled")
-    context.login_limiter.check(f"demo:{_client_ip(request)}")
+    context.login_limiter.check(f"demo:{client_ip(request)}")
     tenant, visitor = await create_demo(context, db)
-    session = await _start_session(context, db, request, response, visitor, tenant, body.client)
+    session = await start_session(context, db, request, response, visitor, tenant, body.client)
     await add_reports(context, Principal(visitor, tenant, uuid.uuid4()))
     return session
 
@@ -311,6 +356,7 @@ async def update_me(body: ProfileIn, principal: CurrentUser, db: Db) -> MeOut:
 async def change_password(
     body: PasswordIn, principal: CurrentUser, context: Ctx, db: Db
 ) -> Message:
+    require_own_accounts(context)
     forbid_in_demo(principal)
     context.login_limiter.check(f"password:{principal.user.id}")
     if not verify_password(body.current, principal.user.password_hash):
@@ -367,7 +413,39 @@ async def close_session(session_id: uuid.UUID, principal: CurrentUser, db: Db) -
     return Message(detail="Sesión cerrada.")
 
 
-async def _find_invitation(db: Db, token: str) -> tuple[Invitation, AppUser, Tenant]:
+@router.post("/auth/device-code", status_code=201)
+async def create_device_code(principal: CurrentUser, db: Db) -> DeviceCodeOut:
+    """Código de un solo uso para entrar con esta misma cuenta en otro dispositivo."""
+    code = await issue_device_code(db, principal.user)
+    await db.commit()
+    return DeviceCodeOut(code=code, expires_at=utcnow() + DEVICE_CODE_TTL)
+
+
+@router.post("/auth/device-code/redeem")
+async def redeem_device_code(
+    body: DeviceCodeIn, context: Ctx, db: Db, request: Request, response: Response
+) -> SessionOut:
+    origin = f"device-code:{client_ip(request)}"
+    context.login_limiter.check(origin)
+    key = await take_key(db, KeyPurpose.DEVICE, body.code)
+    row = (
+        await db.execute(
+            select(AppUser, Tenant)
+            .join(Tenant, Tenant.id == AppUser.tenant_id)
+            .where(AppUser.id == key.user_id, AppUser.is_active.is_(True))
+        )
+        if key is not None
+        else None
+    )
+    found = row.one_or_none() if row is not None else None
+    if found is None:
+        raise UnauthorizedError("El código no es correcto o ha caducado. Crea otro.")
+    context.login_limiter.forgive(origin)
+    user, tenant = found
+    return await start_session(context, db, request, response, user, tenant, body.client)
+
+
+async def find_invitation(db: Db, token: str) -> tuple[Invitation, AppUser, Tenant]:
     row = (
         await db.execute(
             select(Invitation, AppUser, Tenant)
@@ -384,8 +462,8 @@ async def _find_invitation(db: Db, token: str) -> tuple[Invitation, AppUser, Ten
 
 @router.get("/auth/invitations/{token}")
 async def read_invitation(token: str, context: Ctx, db: Db, request: Request) -> InvitationOut:
-    context.login_limiter.check(f"invitation:{_client_ip(request)}")
-    _, user, tenant = await _find_invitation(db, token)
+    context.login_limiter.check(f"invitation:{client_ip(request)}")
+    _, user, tenant = await find_invitation(db, token)
     return InvitationOut(name=user.name, email=user.email, workspace=tenant.name)
 
 
@@ -393,10 +471,11 @@ async def read_invitation(token: str, context: Ctx, db: Db, request: Request) ->
 async def accept_invitation(
     body: AcceptInvitationIn, context: Ctx, db: Db, request: Request, response: Response
 ) -> SessionOut:
-    context.login_limiter.check(f"invitation:{_client_ip(request)}")
-    invitation, user, tenant = await _find_invitation(db, body.token)
+    require_own_accounts(context)
+    context.login_limiter.check(f"invitation:{client_ip(request)}")
+    invitation, user, tenant = await find_invitation(db, body.token)
     user.password_hash = hash_password(body.password)
     await db.delete(invitation)
     # Una invitación nueva a quien ya tenía cuenta sirve para recuperarla.
     await db.execute(delete(UserSession).where(UserSession.user_id == user.id))
-    return await _start_session(context, db, request, response, user, tenant, body.client)
+    return await start_session(context, db, request, response, user, tenant, body.client)

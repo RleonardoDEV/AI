@@ -22,6 +22,7 @@ from sqlalchemy import func, select, text
 from app.api.mcp import router as mcp_router
 from app.api.share import router as share_router
 from app.api.v1.router import api_router
+from app.auth.entra import EntraClient
 from app.auth.sessions import CLIENT_HEADER
 from app.brand import APP_NAME, APP_VERSION, TAGLINE
 from app.config import AppEnv, Settings, get_settings
@@ -59,7 +60,10 @@ def create_app(context: AppContext | None = None, *, background: bool = True) ->
     settings: Settings = context.settings if context else get_settings()
     configure_logging(settings.log_level, json_output=settings.app_env is not AppEnv.LOCAL)
     ctx = context or AppContext(
-        settings=settings, db=Database(settings.database_url), llm=build_llm(settings)
+        settings=settings,
+        db=Database(settings.database_url),
+        llm=build_llm(settings),
+        entra=EntraClient(settings) if settings.uses_entra else None,
     )
 
     @contextlib.asynccontextmanager
@@ -75,6 +79,8 @@ def create_app(context: AppContext | None = None, *, background: bool = True) ->
                 await worker
         if ctx.llm is not None:
             await ctx.llm.close()
+        if ctx.entra is not None:
+            await ctx.entra.close()
         await ctx.db.dispose()
 
     app = FastAPI(

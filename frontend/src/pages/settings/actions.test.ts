@@ -16,6 +16,8 @@ describe("actividad en palabras", () => {
       "ha cambiado la tarea F3: estado y avance",
     ],
     ["task.updated", { count: 4 }, "ha cambiado 4 tareas a la vez"],
+    ["account.linked", {}, "ha unido su cuenta de Microsoft"],
+    ["user.joined", { role: "MEMBER" }, "ha entrado por primera vez, con un rol dado en Entra ID"],
     ["user.updated", { target: "u1", fields: ["role"] }, "ha cambiado la cuenta de Leo Marín: rol"],
     ["project.shared", { target: "otro" }, "ha compartido el proyecto con una persona"],
     ["plan.replanned", { moved: 6 }, "ha aplicado un reajuste que mueve 6 tareas"],

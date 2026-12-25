@@ -234,6 +234,83 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/auth/device-code": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create Device Code
+         * @description Código de un solo uso para entrar con esta misma cuenta en otro dispositivo.
+         */
+        post: operations["create_device_code_api_v1_auth_device_code_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/device-code/redeem": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Redeem Device Code */
+        post: operations["redeem_device_code_api_v1_auth_device_code_redeem_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/entra/callback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Finish Sign In
+         * @description Aquí devuelve Microsoft a la persona. Siempre acaba en una pantalla, también si falla.
+         */
+        get: operations["finish_sign_in_api_v1_auth_entra_callback_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/entra/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start Sign In
+         * @description Adónde hay que ir para identificarse. Se vuelve por `/callback`.
+         */
+        post: operations["start_sign_in_api_v1_auth_entra_start_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/invitations/accept": {
         parameters: {
             query?: never;
@@ -2374,6 +2451,11 @@ export interface components {
             ai_is_external: boolean;
             /** App Name */
             app_name: string;
+            /**
+             * Auth
+             * @enum {string}
+             */
+            auth: "local" | "entra";
             /** Demo Enabled */
             demo_enabled: boolean;
             /** Needs Setup */
@@ -3316,6 +3398,27 @@ export interface components {
             /** Text */
             text: string;
         };
+        /** DeviceCodeIn */
+        DeviceCodeIn: {
+            /**
+             * Client
+             * @default web
+             * @enum {string}
+             */
+            client?: "web" | "native";
+            /** Code */
+            code: string;
+        };
+        /** DeviceCodeOut */
+        DeviceCodeOut: {
+            /** Code */
+            code: string;
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+        };
         /** DeviceOut */
         DeviceOut: {
             /** Client */
@@ -3425,6 +3528,31 @@ export interface components {
              * Format: date
              */
             start_date: string;
+        };
+        /** EntraStartIn */
+        EntraStartIn: {
+            /**
+             * Invitation
+             * @default
+             */
+            invitation?: string;
+            /**
+             * Next
+             * @default /
+             */
+            next?: string;
+            /**
+             * Setup Code
+             * @default
+             */
+            setup_code?: string;
+            /** Workspace */
+            workspace?: string | null;
+        };
+        /** EntraStartOut */
+        EntraStartOut: {
+            /** Url */
+            url: string;
         };
         /** EvidenceOut */
         EvidenceOut: {
@@ -4172,6 +4300,8 @@ export interface components {
             can_write: boolean;
             /** Email */
             email: string;
+            /** Has Password */
+            has_password: boolean;
             /**
              * Id
              * Format: uuid
@@ -6833,6 +6963,8 @@ export type DateBinOut = components['schemas']['DateBinOut'];
 export type DelayTask = components['schemas']['DelayTask'];
 export type DemoIn = components['schemas']['DemoIn'];
 export type DesignIn = components['schemas']['DesignIn'];
+export type DeviceCodeIn = components['schemas']['DeviceCodeIn'];
+export type DeviceCodeOut = components['schemas']['DeviceCodeOut'];
 export type DeviceOut = components['schemas']['DeviceOut'];
 export type Dimension = components['schemas']['Dimension'];
 export type DimensionOut = components['schemas']['DimensionOut'];
@@ -6840,6 +6972,8 @@ export type DocumentOut = components['schemas']['DocumentOut'];
 export type DoneItemOut = components['schemas']['DoneItemOut'];
 export type DropTask = components['schemas']['DropTask'];
 export type DuplicateIn = components['schemas']['DuplicateIn'];
+export type EntraStartIn = components['schemas']['EntraStartIn'];
+export type EntraStartOut = components['schemas']['EntraStartOut'];
 export type EvidenceOut = components['schemas']['EvidenceOut'];
 export type FactorOut = components['schemas']['FactorOut'];
 export type FieldOut = components['schemas']['FieldOut'];
@@ -7468,6 +7602,110 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SessionOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_device_code_api_v1_auth_device_code_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeviceCodeOut"];
+                };
+            };
+        };
+    };
+    redeem_device_code_api_v1_auth_device_code_redeem_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeviceCodeIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    finish_sign_in_api_v1_auth_entra_callback_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            303: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    start_sign_in_api_v1_auth_entra_start_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EntraStartIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EntraStartOut"];
                 };
             };
             /** @description Validation Error */

@@ -185,8 +185,9 @@ export function Form({ onSubmit, check, onBusy, handle, children, ...rest }: For
         {...rest}
       >
         {children}
-        <div role="alert" className="empty:hidden">
-          {failure && <p className="mt-4 rounded-md bg-critical-soft px-3 py-2">{failure}</p>}
+        {/* Una rejilla ya separa sus filas. */}
+        <div role="alert" className="empty:hidden [form:not(.grid)>&]:mt-4">
+          {failure && <p className="rounded-md bg-critical-soft px-3 py-2">{failure}</p>}
         </div>
       </form>
     </FormContext>

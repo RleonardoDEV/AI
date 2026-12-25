@@ -16,6 +16,7 @@ from app.models import (
     Document,
     Invitation,
     Notification,
+    OneTimeKey,
     PersonalToken,
     Project,
     ProjectStatus,
@@ -76,6 +77,7 @@ async def _purge(context: AppContext) -> None:
     async with context.db.sessions() as db:
         await db.execute(delete(UserSession).where(UserSession.expires_at < now))
         await db.execute(delete(Invitation).where(Invitation.expires_at < now))
+        await db.execute(delete(OneTimeKey).where(OneTimeKey.expires_at < now))
         await db.execute(delete(PersonalToken).where(PersonalToken.expires_at < now))
         await db.execute(delete(ReportShare).where(ReportShare.expires_at < now))
         for model, column, days in (

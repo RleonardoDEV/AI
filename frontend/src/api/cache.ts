@@ -31,7 +31,11 @@ isReachable.subscribe(() => {
   if (isReachable.get()) void client.invalidateQueries();
 });
 
-/** Se guardan los datos del trabajo; nada de claves, sesiones ni borradores a medio calcular. */
+/**
+ * Se guardan los datos del trabajo; nada de claves, sesiones ni borradores a medio calcular.
+ * Tampoco que nadie ha entrado: puede dejar de ser verdad en otra pestaña o al volver de
+ * identificarse en Microsoft.
+ */
 const NOT_KEPT = new Set(["config", "tokens", "sessions", "search", "users", "activity", "assistant"]);
 
 let timer: ReturnType<typeof setTimeout> | undefined;
@@ -51,6 +55,7 @@ export const persistence: Omit<PersistQueryClientOptions, "queryClient"> = {
   dehydrateOptions: {
     shouldDehydrateQuery: (query) =>
       query.state.status === "success" &&
+      query.state.data !== null &&
       !NOT_KEPT.has(String(query.queryKey[0])) &&
       !query.queryKey.includes("replan"),
   },

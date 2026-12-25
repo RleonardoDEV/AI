@@ -8,7 +8,7 @@ import pytest
 from sqlalchemy import select, update
 
 from app.auth.sessions import device_name
-from app.models import AuditLog, UserSession
+from app.models import AuditLog, OneTimeKey, UserSession, utcnow
 from tests.api import PASSWORD, Api
 
 EVERY_READ = (
@@ -34,6 +34,7 @@ async def test_first_run_creates_the_workspace_only_once(anon: Api) -> None:
     assert (await anon.get("/config"))["needs_setup"] is True
     admin = await anon.anonymous().setup()
     assert admin.me["is_admin"] is True
+    assert admin.me["has_password"] is True
     assert (await anon.get("/config"))["needs_setup"] is False
     body = {"workspace": "Otra", "name": "Eve", "email": "eve@example.com", "password": PASSWORD}
     await anon.post("/auth/setup", body, expect=409)
@@ -277,3 +278,49 @@ async def test_validation_errors_do_not_echo_the_password(admin: Api) -> None:
     )
     assert response.status_code == 422
     assert "secreta-123" not in response.text
+
+
+async def test_a_code_opens_the_same_account_on_another_device(admin: Api) -> None:
+    made = await admin.post("/auth/device-code", expect=201)
+    assert len(made["code"]) == 9
+    phone = admin.anonymous()
+    # Se escribe como salga: en minúsculas, sin el guion, con espacios.
+    typed = f" {made['code'].lower().replace('-', ' ')} "
+    session = await phone.post("/auth/device-code/redeem", {"code": typed, "client": "native"})
+    phone.use(session)
+    assert (await phone.get("/auth/me"))["id"] == admin.me["id"]
+    # Una vez.
+    await admin.anonymous().post("/auth/device-code/redeem", {"code": made["code"]}, expect=401)
+
+
+async def test_device_codes_expire_and_only_the_last_one_works(admin: Api) -> None:
+    first = await admin.post("/auth/device-code", expect=201)
+    second = await admin.post("/auth/device-code", expect=201)
+    other = admin.anonymous()
+    await other.post("/auth/device-code/redeem", {"code": first["code"]}, expect=401)
+    async with admin.context.db.sessions() as db:
+        await db.execute(update(OneTimeKey).values(expires_at=utcnow() - dt.timedelta(seconds=1)))
+        await db.commit()
+    await other.post("/auth/device-code/redeem", {"code": second["code"]}, expect=401)
+
+
+async def test_device_codes_need_a_session_and_an_active_account(admin: Api) -> None:
+    await admin.anonymous().post("/auth/device-code", expect=401)
+    leo = await admin.invite("Leo")
+    made = await leo.post("/auth/device-code", expect=201)
+    await admin.patch(f"/users/{leo.me['id']}", {"is_active": False})
+    await leo.anonymous().post("/auth/device-code/redeem", {"code": made["code"]}, expect=401)
+
+
+async def test_guessing_device_codes_is_limited(admin: Api) -> None:
+    guest = admin.anonymous()
+    for _ in range(10):
+        await guest.post("/auth/device-code/redeem", {"code": "2222-2222"}, expect=401)
+    made = await admin.post("/auth/device-code", expect=201)
+    await guest.post("/auth/device-code/redeem", {"code": made["code"]}, expect=429)
+
+
+async def test_an_office_behind_one_address_can_sign_in(admin: Api) -> None:
+    body = {"email": "ada@example.com", "password": PASSWORD, "client": "native"}
+    for _ in range(15):
+        await admin.anonymous().post("/auth/login", body)

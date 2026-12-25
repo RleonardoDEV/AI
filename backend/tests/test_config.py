@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from typing import ClassVar
+
 import pytest
 from pydantic import ValidationError
 
@@ -74,3 +76,41 @@ class TestDerivedValues:
     def test_production_requires_microsoft_ids(self) -> None:
         with pytest.raises(ValueError, match="AZURE_TENANT_ID"):
             _settings(app_env=AppEnv.PRODUCTION).validate_runtime()
+
+    def test_sessions_last_less_with_entra(self) -> None:
+        assert _settings().session_days == 30
+        assert _settings(auth_provider="entra").session_days == 7
+        assert _settings(auth_provider="entra", session_ttl_days=1).session_days == 1
+
+
+class TestEntra:
+    """Lo que falta se dice al arrancar, no el día que alguien no puede entrar."""
+
+    GOOD: ClassVar[dict[str, object]] = {
+        "auth_provider": "entra",
+        "azure_tenant_id": "11111111-2222-3333-4444-555555555555",
+        "azure_api_client_id": "cid",
+        "azure_api_client_secret": "s",
+        "public_url": "https://proyectos.example.com",
+    }
+
+    def test_complete_is_accepted(self) -> None:
+        _settings(**self.GOOD).validate_runtime()
+
+    @pytest.mark.parametrize(
+        ("change", "message"),
+        [
+            ({"azure_api_client_secret": ""}, "AZURE_API_CLIENT_SECRET"),
+            ({"public_url": ""}, "PUBLIC_URL"),
+            ({"azure_tenant_id": "common"}, "cualquier otra"),
+            ({"azure_tenant_id": "Organizations"}, "cualquier otra"),
+        ],
+    )
+    def test_incomplete_is_refused(self, change: dict[str, object], message: str) -> None:
+        with pytest.raises(ValueError, match=message):
+            _settings(**{**self.GOOD, **change}).validate_runtime()
+
+
+def test_what_is_not_built_yet_is_refused() -> None:
+    with pytest.raises(ValueError, match="todavía no está disponible"):
+        _settings(retrieval_provider="m365").validate_runtime()

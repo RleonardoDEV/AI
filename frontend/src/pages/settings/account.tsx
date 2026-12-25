@@ -1,35 +1,35 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { LogOut } from "lucide-react";
-import { useState } from "react";
+import { LogOut, MonitorSmartphone } from "lucide-react";
+import { useEffect, useState } from "react";
 import { api } from "@/api/client";
 import { q, useAction } from "@/api/queries";
-import type { DeviceOut } from "@/api/schema";
-import { ago, localDate, shortDate } from "@/lib/format";
+import type { DeviceCodeOut, DeviceOut } from "@/api/schema";
+import { ago, clock, localDate, NBSP, shortDate } from "@/lib/format";
 import { USER_ROLE } from "@/lib/labels";
+import { publicUrl } from "@/lib/platform";
 import { setTheme, useTheme } from "@/lib/theme";
 import { useMe } from "@/session";
 import { Button } from "@/ui/button";
+import { CopyButton } from "@/ui/copy";
+import { Dialog, useClose } from "@/ui/dialog";
 import { Form, PasswordField, Segmented, TextField } from "@/ui/form";
+import { StatusIcon } from "@/ui/icons";
 import { Loaded, Section } from "@/ui/page";
 import { Tag } from "@/ui/status";
 import { toast } from "@/ui/toast";
 
 export function Component() {
-  const { workspace } = useMe();
+  const { workspace, has_password } = useMe();
   return (
     <div className="grid max-w-3xl gap-12">
       <Profile />
       <Look />
-      {workspace.is_demo ? (
+      {has_password && <Password />}
+      <Devices />
+      {workspace.is_demo && (
         <p className="rounded-md bg-sunken p-4 text-pretty">
-          En la demostración no hay contraseña ni sesiones que gestionar: la cuenta es de paso y se borra al
-          día siguiente.
+          En la demostración no hay contraseña: la cuenta es de paso y se borra al día siguiente.
         </p>
-      ) : (
-        <>
-          <Password />
-          <Devices />
-        </>
       )}
     </div>
   );
@@ -143,7 +143,10 @@ function Password() {
 }
 
 function Devices() {
+  const { workspace, has_password } = useMe();
   const devices = useQuery(q.sessions());
+  const [code, setCode] = useState<DeviceCodeOut | null>(null);
+  const makeCode = useAction(() => api.post("/auth/device-code"), { onDone: setCode });
   const closeOthers = useAction(
     (others: readonly DeviceOut[]) =>
       Promise.all(
@@ -155,15 +158,42 @@ function Devices() {
   return (
     <Section
       title="Sesiones abiertas"
-      note="Si no reconoces alguna, ciérrala y cambia la contraseña."
+      note={
+        workspace.is_demo
+          ? null
+          : has_password
+            ? "Si no reconoces alguna, ciérrala y cambia la contraseña."
+            : "Si no reconoces alguna, ciérrala y avisa a quien lleva las cuentas de Microsoft."
+      }
       actions={
-        others.length > 1 && (
-          <Button size="sm" busy={closeOthers.isPending} onClick={() => closeOthers.mutate(others)}>
-            Cerrar las demás
-          </Button>
+        devices.data && (
+          <>
+            {others.length > 1 && (
+              <Button size="sm" busy={closeOthers.isPending} onClick={() => closeOthers.mutate(others)}>
+                Cerrar las demás
+              </Button>
+            )}
+            <Button
+              size="sm"
+              icon={MonitorSmartphone}
+              busy={makeCode.isPending}
+              onClick={() => makeCode.mutate()}
+            >
+              Entrar en otro dispositivo
+            </Button>
+          </>
         )
       }
     >
+      {code && devices.data && (
+        <DeviceCode
+          key={code.code}
+          code={code}
+          before={devices.data}
+          renew={() => makeCode.mutate()}
+          onClose={() => setCode(null)}
+        />
+      )}
       <Loaded query={devices}>
         {(all) => (
           <ul className="border-line border-t">
@@ -174,6 +204,83 @@ function Devices() {
         )}
       </Loaded>
     </Section>
+  );
+}
+
+const nameOf = (device: DeviceOut) =>
+  device.device ?? (device.client === "native" ? "la aplicación" : "un navegador");
+
+/** El código para entrar en otro sitio. En cuanto alguien lo usa, aquí se dice dónde. */
+function DeviceCode({
+  code,
+  before,
+  renew,
+  onClose,
+}: {
+  code: DeviceCodeOut;
+  before: readonly DeviceOut[];
+  renew: () => void;
+  onClose: () => void;
+}) {
+  const [known] = useState(() => new Set(before.map(({ id }) => id)));
+  const entered = useQuery({ ...q.sessions(), refetchInterval: 3000 }).data?.find(({ id }) => !known.has(id));
+  const [isOver, setOver] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setOver(true), new Date(code.expires_at).getTime() - Date.now());
+    return () => clearTimeout(timer);
+  }, [code]);
+
+  const address = publicUrl("").replace(/^https?:\/\//, "");
+  return (
+    <Dialog title="Entrar en otro dispositivo" width="30rem" onClose={onClose} footer={<Done />}>
+      <div role="status">
+        {entered && (
+          <p className="flex items-start gap-2.5 text-pretty">
+            <span className="mt-0.5 shrink-0">
+              <StatusIcon status="GREEN" size={18} label="Hecho:" />
+            </span>
+            <span>
+              Sesión abierta en <strong className="font-[600]">{nameOf(entered)}</strong>. Si no has sido tú,
+              ciérrala en la lista.
+            </span>
+          </p>
+        )}
+        {!entered && isOver && <p>El código ha caducado sin que nadie lo use.</p>}
+      </div>
+      {!entered && isOver && (
+        <Button className="mt-4" onClick={renew}>
+          Crear otro
+        </Button>
+      )}
+      {!entered && !isOver && (
+        <>
+          <ol className="grid list-decimal gap-1.5 ps-5 marker:text-ink-2">
+            <li>
+              Allí, abre la aplicación o <strong className="font-[600]">{address}</strong> en el navegador.
+            </li>
+            <li>Pulsa «Entra con un código».</li>
+            <li>Escribe este:</li>
+          </ol>
+          <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-3 rounded-md bg-sunken px-4 py-3">
+            <output className="font-[620] font-mono text-2xl tracking-[.08em]">{code.code}</output>
+            <CopyButton text={code.code} size="sm" />
+          </div>
+          <p className="mt-4 text-pretty text-ink-2">
+            Sirve una vez, hasta las{NBSP}
+            {clock(code.expires_at)}. No se lo des a nadie: quien lo escriba entra con tu cuenta.
+          </p>
+        </>
+      )}
+    </Dialog>
+  );
+}
+
+function Done() {
+  const close = useClose();
+  return (
+    <Button variant="primary" onClick={() => close()}>
+      Cerrar
+    </Button>
   );
 }
 
