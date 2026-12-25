@@ -15,10 +15,11 @@ from app.auth.deps import CurrentUser, Writer
 from app.authz.projects import require_project
 from app.context import Ctx, Db
 from app.errors import ConflictError
-from app.models import BudgetEntry, RegisterItem, Resource, Risk, Task
+from app.models import BudgetEntry, CommentTarget, RegisterItem, Resource, Risk, Task
 from app.schemas.domain import Level, RegisterKind, RegisterStatus, RiskStatus, TaskStatus
 from app.schemas.inputs import (
     Amount,
+    CheckItem,
     Hours,
     Label,
     Person,
@@ -29,6 +30,7 @@ from app.schemas.inputs import (
     TaskIn,
     TaskPatch,
 )
+from app.services.inbox import announce_owner, announce_ready
 from app.services.mutations import (
     KEY_PREFIX,
     apply_register_changes,
@@ -38,6 +40,7 @@ from app.services.mutations import (
     child,
     commit_change,
     editable_project,
+    forget_comments,
     forget_dependency,
     next_key,
     next_position,
@@ -75,6 +78,7 @@ class TaskOut(ApiModel):
     blocked_since: dt.date | None
     blocked_reason: str | None
     depends_on: list[str]
+    checklist: list[CheckItem]
     position: float
     updated_at: dt.datetime
 
@@ -124,6 +128,9 @@ async def add_task(
     fields = body.model_dump(exclude={"key", "depends_on"}, exclude_none=True)
     apply_task_changes(task, fields, context.today())
     db.add(task)
+    await announce_owner(
+        db, principal, project, CommentTarget.TASK, [(key, task.title)], task.owner
+    )
     await commit_change(context, db, principal, project, "task.created", key=key)
     return TaskOut.model_validate(task)
 
@@ -138,8 +145,16 @@ async def update_tasks(
     ).all()
     changes = _changes(body, "status")
     changes.pop("ids")
+    given, finished = [], set()
     for task in tasks:
+        owner, status = task.owner, task.status
         apply_task_changes(task, changes, context.today())
+        if task.owner != owner:
+            given.append((task.key, task.title))
+        if task.status != status and task.status == TaskStatus.DONE:
+            finished.add(task.key)
+    await announce_owner(db, principal, project, CommentTarget.TASK, given, body.owner)
+    await announce_ready(db, principal, project, finished)
     await commit_change(
         context, db, principal, project, "task.updated", count=len(tasks), fields=sorted(changes)
     )
@@ -157,12 +172,21 @@ async def update_task(
 ) -> TaskOut:
     project = await editable_project(db, principal, project_id)
     task = await child(db, Task, project, task_id)
-    changes = _changes(body, "title", "status", "milestone", "critical", "depends_on", "position")
+    changes = _changes(
+        body, "title", "status", "milestone", "critical", "depends_on", "checklist", "position"
+    )
+    owner, status = task.owner, task.status
     if "depends_on" in changes:
         changes["depends_on"] = await check_dependencies(
             db, project, task.key, changes["depends_on"], task.depends_on or ()
         )
     apply_task_changes(task, changes, context.today())
+    if task.owner != owner:
+        await announce_owner(
+            db, principal, project, CommentTarget.TASK, [(task.key, task.title)], task.owner
+        )
+    if task.status != status and task.status == TaskStatus.DONE:
+        await announce_ready(db, principal, project, {task.key})
     await commit_change(
         context, db, principal, project, "task.updated", key=task.key, fields=sorted(changes)
     )
@@ -176,6 +200,7 @@ async def delete_task(
     project = await editable_project(db, principal, project_id)
     task = await child(db, Task, project, task_id)
     await forget_dependency(db, project, task.key)
+    await forget_comments(db, project, CommentTarget.TASK, task.key)
     await db.delete(task)
     await commit_change(context, db, principal, project, "task.deleted", key=task.key)
     return Message(detail="Tarea borrada.")
@@ -212,6 +237,9 @@ async def add_risk(
     risk = Risk(tenant_id=project.tenant_id, project_id=project.id, key=key, **body.model_dump())
     risk.identified_on = risk.identified_on or context.today()
     db.add(risk)
+    await announce_owner(
+        db, principal, project, CommentTarget.RISK, [(key, risk.description)], risk.owner
+    )
     await commit_change(context, db, principal, project, "risk.created", key=key)
     return RiskOut.model_validate(risk)
 
@@ -227,9 +255,13 @@ async def update_risk(
 ) -> RiskOut:
     project = await editable_project(db, principal, project_id)
     risk = await child(db, Risk, project, risk_id)
-    changes = _changes(body, "description", "status")
+    changes, owner = _changes(body, "description", "status"), risk.owner
     for name, value in changes.items():
         setattr(risk, name, value)
+    if risk.owner != owner:
+        await announce_owner(
+            db, principal, project, CommentTarget.RISK, [(risk.key, risk.description)], risk.owner
+        )
     await commit_change(
         context, db, principal, project, "risk.updated", key=risk.key, fields=sorted(changes)
     )
@@ -242,6 +274,7 @@ async def delete_risk(
 ) -> Message:
     project = await editable_project(db, principal, project_id)
     risk = await child(db, Risk, project, risk_id)
+    await forget_comments(db, project, CommentTarget.RISK, risk.key)
     await db.delete(risk)
     await commit_change(context, db, principal, project, "risk.deleted", key=risk.key)
     return Message(detail="Riesgo borrado.")
@@ -297,6 +330,9 @@ async def add_register_item(
     # Empezar a registrar es lo que da sentido a medir calidad, alcance y cliente.
     project.tracks_register = True
     db.add(item)
+    await announce_owner(
+        db, principal, project, CommentTarget.REGISTER, [(key, item.title)], item.owner
+    )
     await commit_change(context, db, principal, project, "register.created", key=key)
     return RegisterOut.model_validate(item)
 
@@ -312,8 +348,12 @@ async def update_register_item(
 ) -> RegisterOut:
     project = await editable_project(db, principal, project_id)
     item = await child(db, RegisterItem, project, item_id)
-    changes = _changes(body, "title", "status", "from_customer")
+    changes, owner = _changes(body, "title", "status", "from_customer"), item.owner
     apply_register_changes(item, changes, context.today())
+    if item.owner != owner:
+        await announce_owner(
+            db, principal, project, CommentTarget.REGISTER, [(item.key, item.title)], item.owner
+        )
     await commit_change(
         context, db, principal, project, "register.updated", key=item.key, fields=sorted(changes)
     )
@@ -326,6 +366,7 @@ async def delete_register_item(
 ) -> Message:
     project = await editable_project(db, principal, project_id)
     item = await child(db, RegisterItem, project, item_id)
+    await forget_comments(db, project, CommentTarget.REGISTER, item.key)
     await db.delete(item)
     await commit_change(context, db, principal, project, "register.deleted", key=item.key)
     return Message(detail="Entrada borrada.")

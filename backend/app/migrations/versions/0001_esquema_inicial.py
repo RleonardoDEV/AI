@@ -222,6 +222,35 @@ def upgrade() -> None:
         batch_op.create_index(batch_op.f("ix_alert_mute_tenant_id"), ["tenant_id"], unique=False)
 
     op.create_table(
+        "baseline",
+        sa.Column("project_id", sa.Uuid(), nullable=False),
+        sa.Column("name", sa.String(length=120), nullable=False),
+        sa.Column("taken_on", sa.Date(), nullable=False),
+        sa.Column("is_automatic", sa.Boolean(), nullable=False),
+        sa.Column("data", sa.JSON().with_variant(postgresql.JSONB(), "postgresql"), nullable=False),
+        sa.Column("created_by", sa.Uuid(), nullable=True),
+        sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
+        sa.Column("id", sa.Uuid(), nullable=False),
+        sa.Column("tenant_id", sa.Uuid(), nullable=False),
+        sa.ForeignKeyConstraint(
+            ["project_id"],
+            ["project.id"],
+            name=op.f("fk_baseline_project_id_project"),
+            ondelete="CASCADE",
+        ),
+        sa.ForeignKeyConstraint(
+            ["tenant_id"],
+            ["tenant.id"],
+            name=op.f("fk_baseline_tenant_id_tenant"),
+            ondelete="CASCADE",
+        ),
+        sa.PrimaryKeyConstraint("id", name=op.f("pk_baseline")),
+    )
+    with op.batch_alter_table("baseline", schema=None) as batch_op:
+        batch_op.create_index(batch_op.f("ix_baseline_project_id"), ["project_id"], unique=False)
+        batch_op.create_index(batch_op.f("ix_baseline_tenant_id"), ["tenant_id"], unique=False)
+
+    op.create_table(
         "budget_entry",
         sa.Column("item", sa.String(length=160), nullable=False),
         sa.Column("category", sa.String(length=80), nullable=True),
@@ -356,6 +385,39 @@ def upgrade() -> None:
         batch_op.create_index(batch_op.f("ix_document_tenant_id"), ["tenant_id"], unique=False)
 
     op.create_table(
+        "goal",
+        sa.Column("name", sa.String(length=160), nullable=False),
+        sa.Column("description", sa.Text(), nullable=True),
+        sa.Column("owner_id", sa.Uuid(), nullable=True),
+        sa.Column("starts_on", sa.Date(), nullable=False),
+        sa.Column("ends_on", sa.Date(), nullable=False),
+        sa.Column(
+            "scope", sa.JSON().with_variant(postgresql.JSONB(), "postgresql"), nullable=False
+        ),
+        sa.Column(
+            "results", sa.JSON().with_variant(postgresql.JSONB(), "postgresql"), nullable=False
+        ),
+        sa.Column("closed_at", sa.DateTime(timezone=True), nullable=True),
+        sa.Column("version", sa.Integer(), nullable=False),
+        sa.Column("id", sa.Uuid(), nullable=False),
+        sa.Column("tenant_id", sa.Uuid(), nullable=False),
+        sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
+        sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False),
+        sa.ForeignKeyConstraint(
+            ["owner_id"],
+            ["app_user.id"],
+            name=op.f("fk_goal_owner_id_app_user"),
+            ondelete="SET NULL",
+        ),
+        sa.ForeignKeyConstraint(
+            ["tenant_id"], ["tenant.id"], name=op.f("fk_goal_tenant_id_tenant"), ondelete="CASCADE"
+        ),
+        sa.PrimaryKeyConstraint("id", name=op.f("pk_goal")),
+    )
+    with op.batch_alter_table("goal", schema=None) as batch_op:
+        batch_op.create_index(batch_op.f("ix_goal_tenant_id"), ["tenant_id"], unique=False)
+
+    op.create_table(
         "ingestion_run",
         sa.Column("source", sa.String(length=40), nullable=False),
         sa.Column("filename", sa.String(length=240), nullable=False),
@@ -408,6 +470,83 @@ def upgrade() -> None:
     )
     with op.batch_alter_table("invitation", schema=None) as batch_op:
         batch_op.create_index(batch_op.f("ix_invitation_user_id"), ["user_id"], unique=False)
+
+    op.create_table(
+        "notification",
+        sa.Column("user_id", sa.Uuid(), nullable=False),
+        sa.Column("project_id", sa.Uuid(), nullable=True),
+        sa.Column("kind", sa.String(length=12), nullable=False),
+        sa.Column("title", sa.String(length=240), nullable=False),
+        sa.Column("body", sa.String(length=400), nullable=False),
+        sa.Column("link", sa.String(length=300), nullable=False),
+        sa.Column("actor", sa.String(length=120), nullable=True),
+        sa.Column("is_priority", sa.Boolean(), nullable=False),
+        sa.Column("group_key", sa.String(length=120), nullable=False),
+        sa.Column("count", sa.Integer(), nullable=False),
+        sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
+        sa.Column("read_at", sa.DateTime(timezone=True), nullable=True),
+        sa.Column("archived_at", sa.DateTime(timezone=True), nullable=True),
+        sa.Column("snoozed_until", sa.DateTime(timezone=True), nullable=True),
+        sa.Column("id", sa.Uuid(), nullable=False),
+        sa.Column("tenant_id", sa.Uuid(), nullable=False),
+        sa.ForeignKeyConstraint(
+            ["project_id"],
+            ["project.id"],
+            name=op.f("fk_notification_project_id_project"),
+            ondelete="CASCADE",
+        ),
+        sa.ForeignKeyConstraint(
+            ["tenant_id"],
+            ["tenant.id"],
+            name=op.f("fk_notification_tenant_id_tenant"),
+            ondelete="CASCADE",
+        ),
+        sa.ForeignKeyConstraint(
+            ["user_id"],
+            ["app_user.id"],
+            name=op.f("fk_notification_user_id_app_user"),
+            ondelete="CASCADE",
+        ),
+        sa.PrimaryKeyConstraint("id", name=op.f("pk_notification")),
+    )
+    with op.batch_alter_table("notification", schema=None) as batch_op:
+        batch_op.create_index(batch_op.f("ix_notification_tenant_id"), ["tenant_id"], unique=False)
+        batch_op.create_index(
+            "ix_notification_user_created", ["user_id", "created_at"], unique=False
+        )
+
+    op.create_table(
+        "personal_token",
+        sa.Column("user_id", sa.Uuid(), nullable=False),
+        sa.Column("kind", sa.String(length=12), nullable=False),
+        sa.Column("name", sa.String(length=80), nullable=False),
+        sa.Column("token_hash", sa.String(length=64), nullable=False),
+        sa.Column("hint", sa.String(length=8), nullable=False),
+        sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
+        sa.Column("last_used_at", sa.DateTime(timezone=True), nullable=True),
+        sa.Column("expires_at", sa.DateTime(timezone=True), nullable=True),
+        sa.Column("id", sa.Uuid(), nullable=False),
+        sa.Column("tenant_id", sa.Uuid(), nullable=False),
+        sa.ForeignKeyConstraint(
+            ["tenant_id"],
+            ["tenant.id"],
+            name=op.f("fk_personal_token_tenant_id_tenant"),
+            ondelete="CASCADE",
+        ),
+        sa.ForeignKeyConstraint(
+            ["user_id"],
+            ["app_user.id"],
+            name=op.f("fk_personal_token_user_id_app_user"),
+            ondelete="CASCADE",
+        ),
+        sa.PrimaryKeyConstraint("id", name=op.f("pk_personal_token")),
+        sa.UniqueConstraint("token_hash", name=op.f("uq_personal_token_token_hash")),
+    )
+    with op.batch_alter_table("personal_token", schema=None) as batch_op:
+        batch_op.create_index(
+            batch_op.f("ix_personal_token_tenant_id"), ["tenant_id"], unique=False
+        )
+        batch_op.create_index(batch_op.f("ix_personal_token_user_id"), ["user_id"], unique=False)
 
     op.create_table(
         "project_access",
@@ -638,6 +777,50 @@ def upgrade() -> None:
         batch_op.create_index(batch_op.f("ix_risk_tenant_id"), ["tenant_id"], unique=False)
 
     op.create_table(
+        "routine",
+        sa.Column("name", sa.String(length=120), nullable=False),
+        sa.Column("owner_id", sa.Uuid(), nullable=False),
+        sa.Column("project_id", sa.Uuid(), nullable=True),
+        sa.Column(
+            "trigger", sa.JSON().with_variant(postgresql.JSONB(), "postgresql"), nullable=False
+        ),
+        sa.Column(
+            "action", sa.JSON().with_variant(postgresql.JSONB(), "postgresql"), nullable=False
+        ),
+        sa.Column("is_enabled", sa.Boolean(), nullable=False),
+        sa.Column("seen", sa.JSON().with_variant(postgresql.JSONB(), "postgresql"), nullable=False),
+        sa.Column("next_run_at", sa.DateTime(timezone=True), nullable=True),
+        sa.Column("last_run_at", sa.DateTime(timezone=True), nullable=True),
+        sa.Column("id", sa.Uuid(), nullable=False),
+        sa.Column("tenant_id", sa.Uuid(), nullable=False),
+        sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
+        sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False),
+        sa.ForeignKeyConstraint(
+            ["owner_id"],
+            ["app_user.id"],
+            name=op.f("fk_routine_owner_id_app_user"),
+            ondelete="CASCADE",
+        ),
+        sa.ForeignKeyConstraint(
+            ["project_id"],
+            ["project.id"],
+            name=op.f("fk_routine_project_id_project"),
+            ondelete="CASCADE",
+        ),
+        sa.ForeignKeyConstraint(
+            ["tenant_id"],
+            ["tenant.id"],
+            name=op.f("fk_routine_tenant_id_tenant"),
+            ondelete="CASCADE",
+        ),
+        sa.PrimaryKeyConstraint("id", name=op.f("pk_routine")),
+    )
+    with op.batch_alter_table("routine", schema=None) as batch_op:
+        batch_op.create_index(batch_op.f("ix_routine_next_run_at"), ["next_run_at"], unique=False)
+        batch_op.create_index(batch_op.f("ix_routine_owner_id"), ["owner_id"], unique=False)
+        batch_op.create_index(batch_op.f("ix_routine_tenant_id"), ["tenant_id"], unique=False)
+
+    op.create_table(
         "task",
         sa.Column("key", sa.String(length=40), nullable=False),
         sa.Column("title", sa.String(length=240), nullable=False),
@@ -659,6 +842,9 @@ def upgrade() -> None:
         sa.Column("blocked_reason", sa.String(length=240), nullable=True),
         sa.Column(
             "depends_on", sa.JSON().with_variant(postgresql.JSONB(), "postgresql"), nullable=False
+        ),
+        sa.Column(
+            "checklist", sa.JSON().with_variant(postgresql.JSONB(), "postgresql"), nullable=False
         ),
         sa.Column("position", sa.Double(), nullable=False),
         sa.Column("project_id", sa.Uuid(), nullable=False),
@@ -735,6 +921,55 @@ def upgrade() -> None:
         batch_op.create_index(batch_op.f("ix_chat_message_tenant_id"), ["tenant_id"], unique=False)
 
     op.create_table(
+        "comment",
+        sa.Column("project_id", sa.Uuid(), nullable=True),
+        sa.Column("report_id", sa.Uuid(), nullable=True),
+        sa.Column("target", sa.String(length=12), nullable=False),
+        sa.Column("key", sa.String(length=40), nullable=False),
+        sa.Column("author_id", sa.Uuid(), nullable=True),
+        sa.Column("text", sa.Text(), nullable=False),
+        sa.Column(
+            "mentions", sa.JSON().with_variant(postgresql.JSONB(), "postgresql"), nullable=False
+        ),
+        sa.Column("edited_at", sa.DateTime(timezone=True), nullable=True),
+        sa.Column("id", sa.Uuid(), nullable=False),
+        sa.Column("tenant_id", sa.Uuid(), nullable=False),
+        sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
+        sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False),
+        sa.ForeignKeyConstraint(
+            ["author_id"],
+            ["app_user.id"],
+            name=op.f("fk_comment_author_id_app_user"),
+            ondelete="SET NULL",
+        ),
+        sa.ForeignKeyConstraint(
+            ["project_id"],
+            ["project.id"],
+            name=op.f("fk_comment_project_id_project"),
+            ondelete="CASCADE",
+        ),
+        sa.ForeignKeyConstraint(
+            ["report_id"],
+            ["report.id"],
+            name=op.f("fk_comment_report_id_report"),
+            ondelete="CASCADE",
+        ),
+        sa.ForeignKeyConstraint(
+            ["tenant_id"],
+            ["tenant.id"],
+            name=op.f("fk_comment_tenant_id_tenant"),
+            ondelete="CASCADE",
+        ),
+        sa.PrimaryKeyConstraint("id", name=op.f("pk_comment")),
+    )
+    with op.batch_alter_table("comment", schema=None) as batch_op:
+        batch_op.create_index(
+            "ix_comment_project_target", ["project_id", "target", "key"], unique=False
+        )
+        batch_op.create_index(batch_op.f("ix_comment_report_id"), ["report_id"], unique=False)
+        batch_op.create_index(batch_op.f("ix_comment_tenant_id"), ["tenant_id"], unique=False)
+
+    op.create_table(
         "document_chunk",
         sa.Column("document_id", sa.Uuid(), nullable=False),
         sa.Column("project_id", sa.Uuid(), nullable=False),
@@ -776,14 +1011,94 @@ def upgrade() -> None:
             batch_op.f("ix_document_chunk_tenant_id"), ["tenant_id"], unique=False
         )
 
+    op.create_table(
+        "report_share",
+        sa.Column("report_id", sa.Uuid(), nullable=False),
+        sa.Column("token_hash", sa.String(length=64), nullable=False),
+        sa.Column("code_hash", sa.String(length=255), nullable=True),
+        sa.Column("created_by", sa.Uuid(), nullable=False),
+        sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
+        sa.Column("expires_at", sa.DateTime(timezone=True), nullable=False),
+        sa.Column("views", sa.Integer(), nullable=False),
+        sa.Column("last_viewed_at", sa.DateTime(timezone=True), nullable=True),
+        sa.Column("id", sa.Uuid(), nullable=False),
+        sa.Column("tenant_id", sa.Uuid(), nullable=False),
+        sa.ForeignKeyConstraint(
+            ["created_by"],
+            ["app_user.id"],
+            name=op.f("fk_report_share_created_by_app_user"),
+            ondelete="CASCADE",
+        ),
+        sa.ForeignKeyConstraint(
+            ["report_id"],
+            ["report.id"],
+            name=op.f("fk_report_share_report_id_report"),
+            ondelete="CASCADE",
+        ),
+        sa.ForeignKeyConstraint(
+            ["tenant_id"],
+            ["tenant.id"],
+            name=op.f("fk_report_share_tenant_id_tenant"),
+            ondelete="CASCADE",
+        ),
+        sa.PrimaryKeyConstraint("id", name=op.f("pk_report_share")),
+        sa.UniqueConstraint("token_hash", name=op.f("uq_report_share_token_hash")),
+    )
+    with op.batch_alter_table("report_share", schema=None) as batch_op:
+        batch_op.create_index(batch_op.f("ix_report_share_report_id"), ["report_id"], unique=False)
+        batch_op.create_index(batch_op.f("ix_report_share_tenant_id"), ["tenant_id"], unique=False)
+
+    op.create_table(
+        "routine_run",
+        sa.Column("routine_id", sa.Uuid(), nullable=False),
+        sa.Column("status", sa.String(length=8), nullable=False),
+        sa.Column("summary", sa.String(length=400), nullable=False),
+        sa.Column("link", sa.String(length=300), nullable=True),
+        sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
+        sa.Column("id", sa.Uuid(), nullable=False),
+        sa.Column("tenant_id", sa.Uuid(), nullable=False),
+        sa.ForeignKeyConstraint(
+            ["routine_id"],
+            ["routine.id"],
+            name=op.f("fk_routine_run_routine_id_routine"),
+            ondelete="CASCADE",
+        ),
+        sa.ForeignKeyConstraint(
+            ["tenant_id"],
+            ["tenant.id"],
+            name=op.f("fk_routine_run_tenant_id_tenant"),
+            ondelete="CASCADE",
+        ),
+        sa.PrimaryKeyConstraint("id", name=op.f("pk_routine_run")),
+    )
+    with op.batch_alter_table("routine_run", schema=None) as batch_op:
+        batch_op.create_index(batch_op.f("ix_routine_run_routine_id"), ["routine_id"], unique=False)
+        batch_op.create_index(batch_op.f("ix_routine_run_tenant_id"), ["tenant_id"], unique=False)
+
 
 def downgrade() -> None:
+    with op.batch_alter_table("routine_run", schema=None) as batch_op:
+        batch_op.drop_index(batch_op.f("ix_routine_run_tenant_id"))
+        batch_op.drop_index(batch_op.f("ix_routine_run_routine_id"))
+
+    op.drop_table("routine_run")
+    with op.batch_alter_table("report_share", schema=None) as batch_op:
+        batch_op.drop_index(batch_op.f("ix_report_share_tenant_id"))
+        batch_op.drop_index(batch_op.f("ix_report_share_report_id"))
+
+    op.drop_table("report_share")
     with op.batch_alter_table("document_chunk", schema=None) as batch_op:
         batch_op.drop_index(batch_op.f("ix_document_chunk_tenant_id"))
         batch_op.drop_index(batch_op.f("ix_document_chunk_project_id"))
         batch_op.drop_index(batch_op.f("ix_document_chunk_document_id"))
 
     op.drop_table("document_chunk")
+    with op.batch_alter_table("comment", schema=None) as batch_op:
+        batch_op.drop_index(batch_op.f("ix_comment_tenant_id"))
+        batch_op.drop_index(batch_op.f("ix_comment_report_id"))
+        batch_op.drop_index("ix_comment_project_target")
+
+    op.drop_table("comment")
     with op.batch_alter_table("chat_message", schema=None) as batch_op:
         batch_op.drop_index(batch_op.f("ix_chat_message_tenant_id"))
         batch_op.drop_index(batch_op.f("ix_chat_message_conversation_id"))
@@ -798,6 +1113,12 @@ def downgrade() -> None:
         batch_op.drop_index(batch_op.f("ix_task_project_id"))
 
     op.drop_table("task")
+    with op.batch_alter_table("routine", schema=None) as batch_op:
+        batch_op.drop_index(batch_op.f("ix_routine_tenant_id"))
+        batch_op.drop_index(batch_op.f("ix_routine_owner_id"))
+        batch_op.drop_index(batch_op.f("ix_routine_next_run_at"))
+
+    op.drop_table("routine")
     with op.batch_alter_table("risk", schema=None) as batch_op:
         batch_op.drop_index(batch_op.f("ix_risk_tenant_id"))
         batch_op.drop_index(batch_op.f("ix_risk_project_id"))
@@ -828,6 +1149,16 @@ def downgrade() -> None:
         batch_op.drop_index(batch_op.f("ix_project_access_tenant_id"))
 
     op.drop_table("project_access")
+    with op.batch_alter_table("personal_token", schema=None) as batch_op:
+        batch_op.drop_index(batch_op.f("ix_personal_token_user_id"))
+        batch_op.drop_index(batch_op.f("ix_personal_token_tenant_id"))
+
+    op.drop_table("personal_token")
+    with op.batch_alter_table("notification", schema=None) as batch_op:
+        batch_op.drop_index("ix_notification_user_created")
+        batch_op.drop_index(batch_op.f("ix_notification_tenant_id"))
+
+    op.drop_table("notification")
     with op.batch_alter_table("invitation", schema=None) as batch_op:
         batch_op.drop_index(batch_op.f("ix_invitation_user_id"))
 
@@ -837,6 +1168,10 @@ def downgrade() -> None:
         batch_op.drop_index(batch_op.f("ix_ingestion_run_project_id"))
 
     op.drop_table("ingestion_run")
+    with op.batch_alter_table("goal", schema=None) as batch_op:
+        batch_op.drop_index(batch_op.f("ix_goal_tenant_id"))
+
+    op.drop_table("goal")
     with op.batch_alter_table("document", schema=None) as batch_op:
         batch_op.drop_index(batch_op.f("ix_document_tenant_id"))
         batch_op.drop_index(batch_op.f("ix_document_project_id"))
@@ -856,6 +1191,11 @@ def downgrade() -> None:
         batch_op.drop_index(batch_op.f("ix_budget_entry_project_id"))
 
     op.drop_table("budget_entry")
+    with op.batch_alter_table("baseline", schema=None) as batch_op:
+        batch_op.drop_index(batch_op.f("ix_baseline_tenant_id"))
+        batch_op.drop_index(batch_op.f("ix_baseline_project_id"))
+
+    op.drop_table("baseline")
     with op.batch_alter_table("alert_mute", schema=None) as batch_op:
         batch_op.drop_index(batch_op.f("ix_alert_mute_tenant_id"))
 

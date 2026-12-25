@@ -103,14 +103,15 @@ def apply_signals(
     muted: Collection[str] = (),
     week: str,
     now: dt.datetime,
-) -> tuple[list[Alert], int]:
+) -> tuple[list[Alert], list[Alert]]:
     """Aplica las señales de la semana a las alertas vivas (la última de cada regla).
 
-    Devuelve las alertas nuevas y cuántas son nuevas o suben de gravedad.
+    Devuelve las alertas nuevas y las que merecen un aviso: las nuevas y las que suben
+    de gravedad.
     """
     cooldown = dt.timedelta(days=int(load_config()["cooldown_days"]))
     created: list[Alert] = []
-    escalated = 0
+    escalated: list[Alert] = []
     for rule in warning_rules():
         signal, last = signals.get(rule.id), live.get(rule.id)
         if signal is None:
@@ -126,7 +127,7 @@ def apply_signals(
                 _refresh(last, signal, project.currency)
                 last.status = AlertStatus.ACTIVE
                 add_history(last, "escalated", now, by="Sistema")
-                escalated += 1
+                escalated.append(last)
             continue
         if last is not None and now - last.created_at < cooldown and not rises:
             continue
@@ -144,7 +145,7 @@ def apply_signals(
         )
         _refresh(alert, signal, project.currency)
         created.append(alert)
-    return created, len(created) + escalated
+    return created, [*created, *escalated]
 
 
 async def evaluate_alerts(
@@ -153,8 +154,8 @@ async def evaluate_alerts(
     analysis: ProjectAnalysis,
     history: Sequence[ProjectSnapshot],
     today: dt.date,
-) -> int:
-    """Actualiza las alertas del proyecto. Devuelve cuántas son nuevas o suben."""
+) -> list[Alert]:
+    """Actualiza las alertas del proyecto. Devuelve las nuevas y las que suben."""
     week = iso_week(today)
     points = [(s.iso_week, s.metrics) for s in history if s.iso_week != week]
     signals = {s.rule.id: s for s in detect_warnings([*points, (week, analysis.metrics)])}
@@ -173,8 +174,8 @@ async def evaluate_alerts(
             )
         )
     )
-    created, changed = apply_signals(
+    created, raised = apply_signals(
         project, analysis, signals, latest, muted=muted, week=week, now=utcnow()
     )
     db.add_all(created)
-    return changed
+    return raised

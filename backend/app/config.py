@@ -52,6 +52,9 @@ class Settings(BaseSettings):
     cors_origins: str = f"http://localhost:5173 {_NATIVE_ORIGINS}"
     # Carpeta con el cliente web compilado. Si existe, la API lo sirve.
     web_dist: str = ""
+    # Dirección con la que se llega desde fuera, para los enlaces que se copian
+    # (calendario, informes compartidos). Sin valor, la de cada petición.
+    public_url: str = ""
 
     # ── Microsoft Entra ID ────────────────────────────────────────────
     azure_tenant_id: str = ""
@@ -86,6 +89,8 @@ class Settings(BaseSettings):
     audit_retention_days: int = 365
     conversation_retention_days: int = 90
     chunk_retention_days: int = 180
+    # Avisos de la bandeja y registro de ejecuciones de las rutinas.
+    notice_retention_days: int = 90
     max_evidence_per_answer: int = Field(default=12, ge=1, le=50)
 
     # Si la proporción de filas en cuarentena supera este umbral, el Health
@@ -126,6 +131,14 @@ class Settings(BaseSettings):
     def microsoft_configured(self) -> bool:
         """True si hay credenciales suficientes para hablar con Entra ID/Graph."""
         return bool(self.azure_tenant_id and self.azure_api_client_id)
+
+    @field_validator("public_url")
+    @classmethod
+    def _plain_origin(cls, v: str) -> str:
+        v = v.strip().rstrip("/")
+        if v and not v.startswith(("https://", "http://")):
+            raise ValueError("PUBLIC_URL es una dirección completa: https://proyectos.ejemplo.com")
+        return v
 
     @field_validator("graph_scopes")
     @classmethod

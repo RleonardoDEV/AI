@@ -22,6 +22,8 @@ class Event:
 
     kind: str
     project_id: uuid.UUID | None = None
+    # Solo para esta persona. Vacío = para todo el espacio.
+    user_id: uuid.UUID | None = None
 
 
 class EventBus:

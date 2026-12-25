@@ -15,14 +15,19 @@ from app.models import (
     Conversation,
     Document,
     Invitation,
+    Notification,
+    PersonalToken,
     Project,
     ProjectStatus,
+    ReportShare,
+    RoutineRun,
     Tenant,
     UserSession,
     utcnow,
 )
 from app.services.alerts import evaluate_alerts
 from app.services.events import Event
+from app.services.inbox import announce_alerts, flush_notices
 from app.services.projects import analyze_projects
 from app.services.snapshots import ensure_snapshot, load_history
 
@@ -54,9 +59,12 @@ async def _refresh_tenant(context: AppContext, tenant_id: object) -> None:
                 # Un proyecto vacío no tiene nada que recordar todavía.
                 continue
             await ensure_snapshot(db, project, analysis, today)
-            if await evaluate_alerts(db, project, analysis, history[project.id], today):
+            raised = await evaluate_alerts(db, project, analysis, history[project.id], today)
+            if raised:
                 changed.append(project.id)
+                await announce_alerts(db, project, raised)
         await db.commit()
+        flush_notices(context, db, tenant.id)
     for project_id in changed:
         context.events.publish(tenant.id, Event("alerts", project_id))
 
@@ -66,10 +74,14 @@ async def _purge(context: AppContext) -> None:
     async with context.db.sessions() as db:
         await db.execute(delete(UserSession).where(UserSession.expires_at < now))
         await db.execute(delete(Invitation).where(Invitation.expires_at < now))
+        await db.execute(delete(PersonalToken).where(PersonalToken.expires_at < now))
+        await db.execute(delete(ReportShare).where(ReportShare.expires_at < now))
         for model, column, days in (
             (AuditLog, AuditLog.created_at, settings.audit_retention_days),
             (Conversation, Conversation.updated_at, settings.conversation_retention_days),
             (Document, Document.updated_at, settings.chunk_retention_days),
+            (Notification, Notification.created_at, settings.notice_retention_days),
+            (RoutineRun, RoutineRun.created_at, settings.notice_retention_days),
         ):
             await db.execute(delete(model).where(column < now - dt.timedelta(days=days)))
         await purge_demos(db)

@@ -113,6 +113,7 @@ _FIELDS = {
     "blocked_since": "Bloqueada desde",
     "blocked_reason": "Motivo del bloqueo",
     "depends_on": "Depende de",
+    "checklist": "Lista de comprobación",
     "milestone": "Hito",
     "critical": "Crítica",
     "category": "Categoría",
@@ -156,7 +157,8 @@ def _readable(name: str, value: Any, currency: str) -> str:
         case int() | float():
             return fmt.quantity(float(value), _UNITS.get(name, "number"), currency)
         case list():
-            return ", ".join(str(v) for v in value) or "Ninguna"
+            texts = (v["text"] if isinstance(v, dict) else str(v) for v in value)
+            return ", ".join(texts) or "Ninguna"
         case str():
             return value
         case _:

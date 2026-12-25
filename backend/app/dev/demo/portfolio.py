@@ -105,7 +105,17 @@ PORTAL = Story(
         ("E4", "Auditoría de seguridad", "Pruebas", TOMAS, 6, 18, "E1", CRITICAL),
         ("F1", "Formación a oficinas", "Lanzamiento", LUCIA, 7, 30, "E1"),
         ("F2", "Piloto con 500 clientes", "Lanzamiento", LUCIA, 8, 34, "E4 D4", CRITICAL),
-        milestone("H4", "Salida a producción", "Lanzamiento", "F1 F2 E2 E3"),
+        (
+            "F3",
+            "Plan de comunicación a clientes",
+            "Lanzamiento",
+            CARMEN,
+            17,
+            26,
+            "H2",
+            {"pace": 1.6},
+        ),
+        milestone("H4", "Salida a producción", "Lanzamiento", "F1 F2 F3 E2 E3"),
     ),
     team=(
         Member(CARMEN, "Dirección de proyecto", 60),
@@ -606,7 +616,8 @@ ERP = Story(
         ("D1", "Pruebas integradas", "Validación", OLGA, 10, 42, "H2", CRITICAL),
         ("D2", "Cierre contable en paralelo", "Validación", ELENA, 10, 80, "D1", CRITICAL),
         ("D3", "Formación de usuarios clave", "Validación", MATEO, 7, 50, "D1"),
-        milestone("H3", "Arranque", "Validación", "D2 D3 C3"),
+        ("D4", "Plan de arranque por sociedad", "Validación", CARMEN, 9, 22, "B3"),
+        milestone("H3", "Arranque", "Validación", "D2 D3 D4 C3"),
     ),
     team=(
         Member(CARMEN, "Dirección de proyecto", 40),

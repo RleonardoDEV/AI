@@ -11,6 +11,8 @@ from pathlib import Path
 from fastapi import FastAPI, Request
 from fastapi.responses import FileResponse, JSONResponse, Response
 
+from app.config import Settings
+
 _SECURITY = {
     "X-Content-Type-Options": "nosniff",
     "Referrer-Policy": "same-origin",
@@ -24,6 +26,11 @@ _SECURITY = {
         "form-action 'self'; frame-ancestors 'none'"
     ),
 }
+
+
+def public_origin(request: Request, settings: Settings) -> str:
+    """Dirección que se escribe en un enlace que sale de la aplicación."""
+    return settings.public_url or str(request.base_url).rstrip("/")
 
 
 def _headers(path: Path, root: Path) -> dict[str, str]:

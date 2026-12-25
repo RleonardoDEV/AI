@@ -33,6 +33,7 @@ from app.models import (
     Alert,
     AlertStatus,
     AppUser,
+    NoticeKind,
     Project,
     ProjectAccess,
     ProjectRole,
@@ -46,6 +47,7 @@ from app.schemas.domain import HealthDimension, HealthStatus
 from app.schemas.inputs import RiskIn, TaskIn
 from app.services import audit
 from app.services.events import Event
+from app.services.inbox import Notice, flush_notices, notify
 from app.services.kpis import current_metrics, has_mixed_currency
 from app.services.mutations import commit_change, editable_project, new_plan
 from app.services.projects import analyze_projects
@@ -191,6 +193,13 @@ class MemberOut(ApiModel):
 
 class MemberIn(Input):
     role: ProjectRole = ProjectRole.EDITOR
+
+
+_ROLE_SUMMARY = {
+    ProjectRole.OWNER: "Puedes cambiarlo todo y decidir quién más entra.",
+    ProjectRole.EDITOR: "Puedes ver y cambiar el plan, los riesgos y el presupuesto.",
+    ProjectRole.VIEWER: "Puedes verlo y comentar.",
+}
 
 
 def _code_from(name: str) -> str:
@@ -508,7 +517,12 @@ async def list_members(project_id: uuid.UUID, principal: CurrentUser, db: Db) ->
 
 @router.put("/projects/{project_id}/members/{user_id}")
 async def set_member(
-    project_id: uuid.UUID, user_id: uuid.UUID, body: MemberIn, principal: Writer, db: Db
+    project_id: uuid.UUID,
+    user_id: uuid.UUID,
+    body: MemberIn,
+    principal: Writer,
+    context: Ctx,
+    db: Db,
 ) -> MemberOut:
     project = await _owned_project(db, principal, project_id)
     user = await db.scalar(
@@ -520,6 +534,19 @@ async def set_member(
     if access is None:
         access = ProjectAccess(tenant_id=project.tenant_id, project_id=project.id, user_id=user.id)
         db.add(access)
+        await notify(
+            db,
+            project.tenant_id,
+            {user.id} - {principal.user.id},
+            Notice(
+                kind=NoticeKind.ACCESS,
+                title=f"{principal.user.name} te ha dado acceso a «{project.name}»",
+                body=_ROLE_SUMMARY[body.role],
+                link=f"/projects/{project.id}",
+                project_id=project.id,
+                actor=principal.user.name,
+            ),
+        )
     access.role = body.role
     audit.record(
         db,
@@ -531,6 +558,7 @@ async def set_member(
         role=body.role.value,
     )
     await db.commit()
+    flush_notices(context, db, principal.tenant.id)
     return MemberOut(user_id=user.id, name=user.name, email=user.email, role=body.role)
 
 

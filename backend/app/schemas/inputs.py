@@ -34,6 +34,11 @@ class Input(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
 
+class CheckItem(Input):
+    text: Annotated[str, StringConstraints(min_length=1, max_length=240)]
+    done: bool = False
+
+
 class TaskFields(Input):
     description: LongText | None = None
     phase: Label | None = None
@@ -57,6 +62,7 @@ class TaskIn(TaskFields):
     milestone: bool = False
     critical: bool = False
     depends_on: list[Key] = Field(default_factory=list, max_length=50)
+    checklist: list[CheckItem] = Field(default_factory=list, max_length=50)
 
 
 class TaskPatch(TaskFields):
@@ -65,6 +71,7 @@ class TaskPatch(TaskFields):
     milestone: bool | None = None
     critical: bool | None = None
     depends_on: list[Key] | None = Field(default=None, max_length=50)
+    checklist: list[CheckItem] | None = Field(default=None, max_length=50)
     position: float | None = None
 
 

@@ -12,19 +12,29 @@ import uuid
 from collections.abc import Collection, Iterable, Mapping, Sequence
 from typing import Any, TypeVar
 
-from sqlalchemy import func, select, update
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.deps import Principal
 from app.authz.projects import require_project
 from app.context import AppContext
 from app.errors import ConflictError, InvalidError, NotFoundError
-from app.models import Project, RegisterItem, Resource, Risk, Task, utcnow
+from app.models import (
+    Comment,
+    CommentTarget,
+    Project,
+    RegisterItem,
+    Resource,
+    Risk,
+    Task,
+    utcnow,
+)
 from app.models.project import new_revision
 from app.schemas.domain import RegisterKind, RegisterStatus, TaskStatus
 from app.schemas.inputs import TaskIn
 from app.services import audit
 from app.services.events import Event
+from app.services.inbox import flush_notices
 
 M = TypeVar("M")
 
@@ -65,6 +75,7 @@ async def commit_change(
     )
     await db.commit()
     context.events.publish(principal.tenant.id, Event("project", project.id))
+    flush_notices(context, db, principal.tenant.id)
 
 
 async def child(db: AsyncSession, model: type[M], project: Project, item_id: uuid.UUID) -> M:
@@ -223,6 +234,17 @@ def new_plan(project: Project, plan: Sequence[TaskIn], today: dt.date) -> list[T
 async def next_position(db: AsyncSession, project_id: uuid.UUID) -> float:
     top = await db.scalar(select(func.max(Task.position)).where(Task.project_id == project_id))
     return (top or 0.0) + 1.0
+
+
+async def forget_comments(
+    db: AsyncSession, project: Project, target: CommentTarget, key: str
+) -> None:
+    """La conversación se va con su elemento: el código puede volver a usarse."""
+    await db.execute(
+        delete(Comment).where(
+            Comment.project_id == project.id, Comment.target == target, Comment.key == key
+        )
+    )
 
 
 async def forget_dependency(db: AsyncSession, project: Project, key: str) -> None:

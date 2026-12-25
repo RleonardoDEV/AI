@@ -1,6 +1,15 @@
 """Modelos ORM. Importar este paquete registra todas las tablas."""
 
 from app.models.base import Base, utcnow
+from app.models.collab import (
+    Comment,
+    CommentTarget,
+    NoticeKind,
+    Notification,
+    PersonalToken,
+    ReportShare,
+    TokenKind,
+)
 from app.models.identity import (
     AppUser,
     AuditLog,
@@ -25,6 +34,7 @@ from app.models.insight import (
     Report,
     ReportStatus,
 )
+from app.models.planning import Baseline, Goal, Routine, RoutineRun, RunStatus
 from app.models.project import (
     BudgetEntry,
     IngestionRun,
@@ -43,15 +53,22 @@ __all__ = [
     "AppUser",
     "AuditLog",
     "Base",
+    "Baseline",
     "BudgetEntry",
     "ChatMessage",
+    "Comment",
+    "CommentTarget",
     "Conversation",
     "Dashboard",
     "Document",
     "DocumentChunk",
+    "Goal",
     "IngestionRun",
     "Invitation",
     "KpiDefinition",
+    "NoticeKind",
+    "Notification",
+    "PersonalToken",
     "Project",
     "ProjectAccess",
     "ProjectRole",
@@ -59,11 +76,16 @@ __all__ = [
     "ProjectStatus",
     "RegisterItem",
     "Report",
+    "ReportShare",
     "ReportStatus",
     "Resource",
     "Risk",
+    "Routine",
+    "RoutineRun",
+    "RunStatus",
     "Task",
     "Tenant",
+    "TokenKind",
     "UserRole",
     "UserSession",
     "utcnow",

@@ -86,6 +86,8 @@ class Task(_ProjectChild, Base):
     # Claves de otras tareas del mismo proyecto. Puede contener referencias que
     # no existen (llegan así en Excel): el planificador las reporta.
     depends_on: Mapped[list[Any]] = mapped_column(default=list)
+    # [{"text": "...", "done": false}]: pasos que no merecen ser una tarea.
+    checklist: Mapped[list[Any]] = mapped_column(default=list)
     position: Mapped[float] = mapped_column(default=0.0)
 
 

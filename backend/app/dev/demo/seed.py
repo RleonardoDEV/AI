@@ -21,8 +21,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.context import AppContext
 from app.dev.demo.papers import PAPERS, Paper
-from app.dev.demo.portfolio import STORIES
+from app.dev.demo.portfolio import CARMEN, STORIES
 from app.dev.demo.story import Story, Timeline
+from app.dev.demo.talk import AUTHORS, add_talk
 from app.ingestion.documents.extract import kind_of, read_document
 from app.intelligence.analysis import ProjectAnalysis, analyze
 from app.intelligence.evidence import APP_SOURCES
@@ -52,11 +53,14 @@ from app.models import (
 from app.schemas.domain import TaskStatus
 from app.services.alerts import LIVE_STATUSES, add_history, apply_signals
 from app.services.dashboards import starter_dashboards
+from app.services.inbox import announce_alerts
 from app.services.projects import budget_row, register_row, resource_row, risk_row, task_row
 from app.services.snapshots import build_snapshot, iso_week
 from app.services.workspace import WorkspaceSettings
 
 DEMO_TTL = dt.timedelta(hours=24)
+# Con qué persona del guion se entra: dirige los dos proyectos que peor van.
+VISITOR = CARMEN
 # Tope de copias vivas: al superarlo se retiran las más antiguas.
 MAX_DEMOS = 60
 _WEEKS = 13
@@ -144,9 +148,9 @@ def _replay_alerts(
     for index, (day, analysis) in enumerate(past):
         live = {a.rule_id: a for a in alerts if a.status in LIVE_STATUSES}
         signals = {s.rule.id: s for s in detect_warnings(points[: index + 1])}
-        created, _ = apply_signals(
-            project, analysis, signals, live, week=iso_week(day), now=_at(day)
-        )
+        # La última foto es la de hoy, que puede abrirse de madrugada.
+        now = min(_at(day), utcnow())
+        created, _ = apply_signals(project, analysis, signals, live, week=iso_week(day), now=now)
         alerts.extend(created)
         for alert in alerts:
             # Quien dirige el proyecto se da por enterado de lo que no es crítico.
@@ -289,20 +293,37 @@ def _activity(project: DemoProject, today: dt.date) -> list[dict[str, Any]]:
     ]
 
 
-async def _insert_team(db: AsyncSession, tenant: Tenant) -> dict[str, uuid.UUID]:
-    """Cuentas de quienes dirigen los proyectos, para que haya con quién compartir."""
-    ids: dict[str, uuid.UUID] = {}
-    for name in dict.fromkeys(s.manager for s in STORIES):
-        user = AppUser(
+async def _insert_people(db: AsyncSession, tenant: Tenant) -> dict[str, AppUser]:
+    """Cuentas de quienes dirigen los proyectos y de quienes los comentan.
+
+    La visita entra como una de ellas: así «Mi trabajo» y la bandeja tienen contenido.
+    """
+    names = dict.fromkeys([VISITOR, *(s.manager for s in STORIES), *AUTHORS])
+    people = {
+        name: AppUser(
             tenant_id=tenant.id,
-            email=f"persona{len(ids) + 1}@{tenant.id.hex[:12]}.demo.invalid",
+            email=f"persona{number}@{tenant.id.hex[:12]}.demo.invalid",
             name=name,
-            role=UserRole.MEMBER,
+            role=UserRole.ADMIN if name == VISITOR else UserRole.MEMBER,
         )
-        db.add(user)
-        await db.flush()
-        ids[name] = user.id
-    return ids
+        for number, name in enumerate(names, start=1)
+    }
+    db.add_all(people.values())
+    await db.flush()
+    return people
+
+
+def _access(story: Story, people: Mapping[str, AppUser]) -> list[dict[str, Any]]:
+    """Quien dirige es responsable; el resto del equipo con cuenta puede editar."""
+    team = dict.fromkeys([story.manager, *(m.name for m in story.team)])
+    return [
+        {
+            "user_id": people[name].id,
+            "role": ProjectRole.OWNER if name == story.manager else ProjectRole.EDITOR,
+        }
+        for name in team
+        if name in people
+    ]
 
 
 async def create_demo(context: AppContext, db: AsyncSession) -> tuple[Tenant, AppUser]:
@@ -314,28 +335,19 @@ async def create_demo(context: AppContext, db: AsyncSession) -> tuple[Tenant, Ap
     tenant = Tenant(name="Consultora Horizonte", is_demo=True, settings=WorkspaceSettings().dump())
     db.add(tenant)
     await db.flush()
-    visitor = AppUser(
-        tenant_id=tenant.id,
-        email=f"visita@{tenant.id.hex[:12]}.demo.invalid",
-        name="Visita",
-        role=UserRole.ADMIN,
-    )
-    db.add(visitor)
-    managers = await _insert_team(db, tenant)
+    people = await _insert_people(db, tenant)
+    visitor = people[VISITOR]
     owned = {"tenant_id": tenant.id}
-    await db.flush()
     db.add_all(KpiDefinition(**owned, **kpi, created_by=visitor.id) for kpi in _CUSTOM_KPIS)
     db.add_all(starter_dashboards(tenant, visitor.id))
 
-    for item in projects:
+    created: dict[str, Project] = {}
+    for story, item in zip(STORIES, projects, strict=True):
         project = Project(**owned, **item.fields)
         db.add(project)
         await db.flush()
-        manager = managers[item.fields["manager"]]
-        db.add(
-            ProjectAccess(**owned, project_id=project.id, user_id=manager, role=ProjectRole.OWNER)
-        )
-        await db.flush()
+        created[story.code] = project
+        manager = people[story.manager].id
         linked = {**owned, "project_id": project.id}
         activity = [{**row, "user_id": manager} for row in _activity(item, today)]
         papers = [
@@ -343,6 +355,7 @@ async def create_demo(context: AppContext, db: AsyncSession) -> tuple[Tenant, Ap
             for fields, chunks in item.documents
         ]
         blocks: list[tuple[Any, list[dict[str, Any]]]] = [
+            (ProjectAccess, _access(story, people)),
             *((model, item.children[name]) for name, model in _CHILDREN),
             (ProjectSnapshot, item.snapshots),
             (Alert, item.alerts),
@@ -358,7 +371,20 @@ async def create_demo(context: AppContext, db: AsyncSession) -> tuple[Tenant, Ap
                 await db.execute(insert(model), [{**row, **linked} for row in rows])
         # Entre proyectos se cede el turno: son cientos de filas seguidas.
         await asyncio.sleep(0)
+    await _announce_alerts(db, created)
+    await add_talk(db, created, people, today)
     return tenant, visitor
+
+
+async def _announce_alerts(db: AsyncSession, projects: Mapping[str, Project]) -> None:
+    """Deja en cada bandeja las alertas que siguen sin atender."""
+    for project in projects.values():
+        rows = await db.scalars(
+            select(Alert)
+            .where(Alert.project_id == project.id, Alert.status == AlertStatus.ACTIVE)
+            .order_by(Alert.created_at)
+        )
+        await announce_alerts(db, project, rows.all(), dated=True)
 
 
 async def purge_demos(db: AsyncSession, *, keep: int = MAX_DEMOS) -> int:

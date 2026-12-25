@@ -500,6 +500,37 @@ def _span(r: Reading, chosen: str | None) -> int | None:
     return min(180, days) if days else None
 
 
+_KINDS = (
+    ("decision", r"decision\w*|decidir"),
+    ("issue", r"incidencias?"),
+    ("change", r"cambios?"),
+    ("risk", r"riesgos?"),
+    ("task", r"tareas?"),
+)
+
+
+def _mine(r: Reading) -> Plan | None:
+    """«¿Qué tengo pendiente?», «mis tareas», «¿por dónde empiezo?»."""
+    if r.people:
+        return None
+    is_mine = r.has(
+        r"mi trabajo|mis (?:tareas|pendientes|decisiones|riesgos|incidencias|asuntos|cambios)|"
+        r"mi (?:dia|agenda|resumen del dia|lista)|me toca|me tocan|a mi nombre|asignad[oa]s? a mi|"
+        r"por donde empiezo|que hago(?: hoy| ahora)?|(?:que )?tengo que hacer|debo hacer"
+    )
+    if not is_mine and not (
+        r.has(r"tengo")
+        and r.has(r"pendientes?|vencid[oa]s?|hoy|semana|tareas?|decision\w*|incidencias?|riesgos?")
+    ):
+        return None
+    kind = next((name for name, pattern in _KINDS if r.has(pattern)), "all")
+    scope = r.scope if r.is_named else {}
+    return Plan(
+        (Step("get_my_work", {**scope, "kind": kind}),),
+        ("¿Qué es lo más urgente?", "¿Qué ha cambiado esta semana?"),
+    )
+
+
 def _tasks(r: Reading) -> Plan | None:
     filters = (
         ("blocked", r"bloquead[oa]s?|bloqueos?|parad[oa]s?|atascad[oa]s?"),
@@ -765,6 +796,7 @@ _RULES: tuple[Callable[[Reading], Plan | None], ...] = (
     _similar,
     _alerts,
     _milestones,
+    _mine,
     _risks,
     _tasks,
     _changes,
