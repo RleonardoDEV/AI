@@ -55,9 +55,11 @@ class Goal(IdMixin, TenantMixin, TimestampMixin, Base):
     )
     starts_on: Mapped[dt.date] = mapped_column(Date)
     ends_on: Mapped[dt.date] = mapped_column(Date)
-    # Proyectos con los que se calcula. Quien no los ve todos no ve el objetivo.
+    created_by: Mapped[uuid.UUID | None]
+    # Proyectos con los que se calcula; vacío = toda la cartera, también la que venga.
+    # Quien no los ve todos no ve el objetivo.
     scope: Mapped[list[Any]] = mapped_column(default=list)
-    # [{id, name, kpi | null, unit, start, target, value | null}]
+    # Lista de `KeyResult`, en el orden en que se enseñan.
     results: Mapped[list[Any]] = mapped_column(default=list)
     closed_at: Mapped[dt.datetime | None]
     version: Mapped[int] = mapped_column(default=1)

@@ -780,6 +780,16 @@ def _changes(r: Reading) -> Plan | None:
     )
 
 
+def _goals(r: Reading) -> Plan | None:
+    # «El objetivo del SPI» es otra cosa: el valor que ese KPI debería tener.
+    if not r.has(r"okrs?|objetivos|resultados? clave") or r.has(r"kpis?|indicador\w*|metricas?"):
+        return None
+    return Plan(
+        (Step("get_goals", r.scope),),
+        ("¿Qué es lo más urgente?", "¿Cómo ha evolucionado la probabilidad de retraso?"),
+    )
+
+
 def _milestones(r: Reading) -> Plan | None:
     if not r.has(r"hitos?"):
         return None
@@ -856,6 +866,7 @@ _RULES: tuple[Callable[[Reading], Plan | None], ...] = (
     _simulate,
     _replan,
     _baseline,
+    _goals,
     _chart,
     _trend,
     _similar,

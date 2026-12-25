@@ -1,0 +1,6 @@
+# Cuándo un resultado clave va por detrás.
+#
+# Se compara lo avanzado con lo que tocaría a ritmo constante. `behind` son los puntos
+# que faltan: a mitad del plazo se espera un 50 %, y un 35 % va 15 puntos por detrás.
+version: "1.0.0"
+behind: {yellow: 10, orange: 20, red: 35}

@@ -48,6 +48,7 @@ EXPOSED = {
     "get_attention": "Qué merece atención",
     "get_delay_prediction": "Pronóstico de retraso",
     "get_finance": "Presupuesto y valor ganado",
+    "get_goals": "Objetivos",
     "get_kpis": "KPIs",
     "get_metric_trend": "Evolución de un indicador",
     "get_my_work": "Mi trabajo",

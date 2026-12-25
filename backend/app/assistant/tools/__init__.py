@@ -3,6 +3,7 @@
 from app.assistant.tools import (
     actions,
     figures,
+    goals,
     knowledge,
     personal,
     plan,
@@ -14,6 +15,7 @@ from app.assistant.tools import (
 __all__ = [
     "actions",
     "figures",
+    "goals",
     "knowledge",
     "personal",
     "plan",

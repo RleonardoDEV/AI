@@ -7,7 +7,6 @@ import re
 import unicodedata
 import uuid
 from collections.abc import Sequence
-from dataclasses import dataclass
 
 from pydantic import TypeAdapter
 from sqlalchemy import select
@@ -15,10 +14,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import defer
 
 from app.auth.deps import Principal
-from app.authz.projects import list_projects, visible_projects
+from app.authz.access import DataAccess
+from app.authz.projects import list_projects
 from app.context import AppContext
 from app.errors import ConflictError, ForbiddenError, InvalidError, NotFoundError
-from app.models import Project, ProjectAccess, ProjectRole, Report, ReportStatus
+from app.models import Project, Report, ReportStatus
 from app.reports.blocks import Block, Scope, StatementsBlock, TextBlock
 from app.reports.build import Builder
 from app.reports.templates import report_templates
@@ -51,38 +51,10 @@ def write_blocks(report: Report, blocks: Sequence[Block]) -> None:
     report.excerpt = _excerpt(blocks)
 
 
-@dataclass(frozen=True, slots=True)
-class ReportAccess:
-    """Permisos sobre informes, resueltos una vez por petición.
+class ReportAccess(DataAccess):
+    """Permisos sobre informes, que llevan dentro los datos de sus proyectos."""
 
-    Un informe lleva dentro los datos de sus proyectos: solo lo abre quien puede
-    verlos todos. Retirar el acceso a uno cierra también sus informes.
-    """
-
-    principal: Principal
-    visible: frozenset[uuid.UUID]
-    editable: frozenset[uuid.UUID]
-    existing: frozenset[uuid.UUID]
-
-    @classmethod
-    async def load(cls, db: AsyncSession, principal: Principal) -> ReportAccess:
-        existing = frozenset(
-            await db.scalars(select(Project.id).where(Project.tenant_id == principal.tenant.id))
-        )
-        if principal.is_admin:
-            return cls(principal, existing, existing, existing)
-        mine = visible_projects(principal).with_only_columns(Project.id)
-        editable = select(ProjectAccess.project_id).where(
-            ProjectAccess.user_id == principal.user.id,
-            ProjectAccess.tenant_id == principal.tenant.id,
-            ProjectAccess.role.in_((ProjectRole.OWNER, ProjectRole.EDITOR)),
-        )
-        return cls(
-            principal,
-            frozenset(await db.scalars(mine)),
-            frozenset(await db.scalars(editable)),
-            existing,
-        )
+    __slots__ = ()
 
     def can_see(self, report: Report) -> bool:
         hidden = {uuid.UUID(str(i)) for i in report.scope} - self.visible

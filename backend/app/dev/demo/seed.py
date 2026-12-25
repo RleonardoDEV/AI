@@ -20,6 +20,7 @@ from sqlalchemy import delete, insert, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.context import AppContext
+from app.dev.demo.goals import add_goals
 from app.dev.demo.papers import PAPERS, Paper
 from app.dev.demo.portfolio import CARMEN, STORIES
 from app.dev.demo.routines import add_routines
@@ -412,6 +413,7 @@ async def create_demo(context: AppContext, db: AsyncSession) -> tuple[Tenant, Ap
     children = {s.code: item.children for s, item in zip(STORIES, projects, strict=True)}
     await add_routines(context, db, created, people, children, today)
     await add_talk(db, created, people, today)
+    await add_goals(db, created, people, today)
     return tenant, visitor
 
 

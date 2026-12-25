@@ -13,6 +13,7 @@ from typing import Any
 from app import formatting as fmt
 from app.assistant import tools as _catalog  # noqa: F401 - da de alta las herramientas
 from app.assistant.toolbox import PORTFOLIO, Finding, Toolbox, call_tool
+from app.assistant.tools.goals import find_goals, tell_goals
 from app.intelligence.grading import plural
 from app.reports.blocks import Scope
 from app.schemas.domain import ClaimType
@@ -131,6 +132,14 @@ async def _finance(box: Toolbox, _days: int) -> Sequence[Finding]:
     return findings
 
 
+async def _goals(box: Toolbox, _days: int) -> Sequence[Finding]:
+    return (await tell_goals(box, box.focus, is_shared=True)).findings
+
+
+async def has_goals(box: Toolbox) -> bool:
+    return bool(await find_goals(box, box.focus, is_shared=True))
+
+
 _TOPICS = (
     Topic("summary", "Resumen", "Cómo va, qué se espera y qué es lo primero.", _BOTH, _summary),
     Topic("status", "Estado y motivos", "Cada dimensión con problemas y por qué.", _BOTH, _status),
@@ -140,6 +149,13 @@ _TOPICS = (
         "Lo terminado, lo bloqueado y lo que ha vencido en el periodo.",
         _BOTH,
         _tool("get_recent_changes", uses_days="days"),
+    ),
+    Topic(
+        "goals",
+        "Objetivos",
+        "Cuánto se ha avanzado hacia cada uno y qué lo frena.",
+        _BOTH,
+        _goals,
     ),
     Topic(
         "attention",

@@ -399,6 +399,7 @@ def upgrade() -> None:
         sa.Column("owner_id", sa.Uuid(), nullable=True),
         sa.Column("starts_on", sa.Date(), nullable=False),
         sa.Column("ends_on", sa.Date(), nullable=False),
+        sa.Column("created_by", sa.Uuid(), nullable=True),
         sa.Column(
             "scope", sa.JSON().with_variant(postgresql.JSONB(), "postgresql"), nullable=False
         ),

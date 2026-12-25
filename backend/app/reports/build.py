@@ -38,7 +38,7 @@ from app.reports.blocks import (
     TopicRecipe,
 )
 from app.reports.templates import ReportTemplate
-from app.reports.topics import TOPICS, scope_of
+from app.reports.topics import TOPICS, has_goals, scope_of
 from app.schemas.citations import CitationOut
 from app.services.charts import chart_source
 from app.services.kpis import MetricHistory, current_metrics
@@ -77,7 +77,8 @@ class Builder:
 
     async def template(self, template: ReportTemplate) -> list[Block]:
         blocks: list[Block] = []
-        for content in template.for_scope(scope_of(self.box)):
+        with_goals = template.uses_goals and await has_goals(self.box)
+        for content in template.for_scope(scope_of(self.box), has_goals=with_goals):
             if isinstance(content, str):
                 blocks.append(HeadingBlock(text=content))
             else:

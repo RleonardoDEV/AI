@@ -24,6 +24,7 @@ from app.models import (
     CommentTarget,
     Dashboard,
     Document,
+    Goal,
     Project,
     RegisterItem,
     Resource,
@@ -31,11 +32,12 @@ from app.models import (
     Task,
 )
 from app.schemas.domain import RegisterKind, RiskStatus, TaskStatus
+from app.services.goals import can_see
 from app.services.inbox import item_link
 from app.services.reports import ReportAccess, list_reports
 
 ResultKind = Literal[
-    "project", "task", "risk", "register", "person", "document", "report", "dashboard"
+    "project", "task", "risk", "register", "person", "document", "report", "dashboard", "goal"
 ]
 # Lo cerrado sigue ahí, pero no delante de lo que está en marcha.
 _CLOSED = {"DONE", "CANCELLED", "CLOSED", "RESOLVED", "REJECTED"}
@@ -179,11 +181,20 @@ async def _documents(db: AsyncSession, codes: dict[uuid.UUID, str]) -> list[_Can
 
 
 async def _shared(db: AsyncSession, principal: Principal) -> list[_Candidate]:
-    """Informes y paneles, cada uno con su propia regla de acceso."""
+    """Informes, objetivos y paneles, cada uno con su propia regla de acceso."""
     access = await ReportAccess.load(db, principal)
     found = [
         _Candidate(SearchResult("report", r.title, "Informe", f"/reports/{r.id}", r.project_id))
         for r in await list_reports(db, access)
+    ]
+    goals = await db.scalars(select(Goal).where(Goal.tenant_id == principal.tenant.id))
+    found += [
+        _Candidate(
+            SearchResult("goal", g.name, "Objetivo", f"/goals/{g.id}"),
+            weight=_CLOSED_WEIGHT if g.closed_at else 1.1,
+        )
+        for g in goals
+        if can_see(access, g)
     ]
     boards = await db.scalars(
         select(Dashboard).where(

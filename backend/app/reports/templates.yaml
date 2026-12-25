@@ -3,6 +3,7 @@
 # scope   project = un proyecto; portfolio = varios.
 # only    El bloque solo tiene sentido en ese alcance.
 # days    Periodo del que se cuentan las novedades.
+# needs_goals  El bloque solo sale si hay objetivos en marcha.
 - key: weekly
   name: Informe semanal
   description: Qué ha pasado, cómo vamos y qué necesita atención. Una o dos páginas.
@@ -35,6 +36,8 @@
     - {kind: topic, topic: summary}
     - {kind: health}
     - {kind: kpis, keys: [progress, delay_probability, spi, eac_variance]}
+    - {kind: heading, text: Objetivos, needs_goals: true}
+    - {kind: topic, topic: goals, needs_goals: true}
     - {kind: heading, text: Fechas}
     - {kind: topic, topic: forecast}
     - {kind: chart, chart: next_milestones}
@@ -60,6 +63,8 @@
     - {kind: topic, topic: summary}
     - {kind: kpis, keys: [progress, delay_probability, eac_variance, overdue_ratio]}
     - {kind: health}
+    - {kind: heading, text: Objetivos, needs_goals: true}
+    - {kind: topic, topic: goals, needs_goals: true}
     - {kind: heading, text: Novedades de la semana}
     - {kind: topic, topic: changes}
     - {kind: chart, chart: health_trend, width: half}

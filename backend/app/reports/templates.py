@@ -22,6 +22,8 @@ class Section:
 
     content: str | Recipe
     only: Scope | None
+    # Solo si hay objetivos: un apartado vacío no dice nada a quien no los usa.
+    needs_goals: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -35,8 +37,16 @@ class ReportTemplate:
     days: int
     sections: tuple[Section, ...]
 
-    def for_scope(self, scope: Scope) -> list[str | Recipe]:
-        return [s.content for s in self.sections if s.only in (None, scope)]
+    @property
+    def uses_goals(self) -> bool:
+        return any(s.needs_goals for s in self.sections)
+
+    def for_scope(self, scope: Scope, *, has_goals: bool) -> list[str | Recipe]:
+        return [
+            s.content
+            for s in self.sections
+            if s.only in (None, scope) and (has_goals or not s.needs_goals)
+        ]
 
     def scope_for(self, chosen: int) -> Scope | None:
         """Alcance al elegir tantos proyectos (0 = todos). None: la plantilla no lo admite."""
@@ -49,10 +59,10 @@ class ReportTemplate:
 
 
 def _section(raw: dict[str, Any]) -> Section:
-    only = raw.pop("only", None)
+    only, needs_goals = raw.pop("only", None), raw.pop("needs_goals", False)
     if raw["kind"] == "heading":
-        return Section(raw["text"], only)
-    return Section(_RECIPE.validate_python(raw), only)
+        return Section(raw["text"], only, needs_goals)
+    return Section(_RECIPE.validate_python(raw), only, needs_goals)
 
 
 @lru_cache(maxsize=1)

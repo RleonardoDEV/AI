@@ -27,6 +27,7 @@ from app.models import (
 )
 from app.services.alerts import evaluate_alerts
 from app.services.events import Event
+from app.services.goals import settle_goals
 from app.services.inbox import announce_alerts, flush_notices
 from app.services.projects import analyze_projects
 from app.services.snapshots import ensure_snapshot, load_history
@@ -63,6 +64,7 @@ async def _refresh_tenant(context: AppContext, tenant_id: object) -> None:
             if raised:
                 changed.append(project.id)
                 await announce_alerts(db, project, raised)
+        await settle_goals(context, db, tenant)
         await db.commit()
         flush_notices(context, db, tenant.id)
     for project_id in changed:
