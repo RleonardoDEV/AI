@@ -96,6 +96,16 @@ class Finding:
     evidence_ids: tuple[str, ...]
 
 
+def compact(body: dict[str, Any]) -> str:
+    """JSON que lee un modelo, recortado para que una lista no agote su contexto."""
+    text = json.dumps(body, ensure_ascii=False, default=str, separators=(",", ":"))
+    if len(text) <= _MAX_OUTPUT:
+        return text
+    note = "Omitido por tamaño. Acota la consulta para ver el detalle."
+    shorter = {**body, "data": note}
+    return json.dumps(shorter, ensure_ascii=False, default=str, separators=(",", ":"))
+
+
 @dataclass(slots=True)
 class ToolOutput:
     findings: list[Finding] = field(default_factory=list)
@@ -104,7 +114,6 @@ class ToolOutput:
     data_evidence: str | None = None
 
     def for_model(self) -> str:
-        """JSON que lee el modelo, recortado para que una lista no agote el contexto."""
         body: dict[str, Any] = {
             "findings": [
                 {
@@ -117,11 +126,7 @@ class ToolOutput:
         }
         if self.data is not None:
             body |= {"data": self.data, "data_evidence_id": self.data_evidence}
-        text = json.dumps(body, ensure_ascii=False, default=str, separators=(",", ":"))
-        if len(text) <= _MAX_OUTPUT:
-            return text
-        body["data"] = "Omitido por tamaño. Acota la consulta para ver el detalle."
-        return json.dumps(body, ensure_ascii=False, default=str, separators=(",", ":"))
+        return compact(body)
 
 
 @dataclass(frozen=True, slots=True)

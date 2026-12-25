@@ -30,6 +30,7 @@ class AppContext:
     login_limiter: RateLimiter = field(default_factory=lambda: RateLimiter(10, 15 * 60))
     ai_limiter: RateLimiter = field(default_factory=lambda: RateLimiter(60, 60 * 60))
     routine_limiter: RateLimiter = field(default_factory=lambda: RateLimiter(30, 60 * 60))
+    mcp_limiter: RateLimiter = field(default_factory=lambda: RateLimiter(600, 60 * 60))
     # None = sin proveedor de IA: responde el motor incluido.
     llm: LLMClient | None = None
     # Confirmar dos veces la misma propuesta no puede aplicarla dos veces.
