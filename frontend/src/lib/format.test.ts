@@ -58,6 +58,22 @@ describe("cifras", () => {
   });
 });
 
+describe("día y hora", () => {
+  const at = (day: string, time: string) =>
+    plain(f.dayAndTime(new Date(`${day}T${time}`).toISOString(), "2026-12-25"));
+  test("cerca, con palabras", () => {
+    expect(at("2026-12-25", "18:22")).toBe("hoy a las 18:22");
+    expect(at("2026-12-26", "08:00")).toBe("mañana a las 8:00");
+    expect(at("2026-12-28", "08:00")).toBe("el lunes a las 8:00");
+    expect(at("2026-12-24", "13:05")).toBe("ayer a las 13:05");
+    expect(at("2026-12-28", "01:30")).toBe("el lunes a la 1:30");
+  });
+  test("lejos o ya pasado, con la fecha", () => {
+    expect(at("2027-01-01", "08:00")).toBe("el 1 ene a las 8:00");
+    expect(at("2026-12-19", "07:12")).toBe("el 19 dic a las 7:12");
+  });
+});
+
 describe("fechas", () => {
   test("nombres", () => {
     expect(plain(f.shortDate("2026-09-03"))).toBe("3 sep 2026");

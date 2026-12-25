@@ -8,7 +8,7 @@ from typing import Annotated, Literal
 
 from fastapi import APIRouter
 from pydantic import Field, StringConstraints
-from sqlalchemy import select
+from sqlalchemy import ColumnElement, select
 
 from app.api.v1.common import AlertOut, ApiModel, Input, Message
 from app.auth.deps import CurrentUser, Principal, Writer
@@ -34,6 +34,8 @@ class MuteIn(Input):
 
 
 class MuteOut(ApiModel):
+    project_id: uuid.UUID
+    project_name: str
     rule_id: str
     title: str
     reason: str
@@ -105,26 +107,41 @@ async def change_alert(
     return AlertOut.of(alert, code=project.code, name=project.name)
 
 
+async def _mutes(db: Db, today: dt.date, only: ColumnElement[bool]) -> list[MuteOut]:
+    titles = {r.id: r.title for r in warning_rules()}
+    rows = await db.execute(
+        select(AlertMute, Project.name)
+        .join(Project, Project.id == AlertMute.project_id)
+        .where(only, AlertMute.until >= today)
+        .order_by(AlertMute.until, Project.name)
+    )
+    return [
+        MuteOut(
+            project_id=mute.project_id,
+            project_name=name,
+            rule_id=mute.rule_id,
+            title=titles.get(mute.rule_id, mute.rule_id),
+            reason=mute.reason,
+            until=mute.until,
+        )
+        for mute, name in rows
+    ]
+
+
+@router.get("/mutes")
+async def list_all_mutes(principal: CurrentUser, context: Ctx, db: Db) -> list[MuteOut]:
+    """Lo que está en silencio en cualquier proyecto: callar algo no es esconderlo."""
+    visible = visible_projects(principal).subquery()
+    own = AlertMute.project_id.in_(select(visible.c.id)) & Project.archived_at.is_(None)
+    return await _mutes(db, context.today(), own)
+
+
 @router.get("/projects/{project_id}/mutes")
 async def list_mutes(
     project_id: uuid.UUID, principal: CurrentUser, context: Ctx, db: Db
 ) -> list[MuteOut]:
     project = await require_project(db, principal, project_id)
-    titles = {r.id: r.title for r in warning_rules()}
-    rows = await db.scalars(
-        select(AlertMute).where(
-            AlertMute.project_id == project.id, AlertMute.until >= context.today()
-        )
-    )
-    return [
-        MuteOut(
-            rule_id=m.rule_id,
-            title=titles.get(m.rule_id, m.rule_id),
-            reason=m.reason,
-            until=m.until,
-        )
-        for m in rows
-    ]
+    return await _mutes(db, context.today(), AlertMute.project_id == project.id)
 
 
 @router.post("/projects/{project_id}/mutes", status_code=201)
@@ -169,7 +186,12 @@ async def add_mute(
     await db.commit()
     context.events.publish(principal.tenant.id, Event("alerts", project.id))
     return MuteOut(
-        rule_id=body.rule_id, title=titles[body.rule_id], reason=body.reason, until=body.until
+        project_id=project.id,
+        project_name=project.name,
+        rule_id=body.rule_id,
+        title=titles[body.rule_id],
+        reason=body.reason,
+        until=body.until,
     )
 
 

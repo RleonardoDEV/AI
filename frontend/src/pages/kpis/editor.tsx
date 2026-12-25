@@ -8,12 +8,12 @@ import { Spark } from "@/charts/spark";
 import { useDebounced } from "@/lib/debounce";
 import { fold, quantity } from "@/lib/format";
 import { HEALTH } from "@/lib/labels";
+import { UNITS } from "@/lib/units";
 import { Button } from "@/ui/button";
 import {
   FormDialog,
   inputClass,
   NumberField,
-  type Option,
   RadioField,
   SelectField,
   TextArea,
@@ -27,18 +27,6 @@ import { Bones } from "@/ui/page";
 import { Delta } from "@/ui/status";
 import { toast } from "@/ui/toast";
 import { readable } from "./formula";
-
-const UNITS: readonly Option[] = [
-  { value: "number", label: "Número" },
-  { value: "count", label: "Cantidad" },
-  { value: "pct", label: "Porcentaje (45 se lee 45 %)" },
-  { value: "ratio", label: "Índice con decimales (0,97)" },
-  { value: "currency", label: "Importe" },
-  { value: "hours", label: "Horas" },
-  { value: "days", label: "Días" },
-  { value: "points", label: "Puntos" },
-  { value: "chance", label: "Probabilidad (45 se lee 45 %)" },
-];
 
 const FUNCTIONS: Record<string, string> = {
   min: "min(a, b): el menor",

@@ -174,6 +174,17 @@ export function moment(instant: string): string {
   return `${shortDate(localDate(instant))}, ${clock(instant)}`;
 }
 
+/** «mañana a las 8:00», «el lunes a las 8:00», «el 19 dic a las 7:12». */
+export function dayAndTime(instant: string, from = localDate(new Date().toISOString())): string {
+  const day = localDate(instant);
+  const ahead = toDay(day) - toDay(from);
+  const name = ahead >= -1 && ahead < 7 ? relativeDay(day, from) : `el ${nearDate(day, from)}`;
+  const time = clock(instant);
+  return `${name} a ${/^1:/.test(time) ? "la" : "las"}${NBSP}${time}`;
+}
+
+export const capital = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
+
 /** «ahora», «hace 5 min», «hace 3 h», «ayer, 9:30», «12 nov». */
 export function ago(instant: string, now = Date.now()): string {
   const minutes = Math.floor((now - Date.parse(instant)) / 60_000);

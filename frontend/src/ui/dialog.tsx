@@ -53,19 +53,17 @@ export function Dialog(props: DialogProps) {
 
   useLayoutEffect(() => {
     const element = dialog.current;
-    if (!element || element.open) return;
-    element.showModal();
-    const wanted = element.querySelector<HTMLElement>("[data-autofocus]");
-    const field = startsInField ? element.querySelector<HTMLElement>(FIELD) : null;
-    (wanted ?? field ?? element.querySelector<HTMLElement>("h1"))?.focus();
+    if (!element) return;
+    if (!element.open) {
+      element.showModal();
+      const wanted = element.querySelector<HTMLElement>("[data-autofocus]");
+      const field = startsInField ? element.querySelector<HTMLElement>(FIELD) : null;
+      (wanted ?? field ?? element.querySelector<HTMLElement>("h1"))?.focus();
+    }
+    // El navegador devuelve el foco a quien abrió, pero solo si el diálogo se cierra antes de
+    // quitarlo del documento. Y antes de que se abra el que lo sustituya, si lo hay.
+    return () => element.close();
   }, [startsInField]);
-
-  // El navegador devuelve el foco a quien abrió, pero solo si el diálogo se cierra antes de
-  // quitarlo del documento.
-  useEffect(() => {
-    const element = dialog.current;
-    return () => element?.close();
-  }, []);
 
   function close(force = false) {
     if (!force && isDirty?.()) setAsks(true);

@@ -1,6 +1,6 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { ArrowRight, Plus, X } from "lucide-react";
-import { type ComponentProps, type ReactNode, useId, useMemo, useState } from "react";
+import { type ReactNode, useId, useMemo, useState } from "react";
 import { api, errorText } from "@/api/client";
 import { q } from "@/api/queries";
 import type { ProjectOut, ScenarioOut, TaskOut, WhatIfOut } from "@/api/schema";
@@ -11,7 +11,8 @@ import { useDebounced } from "@/lib/debounce";
 import { chance, daysText, nearDate, number, plural, quantity } from "@/lib/format";
 import { useTeamNames } from "@/project/fields";
 import { Button, IconButton } from "@/ui/button";
-import { inputClass, parseNumber } from "@/ui/form";
+import { parseNumber } from "@/ui/form";
+import { Choice, Hole } from "@/ui/hole";
 import { Menu, MenuItem } from "@/ui/menu";
 import { Bones, Section } from "@/ui/page";
 import { Claim, Health } from "@/ui/status";
@@ -234,7 +235,8 @@ function Row({
       type="text"
       inputMode="decimal"
       aria-label={label}
-      className="w-16! text-end"
+      width="4rem"
+      className="text-end"
       value={values.amount ?? ""}
       onChange={(event) => onChange({ amount: event.target.value })}
     />
@@ -328,19 +330,6 @@ function Row({
       </div>
       <IconButton icon={X} size="sm" label="Quitar este cambio" onClick={onRemove} />
     </li>
-  );
-}
-
-function Hole({ className, ...rest }: ComponentProps<"input">) {
-  return <input autoComplete="off" className={cx(inputClass, "w-auto!", className)} {...rest} />;
-}
-
-function Choice({ className, ...rest }: ComponentProps<"select">) {
-  return (
-    <select
-      className={cx(inputClass, "w-auto! max-w-full cursor-pointer pe-7 [appearance:auto]", className)}
-      {...rest}
-    />
   );
 }
 

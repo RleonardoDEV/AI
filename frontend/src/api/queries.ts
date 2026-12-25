@@ -115,11 +115,6 @@ export const q = {
       queryKey: ["project", project_id, "documents"],
       queryFn: ({ signal }) => api.get("/projects/{project_id}/documents", { path: { project_id }, signal }),
     }),
-  mutes: (project_id: string) =>
-    queryOptions({
-      queryKey: ["project", project_id, "mutes"],
-      queryFn: ({ signal }) => api.get("/projects/{project_id}/mutes", { path: { project_id }, signal }),
-    }),
   baselines: (project_id: string) =>
     queryOptions({
       queryKey: ["project", project_id, "baselines"],
@@ -146,6 +141,8 @@ export const q = {
       queryKey: ["alerts", { state, project_id }],
       queryFn: ({ signal }) => api.get("/alerts", { query: { state, project_id } as object, signal }),
     }),
+  mutes: () =>
+    queryOptions({ queryKey: ["alerts", "mutes"], queryFn: ({ signal }) => api.get("/mutes", { signal }) }),
   work: () => queryOptions({ queryKey: ["work"], queryFn: ({ signal }) => api.get("/me/work", { signal }) }),
   inbox: (state: string) =>
     queryOptions({

@@ -232,15 +232,15 @@ def _said(question: str) -> str | None:
         ),
         (
             "Todos los días a las 8 y media recuérdame mirar la bandeja",
-            "Cada día laborable a las 08:30, te avisa: «Mirar la bandeja»",
+            "Cada día laborable a las 8:30, te avisa: «Mirar la bandeja»",
         ),
         (
             "Recuérdame pagar la nómina el 28 de cada mes",
-            "El día 28 de cada mes a las 08:00, te avisa: «Pagar la nómina»",
+            "El día 28 de cada mes a las 8:00, te avisa: «Pagar la nómina»",
         ),
         (
             "Envíame el informe el último día del mes",
-            "El último día laborable del mes a las 08:00, crea el informe «Informe semanal» "
+            "El último día laborable del mes a las 8:00, crea el informe «Informe semanal» "
             "y te avisa",
         ),
         (
@@ -249,7 +249,7 @@ def _said(question: str) -> str | None:
         ),
         (
             "Crea la tarea «Revisar el registro» el primer día de cada mes",
-            "El día 1 de cada mes a las 08:00, crea la tarea «Revisar el registro»",
+            "El día 1 de cada mes a las 8:00, crea la tarea «Revisar el registro»",
         ),
         (
             "Avisa a cada responsable dos días antes de que venza su tarea",
@@ -300,7 +300,7 @@ async def test_crud(admin: Api) -> None:
     pid = await sample(admin)
     created = await admin.post("/routines", {"trigger": WEEKLY, "action": TELL_ME}, expect=201)
     assert created["name"] == "Revisar los riesgos" and created["is_mine"] and created["can_manage"]
-    assert created["when"] == "Cada lunes a las 08:00" and created["project"] is None
+    assert created["when"] == "Cada lunes a las 8:00" and created["project"] is None
     assert dt.datetime.fromisoformat(created["next_run_at"]) > utcnow()
 
     path = f"/routines/{created['id']}"

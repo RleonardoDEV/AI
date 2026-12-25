@@ -130,6 +130,12 @@ async def test_muting_needs_a_reason_and_an_end(admin: Api) -> None:
     await run_maintenance(admin.context)
     assert [a for a in await admin.get("/alerts") if a["rule_id"] == "blocked_tasks"] == []
 
+    # Lo que está en silencio se ve junto a las alertas, pero solo si se ve el proyecto.
+    [silent] = await admin.get("/mutes")
+    assert (silent["project_id"], silent["reason"]) == (project, "Parada prevista")
+    bruno = await admin.invite("Bruno")
+    assert await bruno.get("/mutes") == []
+
 
 async def test_alerts_respect_project_access(admin: Api) -> None:
     project = await blocked_project(admin, 4)

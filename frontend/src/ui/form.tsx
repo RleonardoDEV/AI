@@ -395,7 +395,7 @@ export function NumberField({ defaultValue, min, max, ...rest }: NumberProps) {
     <TextField
       {...rest}
       inputMode="decimal"
-      defaultValue={writeNumber(defaultValue)}
+      {...(rest.value === undefined ? { defaultValue: writeNumber(defaultValue) } : {})}
       data-number=""
       data-low={min}
       data-high={max}
@@ -427,11 +427,19 @@ export interface Option {
   value: string;
   label: string;
   disabled?: boolean;
+  /** En una lista larga, el apartado en el que sale. */
+  group?: string;
 }
 
 export function options(names: Record<string, string>, keys = Object.keys(names)): Option[] {
   return keys.map((value) => ({ value, label: names[value] ?? value }));
 }
+
+const asOption = (item: Option) => (
+  <option key={item.value} value={item.value} disabled={item.disabled}>
+    {item.label}
+  </option>
+);
 
 type SelectProps = FieldProps &
   Omit<ComponentProps<"select">, "name" | "className" | "children"> & {
@@ -457,11 +465,15 @@ export function SelectField({
       <span className="relative flex items-center">
         <select className={cx(INPUT, "appearance-none truncate pe-8")} {...control} {...rest}>
           {empty !== undefined && <option value="">{empty}</option>}
-          {items.map((item) => (
-            <option key={item.value} value={item.value} disabled={item.disabled}>
-              {item.label}
-            </option>
-          ))}
+          {[...Map.groupBy(items, (item) => item.group)].map(([group, own]) =>
+            group ? (
+              <optgroup key={group} label={group}>
+                {own.map(asOption)}
+              </optgroup>
+            ) : (
+              own.map(asOption)
+            ),
+          )}
         </select>
         <ChevronDown
           size={16}
@@ -587,6 +599,8 @@ export function Switch({
           type="checkbox"
           // biome-ignore lint/a11y/useAriaPropsForRole: una casilla ya dice sola si está marcada
           role="switch"
+          // Donde el navegador ya lo trae, también vibra al tocarlo.
+          {...{ switch: "" }}
           className="peer absolute inset-0 z-1 size-full opacity-0"
           checked={checked}
           disabled={disabled}

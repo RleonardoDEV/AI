@@ -153,16 +153,22 @@ def find_matches(
 
 
 # ── En palabras ─────────────────────────────────────────────────────────────
+def _at(time: str) -> str:
+    """«08:00» → «a las 8:00»; «01:30» → «a la 1:30»."""
+    hour, minute = time.split(":")
+    return f"a {'la' if int(hour) == 1 else 'las'} {int(hour)}:{minute}"
+
+
 def describe_trigger(trigger: Trigger, kpis: Mapping[str, Kpi], currency: str = "EUR") -> str:
     match trigger:
         case CalendarTrigger(every="day"):
-            return f"Cada día laborable a las {trigger.at}"
+            return f"Cada día laborable {_at(trigger.at)}"
         case CalendarTrigger(every="week"):
-            return f"Cada {WEEKDAYS[trigger.weekday]} a las {trigger.at}"
+            return f"Cada {WEEKDAYS[trigger.weekday]} {_at(trigger.at)}"
         case CalendarTrigger(day=0):
-            return f"El último día laborable del mes a las {trigger.at}"
+            return f"El último día laborable del mes {_at(trigger.at)}"
         case CalendarTrigger():
-            return f"El día {trigger.day} de cada mes a las {trigger.at}"
+            return f"El día {trigger.day} de cada mes {_at(trigger.at)}"
         case ItemTrigger():
             days = plural(trigger.days, "día", "días")
             late = "vence" if trigger.days <= 1 else f"lleva {days} vencida"

@@ -8,6 +8,8 @@ interface TipTarget {
   "aria-label"?: string;
 }
 
+const triggerOf = (id: string) => document.querySelector(`[interestfor="${id}"]`);
+
 /** Aclaración breve al pasar por encima o al llegar con el teclado. Solo para lo prescindible. */
 export function Tip({ text, children }: { text: ReactNode; children: ReactElement<TipTarget> }) {
   const id = useId();
@@ -21,9 +23,12 @@ export function Tip({ text, children }: { text: ReactNode; children: ReactElemen
         popover="hint"
         role="tooltip"
         className="tip"
+        // Con el menú del botón ya abierto, la aclaración solo taparía su primera orden.
+        onBeforeToggle={(event) => {
+          if (event.newState === "open" && triggerOf(id)?.ariaExpanded === "true") event.preventDefault();
+        }}
         onToggle={(event) => {
-          if (event.newState !== "open") return;
-          placeByHand(event.currentTarget, document.querySelector(`[interestfor="${id}"]`), "center");
+          if (event.newState === "open") placeByHand(event.currentTarget, triggerOf(id), "center");
         }}
       >
         {text}
