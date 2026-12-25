@@ -18,6 +18,8 @@ class WorkspaceSettings:
     # Días laborables de margen antes de considerar que hay retraso.
     tolerance_workdays: int = DEFAULT_TOLERANCE
     holidays: tuple[dt.date, ...] = ()
+    # Si se apaga, los enlaces públicos ya creados también dejan de abrirse.
+    allow_sharing: bool = True
 
     @classmethod
     def of(cls, tenant: Tenant) -> WorkspaceSettings:
@@ -26,6 +28,7 @@ class WorkspaceSettings:
             currency=str(raw.get("currency") or "EUR"),
             tolerance_workdays=int(raw.get("tolerance_workdays") or DEFAULT_TOLERANCE),
             holidays=tuple(sorted(dt.date.fromisoformat(d) for d in raw.get("holidays") or ())),
+            allow_sharing=bool(raw.get("allow_sharing", True)),
         )
 
     def dump(self) -> dict[str, Any]:
@@ -33,6 +36,7 @@ class WorkspaceSettings:
             "currency": self.currency,
             "tolerance_workdays": self.tolerance_workdays,
             "holidays": [d.isoformat() for d in self.holidays],
+            "allow_sharing": self.allow_sharing,
         }
 
     def calendar(self) -> WorkCalendar:

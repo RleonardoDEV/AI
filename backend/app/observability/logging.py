@@ -46,8 +46,23 @@ def _redact(
     return event_dict
 
 
+# Direcciones que son una llave en sí mismas: quien las lee en un registro, entra.
+_SECRET_PATH = re.compile(r"(/s/|/calendar/)[^/?\s]+")
+
+
+def _hide_secrets(record: logging.LogRecord) -> bool:
+    """El registro de acceso de uvicorn escribe la dirección entera, con lo que se busca."""
+    if isinstance(record.args, tuple) and len(record.args) > 2:
+        args = list(record.args)
+        args[2] = _SECRET_PATH.sub(r"\1[redacted]", str(args[2]).split("?")[0])
+        record.args = tuple(args)
+    return True
+
+
 def configure_logging(level: str = "INFO", *, json_output: bool = True) -> None:
     logging.basicConfig(format="%(message)s", stream=sys.stdout, level=level.upper())
+    # `addFilter` no repite uno que ya está: llamar dos veces no lo aplica dos.
+    logging.getLogger("uvicorn.access").addFilter(_hide_secrets)
 
     processors: list[structlog.types.Processor] = [
         structlog.contextvars.merge_contextvars,

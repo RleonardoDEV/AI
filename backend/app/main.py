@@ -20,6 +20,7 @@ from fastapi.responses import JSONResponse
 from sqlalchemy import func, select, text
 
 from app.api.mcp import router as mcp_router
+from app.api.share import router as share_router
 from app.api.v1.router import api_router
 from app.auth.sessions import CLIENT_HEADER
 from app.brand import APP_NAME, APP_VERSION, TAGLINE
@@ -134,6 +135,7 @@ def create_app(context: AppContext | None = None, *, background: bool = True) ->
 
     app.include_router(api_router)
     app.include_router(mcp_router)
+    app.include_router(share_router)
     mount_web(app, settings.web_dist)
     return app
 

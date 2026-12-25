@@ -25,6 +25,7 @@ from app.api.v1 import (
     projects,
     reports,
     routines,
+    shares,
     workspace,
 )
 
@@ -46,6 +47,7 @@ for module in (
     alerts,
     assistant,
     reports,
+    shares,
     routines,
     comments,
     inbox,

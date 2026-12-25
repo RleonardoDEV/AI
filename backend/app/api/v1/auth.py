@@ -50,6 +50,7 @@ class WorkspaceOut(ApiModel):
     currency: str
     tolerance_workdays: int
     holidays: list[dt.date]
+    allow_sharing: bool
 
     @classmethod
     def of(cls, tenant: Tenant) -> WorkspaceOut:
@@ -61,6 +62,7 @@ class WorkspaceOut(ApiModel):
             currency=settings.currency,
             tolerance_workdays=settings.tolerance_workdays,
             holidays=list(settings.holidays),
+            allow_sharing=settings.allow_sharing,
         )
 
 

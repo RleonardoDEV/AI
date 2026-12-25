@@ -18,9 +18,10 @@ from app.authz.access import DataAccess
 from app.authz.projects import list_projects
 from app.context import AppContext
 from app.errors import ConflictError, ForbiddenError, InvalidError, NotFoundError
-from app.models import Project, Report, ReportStatus
+from app.models import AppUser, Project, Report, ReportStatus, Tenant
 from app.reports.blocks import Block, Scope, StatementsBlock, TextBlock
 from app.reports.build import Builder
+from app.reports.document import ReportDocument
 from app.reports.templates import report_templates
 from app.schemas.inputs import ReportIn
 
@@ -122,6 +123,19 @@ async def report_projects(db: AsyncSession, report: Report) -> list[Project]:
         .order_by(Project.code)
     )
     return list(rows)
+
+
+async def report_document(db: AsyncSession, tenant: Tenant, report: Report) -> ReportDocument:
+    """El informe guardado, listo para enseñarse fuera de la aplicación."""
+    author = await db.scalar(select(AppUser.name).where(AppUser.id == report.created_by))
+    return ReportDocument.of(
+        report,
+        read_blocks(report),
+        workspace=tenant.name,
+        projects=[p.name for p in await report_projects(db, report)],
+        author=author,
+        is_demo=tenant.is_demo,
+    )
 
 
 def file_name(title: str, as_of: dt.date, extension: str) -> str:

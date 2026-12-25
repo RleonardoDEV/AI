@@ -39,7 +39,6 @@ from app.reports.blocks import (
     new_id,
 )
 from app.reports.build import rename
-from app.reports.document import ReportDocument
 from app.reports.narrative import Brief, write_block
 from app.reports.render import FORMATS, ExportFormat, render_report
 from app.reports.templates import report_templates
@@ -56,6 +55,7 @@ from app.services.reports import (
     open_builder,
     read_blocks,
     reissue_report,
+    report_document,
     report_projects,
     require_draft,
     require_report,
@@ -471,15 +471,7 @@ async def export_report(
 ) -> Response:
     access = await ReportAccess.load(db, principal)
     report = await require_report(db, access, report_id)
-    names = await _names(db, [report])
-    document = ReportDocument.of(
-        report,
-        read_blocks(report),
-        workspace=principal.tenant.name,
-        projects=[p.name for p in await report_projects(db, report)],
-        author=names.get(report.created_by) if report.created_by else None,
-        is_demo=principal.tenant.is_demo,
-    )
+    document = await report_document(db, principal.tenant, report)
     _record(db, principal, report, "exported", format=kind)
     await db.commit()
     content = await anyio.to_thread.run_sync(render_report, document, kind)

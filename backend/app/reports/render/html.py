@@ -311,17 +311,22 @@ def _sections(document: ReportDocument, sections: Sequence[Section]) -> Iterable
             yield f'<section aria-label="Resumen">{body}</section>'
 
 
-def render(document: ReportDocument) -> bytes:
-    title = escape(document.title)
-    page = (
+def page(title: str, body: str) -> bytes:
+    """Página completa con la tipografía y los colores del informe. `body` ya es HTML."""
+    return (
         '<!DOCTYPE html><html lang="es"><head><meta charset="utf-8">'
         '<meta name="viewport" content="width=device-width, initial-scale=1">'
         '<meta name="color-scheme" content="light dark">'
         '<meta http-equiv="Content-Security-Policy" '
         "content=\"default-src 'none'; style-src 'unsafe-inline'; font-src data:\">"
-        f'<meta name="generator" content="{APP_NAME}"><title>{title}</title>'
-        f"<style>{_style()}</style></head><body><main>{_header(document)}"
-        f"{''.join(_sections(document, document.sections()))}{_sources(document)}</main>"
-        f"{_footer(document)}</body></html>"
+        f'<meta name="generator" content="{APP_NAME}"><title>{escape(title)}</title>'
+        f"<style>{_style()}</style></head><body>{body}</body></html>"
+    ).encode()
+
+
+def render(document: ReportDocument) -> bytes:
+    return page(
+        document.title,
+        f"<main>{_header(document)}{''.join(_sections(document, document.sections()))}"
+        f"{_sources(document)}</main>{_footer(document)}",
     )
-    return page.encode()

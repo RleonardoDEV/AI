@@ -160,3 +160,15 @@ footer { margin-block-start: 2rem; font-size: 0.8125rem; color: var(--ink-2) }
   h2, h3, figcaption { break-after: avoid }
   figure, tr, .kpis, .causes { break-inside: avoid }
 }
+.gate { max-width: 26rem; margin: 12vh auto 0 }
+.gate h1 { margin-block-end: 0.75rem }
+.gate form { display: flex; flex-direction: column; align-items: stretch; margin-block-start: 1.75rem }
+.gate label { margin-block-end: 0.3rem; font-weight: 600 }
+.gate input, .gate button { box-sizing: border-box; min-height: 3rem; border-radius: 0.5rem; font: inherit }
+.gate input { padding: 0 0.75rem; border: 1px solid var(--ink-2); background: var(--surface); color: var(--ink) }
+.gate button {
+  margin-block-start: 1.1rem; border: 0; background: var(--accent); color: var(--surface);
+  font-weight: 600; cursor: pointer
+}
+.gate input:focus-visible, .gate button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px }
+.gate .problem { margin: 0.5rem 0 0; color: var(--critical); font-weight: 600 }

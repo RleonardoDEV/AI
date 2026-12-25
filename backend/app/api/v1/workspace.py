@@ -31,6 +31,7 @@ class WorkspaceIn(Input):
     currency: Currency | None = None
     tolerance_workdays: int | None = Field(default=None, ge=1, le=60)
     holidays: list[dt.date] | None = Field(default=None, max_length=400)
+    allow_sharing: bool | None = None
 
 
 class UserOut(ApiModel):
