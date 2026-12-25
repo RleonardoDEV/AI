@@ -196,6 +196,14 @@ def test_dates_in_minutes(text: str, expected: list[dt.date]) -> None:
             ("task", "Renovar el certificado del servidor", None, f.day(1, 12, 2027)),
         ),
         (
+            "Laura prepara el presupuesto antes del 15 de enero.",
+            ("task", "Laura prepara el presupuesto", None, f.day(1, 15, 2027)),
+        ),
+        (
+            "El cliente nos envía los datos el 12 de enero.",
+            ("task", "El cliente nos envía los datos", None, f.day(1, 12, 2027)),
+        ),
+        (
             "Marta comenta que el proveedor enviará la oferta el 7 de enero.",
             ("task", "El proveedor enviará la oferta", None, f.day(1, 7, 2027)),
         ),
@@ -252,6 +260,8 @@ def test_sentences(text: str, expected: tuple[Any, ...]) -> None:
     [
         "Marta no enviará el informe.",
         "¿Quién preparará la demo?",
+        "Laura prepara el presupuesto.",
+        "Madrid abre la oficina el 12 de enero.",
         "Si el cliente lo aprueba, Marta enviará el contrato.",
         "Marta estuvo enferma el lunes.",
         "No se acordó nada sobre las licencias.",

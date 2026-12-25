@@ -86,7 +86,11 @@ export function DataTable<T>({
                     {column.sort ? (
                       <button
                         type="button"
-                        className="group inline-flex items-center gap-1 rounded-sm hover:text-ink"
+                        // En las cifras la flecha va delante: el rótulo acaba donde acaban los números.
+                        className={cx(
+                          "group inline-flex items-center gap-1 rounded-sm hover:text-ink",
+                          column.isNumber && "flex-row-reverse",
+                        )}
                         onClick={() =>
                           setOrder(
                             isActive

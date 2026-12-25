@@ -864,6 +864,8 @@ class Reader:
                 return self._point(PointKind.TASK, rest, as_action=True)
             return None
         actor = _ACTOR.match(sentence.plain)
+        # Una empresa o alguien de fuera, por su nombre.
+        is_named = actor is None
         if actor is None:
             actor = re.match(rf"\W*{_NAME}", sentence.raw)
             named = terms(actor[0]) if actor else []
@@ -879,7 +881,14 @@ class Reader:
             is_owed = re.match(r"(?:tiene\w*|tendra\w*) que \w+(?:ar|er|ir)\b", following)
             if is_owed or (match.start() >= actor.end() and is_future(match[0])):
                 return self._point(PointKind.TASK, sentence)
-        return None
+        # «Laura prepara el presupuesto antes del 15»: en presente solo compromete con un plazo.
+        verb = re.match(r"\s+(?:se\s+|nos\s+)?(\w+)", sentence.raw[actor.end() :])
+        when = _when(sentence, self.board.held_on)
+        if verb is None or when is None or infinitive(verb[1]) is None:
+            return None
+        if is_named and not _DEADLINE.match(sentence.plain[when[0] : when[1]]):
+            return None
+        return self._point(PointKind.TASK, sentence)
 
     # ── Tablas ──────────────────────────────────────────────────────────
     def _row(self, sentence: Sentence, cells: list[str], header: list[str]) -> Point | None:

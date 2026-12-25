@@ -21,9 +21,7 @@ _LAST_DAY = (
     r"(?:el |cada )?ultimo dia(?: laborable| habil)? (?:del|de cada|de) mes|"
     r"(?:a |cada )?(?:fin|final|finales) de (?:cada )?mes"
 )
-_MONTH_DAY = (
-    r"(?:el )?(?:dia )?(\d{1,2}) de (?:cada|todos los) mes(?:es)?\b|cada dia (\d{1,2})\b"
-)
+_MONTH_DAY = r"(?:el )?(?:dia )?(\d{1,2}) de (?:cada|todos los) mes(?:es)?\b|cada dia (\d{1,2})\b"
 _FIRST_DAY = r"(?:el |cada )?primer(?:o)? (?:dia )?(?:laborable )?de(?: cada)? mes"
 _MONTHLY = r"cada mes|todos los meses|mensualmente|una vez al mes"
 _WEEKDAY = rf"(?:cada|todos los|(?<!de )los) ({_DAY}|sabados|domingos)"

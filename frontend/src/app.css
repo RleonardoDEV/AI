@@ -181,6 +181,13 @@
     outline-offset: 2px;
   }
 
+  mark {
+    border-radius: 2px;
+    background: light-dark(#ffe59a, #5c4600);
+    color: inherit;
+    padding-inline: 1px;
+  }
+
   ::selection {
     background: light-dark(#bfe0ea, #1d5668);
   }

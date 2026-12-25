@@ -265,6 +265,71 @@ function References({
   });
 }
 
+interface Rule {
+  label: string;
+  value: number;
+  row: number;
+}
+const RULE = { size: 0.6875, row: 15 };
+
+/**
+ * Momentos señalados sobre el eje horizontal. En un eje de categorías su valor es la posición:
+ * 2,5 cae a medio camino entre la tercera y la cuarta. Si dos rótulos chocan, uno sube de fila.
+ */
+function rulesOf(data: ChartData, place: (value: number) => number, width: number, u: number): Rule[] {
+  const ends: number[] = [];
+  return (data.references ?? [])
+    .filter((item) => item.axis === "x")
+    .sort((a, b) => a.value - b.value)
+    .map(({ label, value }) => {
+      const half = textWidth(label, { size: 16 * RULE.size * u }) / 2 + 5 * u;
+      const x = clamp(place(value), half, width - half);
+      const free = ends.findIndex((end) => end <= x - half);
+      const row = free < 0 ? ends.length : free;
+      ends[row] = x + half;
+      return { label, value, row };
+    });
+}
+
+const roomFor = (rules: readonly Rule[]) =>
+  rules.length ? (Math.max(...rules.map((rule) => rule.row)) + 1) * RULE.row + 4 : 0;
+
+function Rules({
+  rules,
+  place,
+  bottom,
+  width,
+  u,
+}: {
+  rules: readonly Rule[];
+  place: (value: number) => number;
+  bottom: number;
+  width: number;
+  u: number;
+}) {
+  return rules.map((rule) => {
+    const x = place(rule.value);
+    const half = textWidth(rule.label, { size: 16 * RULE.size * u }) / 2;
+    const y = (11 + rule.row * RULE.row) * u;
+    return (
+      <g key={`${rule.label}${rule.value}`}>
+        <line
+          x1={x}
+          x2={x}
+          y1={y + 4 * u}
+          y2={bottom}
+          stroke="var(--ink)"
+          strokeWidth="1.5"
+          strokeDasharray="4 3"
+        />
+        <Text x={clamp(x, half, width - half)} y={y} anchor="middle" size={RULE.size} color="var(--ink)" halo>
+          {rule.label}
+        </Text>
+      </g>
+    );
+  });
+}
+
 /** La línea de objetivo debe verse, salvo que aplaste los datos. */
 function withReferences(values: number[], data: ChartData): number[] {
   const top = Math.max(0, ...values.map(Math.abs));
@@ -343,14 +408,18 @@ function columns(data: ChartData, { width, height, u }: Frame): Plot {
   const bottom = total - 24 * u;
   const stacks = data.stacked ? categories.map((_, index) => stackAt(series, index)) : null;
   const values = stacks ? stacks.flat().flatMap((part) => [part.from, part.to]) : known(series);
-  const y = valueScale(withReferences(values, data), bottom, (isLabelled ? 20 : 8) * u, {
+  // Con un margen aproximado basta para saber cuántas filas de rótulos hacen falta.
+  const guess = (width - 40 * u) / Math.max(count, 1);
+  const rules = rulesOf(data, (value) => 40 * u + guess * (value + 0.5), width, u);
+  const y = valueScale(withReferences(values, data), bottom, ((isLabelled ? 20 : 8) + roomFor(rules)) * u, {
     isFromZero: true,
     unit: unit ?? null,
     count: total < 180 * u ? 3 : 4,
   });
   const left = axisWidth(y.ticks, unit, currency, u);
   const band = (width - left) / Math.max(count, 1);
-  const centers = categories.map((_, index) => left + band * (index + 0.5));
+  const place = (value: number) => left + band * (value + 0.5);
+  const centers = categories.map((_, index) => place(index));
   const base = y(0);
   const tops = categories.map((_, index) => {
     const edges = stacks
@@ -426,6 +495,7 @@ function columns(data: ChartData, { width, height, u }: Frame): Plot {
       <>
         <Grid scale={y} left={left} right={width} unit={unit} currency={currency} u={u} />
         {bars}
+        <Rules rules={rules} place={place} bottom={bottom} width={width} u={u} />
         <References data={data} scale={y} left={left} right={width} u={u} />
         <XLabels
           categories={categories}
@@ -627,13 +697,16 @@ function lines(data: ChartData, { width, height, u }: Frame): Plot {
   const size = 12 * u;
   const isArea = data.type === "area";
   const isStacked = Boolean(data.stacked) && isArea && series.length > 1;
-  const paints = series.map(seriesPaint);
+  // El gris de los rellenos se pierde en una línea fina: ahí se usa uno más oscuro.
+  const paints = series.map(seriesPaint).map((paint) => (paint === "muted" && !isArea ? "field" : paint));
   const count = categories.length;
   const isWide = width > 400 * u;
   const total = height ?? (isWide ? 240 : 200) * u;
   const bottom = total - 24 * u;
   // Con una sola línea se rotula su último valor, encima del punto.
-  const top = (series.length === 1 ? 24 : 10) * u;
+  const guess = (width - 48 * u) / Math.max(count - 1, 1);
+  const rules = rulesOf(data, (value) => 40 * u + guess * value, width, u);
+  const top = ((series.length === 1 ? 24 : 10) + roomFor(rules)) * u;
   const layers = isStacked
     ? series.map((_, k) =>
         categories.map((_, index) =>
@@ -765,10 +838,17 @@ function lines(data: ChartData, { width, height, u }: Frame): Plot {
         <Grid scale={y} left={left} right={right} unit={unit} currency={currency} u={u} />
         {marks}
         {named?.map((item) => (
-          <Text key={item.text} x={item.x + 9 * u} y={item.at + 4 * u} color="var(--ink)">
+          <Text key={item.text} x={item.x + 9 * u} y={item.at + 4 * u} color="var(--ink)" halo>
             {item.text}
           </Text>
         ))}
+        <Rules
+          rules={rules}
+          place={(value) => (xs[0] ?? left) + band * value}
+          bottom={bottom}
+          width={right}
+          u={u}
+        />
         <References data={data} scale={y} left={left} right={right} u={u} />
         <XLabels categories={categories} centers={xs} band={band} y={bottom + 18 * u} width={width} u={u} />
       </>

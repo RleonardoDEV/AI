@@ -213,7 +213,7 @@ function Plan({
               </MenuItem>
             </Menu>
             <Button variant="primary" icon={Plus} onClick={() => setAdding("1")}>
-              Tarea
+              Nueva tarea
             </Button>
           </div>
         )}
