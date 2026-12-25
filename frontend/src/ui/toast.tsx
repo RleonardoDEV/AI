@@ -11,6 +11,8 @@ interface Toast {
   /** Atajo a algo que también está en su sitio dentro de la aplicación. */
   link?: { to: string; label: string } | undefined;
   undo?: (() => void) | undefined;
+  /** Se va sin que nadie haya deshecho nada: ya se puede hacer definitivo. */
+  onGone?: (() => void) | undefined;
 }
 
 const DURATION = 6000;
@@ -24,12 +26,19 @@ function update(change: readonly Toast[]) {
 }
 
 /** Confirma algo que ya ha ocurrido. Un error que hay que corregir va junto a su causa. */
-export function toast(text: string, options: Partial<Pick<Toast, "isError" | "link" | "undo">> = {}): void {
+export function toast(text: string, options: Partial<Omit<Toast, "id" | "text">> = {}): void {
   next += 1;
-  update([...toasts.slice(-2), { id: next, text, isError: options.isError ?? false, ...options } as Toast]);
+  for (const old of toasts.slice(0, -2)) dismiss(old.id);
+  update([...toasts, { id: next, text, isError: false, ...options }]);
 }
 
-const dismiss = (id: number) => update(toasts.filter((item) => item.id !== id));
+function dismiss(id: number, isUndone = false) {
+  const item = toasts.find((one) => one.id === id);
+  if (!item) return;
+  update(toasts.filter((one) => one !== item));
+  if (isUndone) item.undo?.();
+  else item.onGone?.();
+}
 
 function subscribe(listener: () => void) {
   listeners.add(listener);
@@ -94,10 +103,7 @@ function Item({ item }: { item: Toast }) {
         <button
           type="button"
           className="rounded-md px-2 py-1 font-[560] text-accent hover:bg-hover"
-          onClick={() => {
-            item.undo?.();
-            dismiss(item.id);
-          }}
+          onClick={() => dismiss(item.id, true)}
         >
           Deshacer
         </button>

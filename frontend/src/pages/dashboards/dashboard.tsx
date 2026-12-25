@@ -1,15 +1,6 @@
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
-import {
-  Copy,
-  EllipsisVertical,
-  GripVertical,
-  Heading,
-  type LucideIcon,
-  Pencil,
-  Plus,
-  Trash2,
-} from "lucide-react";
-import { type KeyboardEvent, type PointerEvent, useEffect, useRef, useState } from "react";
+import { Copy, EllipsisVertical, Heading, type LucideIcon, Pencil, Plus, Trash2 } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import { useBeforeUnload, useBlocker, useNavigate, useParams } from "react-router";
 import { api } from "@/api/client";
 import { q, useAction } from "@/api/queries";
@@ -19,16 +10,18 @@ import { ChartDialog, type ChartDraft } from "@/charts/editor/dialog";
 import { ChartFigure } from "@/charts/figure";
 import { cx } from "@/lib/cx";
 import { newId } from "@/lib/id";
+import { moved } from "@/lib/moved";
 import { useParam } from "@/lib/params";
 import { ProjectFilter, useProjectFilter } from "@/project/picker";
 import { useMe } from "@/session";
 import { Button, IconButton } from "@/ui/button";
 import { confirm } from "@/ui/dialog";
+import { DragHandle } from "@/ui/drag";
 import { CheckField, FormDialog, TextArea, TextField } from "@/ui/form";
 import { Menu, MenuChoice, MenuDivider, MenuItem } from "@/ui/menu";
 import { Bones, Empty, Loaded, PageHeader } from "@/ui/page";
 import { toast } from "@/ui/toast";
-import { moved, type Place, placesOf, WIDTHS } from "./layout";
+import { type Place, placesOf, WIDTHS } from "./layout";
 
 const NONE: BatchItemOut[] = [];
 
@@ -248,6 +241,7 @@ function Grid({
 }) {
   const [dragged, setDragged] = useState<string | null>(null);
   const [said, setSaid] = useState("");
+  const start = useRef(widgets);
   const places = placesOf(widgets);
   const byId = new Map(results.map((result) => [result.id, result]));
 
@@ -275,8 +269,11 @@ function Grid({
             isDragged={dragged === widget.id}
             tools={
               onChange && {
-                onDrag: setDragged,
-                onMove: (to) => move(widget.id, to),
+                onDrag: (isOn) => {
+                  setDragged(isOn ? widget.id : null);
+                  if (isOn) start.current = widgets;
+                },
+                onCancel: () => onChange([...start.current]),
                 onMoveOver: (id) =>
                   move(
                     widget.id,
@@ -300,9 +297,9 @@ function Grid({
 }
 
 interface Tools {
-  onDrag: (id: string | null) => void;
-  onMove: (to: number) => void;
+  onDrag: (isOn: boolean) => void;
   onMoveOver: (id: string) => void;
+  onCancel: () => void;
   onStep: (step: number) => void;
   onWidth: (width: number) => void;
   onEdit: () => void;
@@ -331,7 +328,7 @@ function Tile({
   const type = widget.spec?.type;
   return (
     <li
-      data-widget={widget.id}
+      data-item={widget.id}
       className={cx(
         "flex min-w-0 flex-col border-line border-t pt-3",
         SMALL[place.small],
@@ -381,66 +378,27 @@ function Tile({
   );
 }
 
-const STEPS: Record<string, number> = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 };
-
 function TileTools({
   widget,
   title,
   onDrag,
   onMoveOver,
+  onCancel,
   onStep,
   onWidth,
   onEdit,
   onRemove,
 }: Tools & { widget: Widget; title: string }) {
-  const pointer = useRef<number | null>(null);
-  // El último sobre el que se pasó: al cambiar de sitio, los anchos distintos harían ir y volver.
-  const last = useRef<string | null>(null);
-
-  function onPointerMove(event: PointerEvent) {
-    if (pointer.current !== event.pointerId) return;
-    const target = document
-      .elementFromPoint(event.clientX, event.clientY)
-      ?.closest<HTMLElement>("[data-widget]")?.dataset.widget;
-    if (!target || target === widget.id) {
-      last.current = null;
-    } else if (target !== last.current) {
-      last.current = target;
-      onMoveOver(target);
-    }
-  }
-  function stop() {
-    pointer.current = null;
-    last.current = null;
-    onDrag(null);
-  }
-  function onKeyDown(event: KeyboardEvent) {
-    const step = STEPS[event.key];
-    if (!step) return;
-    event.preventDefault();
-    onStep(step);
-  }
-
   return (
     <div className="mb-2 flex items-center gap-1 rounded-md bg-sunken p-1">
-      <button
-        type="button"
-        aria-label={`Mover «${title}» con las flechas`}
-        className="grid size-8 shrink-0 cursor-grab touch-none place-items-center rounded-sm text-ink-2 hover:bg-hover hover:text-ink active:cursor-grabbing"
-        onKeyDown={onKeyDown}
-        onPointerDown={(event) => {
-          if (event.button !== 0 || pointer.current !== null) return;
-          pointer.current = event.pointerId;
-          event.currentTarget.setPointerCapture(event.pointerId);
-          onDrag(widget.id);
-        }}
-        onPointerMove={onPointerMove}
-        onPointerUp={stop}
-        onPointerCancel={stop}
-        onLostPointerCapture={stop}
-      >
-        <GripVertical size={16} aria-hidden="true" />
-      </button>
+      <DragHandle
+        id={widget.id}
+        label={`Mover «${title}» con las flechas`}
+        onDrag={onDrag}
+        onOver={onMoveOver}
+        onStep={onStep}
+        onCancel={onCancel}
+      />
       <Menu
         trigger={
           <Button size="sm" variant="quiet" aria-label={`Ancho de «${title}»`}>

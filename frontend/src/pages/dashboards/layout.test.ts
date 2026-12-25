@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Widget } from "@/api/schema";
-import { moved, placesOf } from "./layout";
+import { moved } from "@/lib/moved";
+import { placesOf } from "./layout";
 
 const chart = (width: number, type: "bar" | "stat" = "bar"): Widget => ({
   id: "abcd",
