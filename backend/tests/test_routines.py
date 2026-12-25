@@ -11,6 +11,7 @@ from zoneinfo import ZoneInfo
 import pytest
 from sqlalchemy import select, update
 
+from app import formatting as fmt
 from app.assistant.routine_words import is_unsupported, read_routine
 from app.intelligence.analysis import analyze
 from app.intelligence.kpi.catalog import builtin_kpis
@@ -150,10 +151,12 @@ def test_undecided() -> None:
 def test_kpi() -> None:
     hours = {"estimated_hours": 40.0, "actual_hours": 10.0, "progress_pct": 20.0}
     late = [task(k, start=-30, end=-15, status=TaskStatus.IN_PROGRESS, **hours) for k in "ABC"]
-    below = KpiTrigger(kpi="spi", op="below", value=0.9)
-    [text] = _found(below, *late)
-    assert "tiene Rendimiento de plazo (SPI) en 0,20, por debajo de 0,90" in text
-    assert _found(KpiTrigger(kpi="spi", op="above", value=0.9), *late) == []
+    name = KPIS["progress"].name
+    [text] = _found(KpiTrigger(kpi="progress", op="below", value=50), *late)
+    assert f"tiene {name} en 20{fmt.NBSP}%, por debajo de 50{fmt.NBSP}%" in text
+    assert _found(KpiTrigger(kpi="progress", op="above", value=50), *late) == []
+    # Sin presupuesto no hay SPI: no se sabe si lo ha cruzado.
+    assert _found(KpiTrigger(kpi="spi", op="below", value=0.9), *late) == []
     assert _found(KpiTrigger(kpi="no_existe", op="above", value=1), *late) == []
 
 
