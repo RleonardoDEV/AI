@@ -12,6 +12,8 @@ import {
 } from "react";
 import { cx } from "@/lib/cx";
 import { Button, IconButton } from "./button";
+import { useModal } from "./modals";
+import { ModalErrors } from "./toast";
 
 const CloseContext = createContext<(force?: boolean) => void>(() => undefined);
 
@@ -49,6 +51,7 @@ export function Dialog(props: DialogProps) {
   const dialog = useRef<HTMLDialogElement>(null);
   const pressedOutside = useRef(false);
   const [asks, setAsks] = useState(false);
+  const isInFront = useModal();
   const id = useId();
 
   useLayoutEffect(() => {
@@ -119,6 +122,7 @@ export function Dialog(props: DialogProps) {
         <div className={cx("min-h-0 flex-1 overflow-y-auto overscroll-contain", !flush && "px-5 py-4")}>
           {children}
         </div>
+        {isInFront && <ModalErrors />}
         {asks ? (
           <footer className="flex flex-wrap items-center gap-2 border-line border-t bg-warning-soft px-5 py-3">
             <p id={`${id}w`} className="me-auto">

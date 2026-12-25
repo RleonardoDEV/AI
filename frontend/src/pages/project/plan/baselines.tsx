@@ -252,7 +252,9 @@ function Comparison({ project, baseline }: { project: ProjectOut; baseline: Base
 
 function Changes({ data }: { data: ComparisonOut }) {
   const now = data.projected_end ?? today();
-  const date = (iso: string | null | undefined) => (iso ? nearDate(iso, now) : "—");
+  const date = (iso: string | null | undefined) => (iso ? nearDate(iso, now) : "sin fecha");
+  const dates = ({ start, end }: { start?: string | null; end?: string | null }, isMilestone: boolean) =>
+    isMilestone || !(start || end) ? date(end) : `${date(start)} – ${date(end)}`;
   return (
     <div className="scroll-x">
       <table className="table">
@@ -284,14 +286,8 @@ function Changes({ data }: { data: ComparisonOut }) {
                   <Was
                     change={change}
                     kind="dates"
-                    before={
-                      before &&
-                      (change.milestone ? date(before.end) : `${date(before.start)} – ${date(before.end)}`)
-                    }
-                    after={
-                      after &&
-                      (change.milestone ? date(after.end) : `${date(after.start)} – ${date(after.end)}`)
-                    }
+                    before={before && dates(before, change.milestone)}
+                    after={after && dates(after, change.milestone)}
                   />
                   {change.days ? (
                     <span className={change.days > 0 ? "text-danger" : "text-ink-2"}>

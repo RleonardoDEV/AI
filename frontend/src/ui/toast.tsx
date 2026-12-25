@@ -4,6 +4,7 @@ import { Link } from "react-router";
 import { cx } from "@/lib/cx";
 import { IconButton } from "./button";
 import { StatusIcon } from "./icons";
+import { modals } from "./modals";
 
 interface Toast {
   id: number;
@@ -21,6 +22,7 @@ interface Toast {
 }
 
 const DURATION = 6000;
+const NONE: readonly Toast[] = [];
 let toasts: readonly Toast[] = [];
 let next = 0;
 const listeners = new Set<() => void>();
@@ -50,9 +52,14 @@ function subscribe(listener: () => void) {
   return () => listeners.delete(listener);
 }
 
-/** Con `isAside` se aparta del panel del copiloto, que ocupa ese lado. */
+/**
+ * Con `isAside` se aparta del panel del copiloto, que ocupa ese lado. Con una ventana abierta no
+ * sale nada: taparía sus botones y no se podría pulsar. Los avisos esperan a que se cierre, y
+ * los errores salen dentro de ella (`ModalErrors`).
+ */
 export function Toaster({ isAside }: { isAside?: boolean }) {
-  const items = useSyncExternalStore(subscribe, () => toasts);
+  const waiting = useSyncExternalStore(subscribe, () => toasts);
+  const items = modals.use().length ? NONE : waiting;
   const region = useRef<HTMLDivElement>(null);
   const count = items.length;
 
@@ -80,6 +87,33 @@ export function Toaster({ isAside }: { isAside?: boolean }) {
         <Item key={item.id} item={item} />
       ))}
     </section>
+  );
+}
+
+/** Los errores de lo que se hace en una ventana, dentro de ella. */
+export function ModalErrors() {
+  const items = useSyncExternalStore(subscribe, () => toasts).filter((item) => item.isError);
+  const seen = useRef(items);
+  useEffect(() => {
+    seen.current = items;
+  });
+  // Al cerrarla ya se han leído: no hace falta que salgan otra vez fuera.
+  useEffect(
+    () => () => {
+      for (const item of seen.current) dismiss(item.id);
+    },
+    [],
+  );
+  return (
+    <div role="alert" className="grid gap-2 border-line border-t bg-critical-soft px-5 py-2.5 empty:hidden">
+      {items.map((item) => (
+        <div key={item.id} className="flex items-center gap-2.5">
+          <StatusIcon status="RED" />
+          <p className="min-w-0 flex-1">{item.text}</p>
+          <IconButton icon={X} label="Cerrar el aviso" size="sm" onClick={() => dismiss(item.id)} />
+        </div>
+      ))}
+    </div>
   );
 }
 

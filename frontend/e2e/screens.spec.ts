@@ -28,6 +28,22 @@ async function watchJumps(page: Page): Promise<() => Promise<number>> {
   return () => page.evaluate(() => (globalThis as unknown as { jumps: number }).jumps);
 }
 
+/** Lo que se sale por la derecha, si con ello la página se desplaza de lado. */
+async function stickingOut(page: Page): Promise<string[]> {
+  return page.evaluate(() => {
+    const { scrollWidth, clientWidth } = document.documentElement;
+    if (scrollWidth <= clientWidth) return [];
+    const isClipped = (element: Element): boolean => {
+      const parent = element.parentElement;
+      return parent !== null && (getComputedStyle(parent).overflowX !== "visible" || isClipped(parent));
+    };
+    const outside = [...document.querySelectorAll("body *")]
+      .filter((element) => element.getBoundingClientRect().right > clientWidth && !isClipped(element))
+      .map((element) => `${element.tagName} «${element.textContent?.trim().slice(0, 40)}»`);
+    return [`${scrollWidth - clientWidth} px de más`, ...outside];
+  });
+}
+
 /** La primera ficha de una lista: la dirección lleva un identificador que cambia cada vez. */
 const first = (list: string) => async (page: Page) => {
   await open(page, list);
@@ -85,10 +101,7 @@ for (const scheme of ["light", "dark"] as const) {
         await open(page, at);
         await expect(page.getByText("No se ha podido", { exact: false })).toHaveCount(0);
         expect(await jumps(), "nada salta mientras llegan los datos").toBeLessThan(0.05);
-        const overflow = await page.evaluate(
-          () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
-        );
-        expect(overflow, "la página no se desplaza de lado").toBeLessThanOrEqual(0);
+        expect(await stickingOut(page), "la página no se desplaza de lado").toEqual([]);
         await expectAccessible(page);
       });
     }

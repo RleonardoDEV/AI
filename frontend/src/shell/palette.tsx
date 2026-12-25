@@ -22,6 +22,7 @@ import { cx } from "@/lib/cx";
 import { fold } from "@/lib/format";
 import { useMe } from "@/session";
 import { StatusIcon } from "@/ui/icons";
+import { useModal } from "@/ui/modals";
 import { FOLLOW, HOME, SETTINGS } from "./places";
 import { askAssistant, paletteOpen } from "./ui";
 
@@ -59,6 +60,7 @@ function Open() {
   const [text, setText] = useState("");
   const [active, setActive] = useState(0);
   const id = useId();
+  useModal();
   const groups = useResults(text.trim());
   const results = groups.flatMap((group) => group.items);
   const current = Math.min(active, results.length - 1);

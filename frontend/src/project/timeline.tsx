@@ -67,7 +67,8 @@ export function ProjectTimeline({
             className="absolute inset-y-0 border-line border-s ps-1.5 text-ink-2 text-xs"
             style={{ insetInlineStart: `${at(month.iso)}%` }}
           >
-            {month.label}
+            {/* Al final no cabe el nombre: se saldría por la derecha. */}
+            {at(month.iso) < 91 && month.label}
           </span>
         ))}
 
