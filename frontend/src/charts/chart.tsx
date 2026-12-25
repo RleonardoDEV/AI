@@ -229,9 +229,13 @@ function StatFigure({ data }: { data: ChartData }) {
   const stat = data.stat;
   if (!stat) return null;
   const unit = data.y?.unit ?? "number";
-  const isBetter = !stat.direction || !stat.delta ? null : stat.delta > 0 === (stat.direction === "up");
+  const text = typeof stat.delta === "number" ? change(stat.delta, unit, data.currency) : null;
+  // Una variación que se queda en cero al redondear no ha ido a ninguna parte.
+  const isSame = text === null || !/[1-9]/.test(text);
+  const isBetter =
+    !stat.direction || !stat.delta || isSame ? null : stat.delta > 0 === (stat.direction === "up");
   return (
-    <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-2 py-1">
+    <div className="flex h-full flex-wrap content-end items-end justify-between gap-x-6 gap-y-2 py-1">
       <div>
         <p className="wide flex items-center gap-2 font-[640] text-2xl">
           {quantity(stat.value, unit, data.currency)}
@@ -239,15 +243,17 @@ function StatFigure({ data }: { data: ChartData }) {
             <StatusIcon status={stat.status} label={HEALTH[stat.status]} />
           )}
         </p>
-        {typeof stat.delta === "number" && (
-          <p className="mt-1 flex items-center gap-1 text-ink-2 text-sm">
-            {stat.delta !== 0 && (
-              <Arrow
-                up={stat.delta > 0}
-                tone={isBetter === null ? "var(--ink-2)" : isBetter ? "var(--good)" : "var(--critical)"}
-              />
+        {text !== null && (
+          <p className="mt-1 text-ink-2 text-sm">
+            {!isSame && (
+              <span className="me-1 inline-block">
+                <Arrow
+                  up={(stat.delta ?? 0) > 0}
+                  tone={isBetter === null ? "var(--ink-2)" : isBetter ? "var(--good)" : "var(--critical)"}
+                />
+              </span>
             )}
-            {stat.delta === 0 ? "sin cambios" : change(stat.delta, unit, data.currency)} en una semana
+            {isSame ? "sin cambios" : text} en una semana
           </p>
         )}
       </div>

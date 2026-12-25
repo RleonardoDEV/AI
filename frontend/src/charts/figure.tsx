@@ -80,7 +80,7 @@ export function ChartFigure({
     <figure
       ref={figure}
       aria-labelledby={id}
-      className={cx("min-w-0", isFilling && "flex h-full min-h-0 flex-col", className)}
+      className={cx("@container min-w-0", isFilling && "flex h-full min-h-0 flex-col", className)}
     >
       <div className="mb-2 flex items-start gap-2">
         <div className="min-w-0 flex-1">
@@ -88,8 +88,13 @@ export function ChartFigure({
             {title}
           </Heading>
           {data.subtitle && <p className="text-ink-2 text-sm">{data.subtitle}</p>}
+          <span className="@2xs:hidden">
+            <Claim type={data.claim ?? "FACT"} />
+          </span>
         </div>
-        <Claim type={data.claim ?? "FACT"} />
+        <span className="@max-2xs:hidden">
+          <Claim type={data.claim ?? "FACT"} />
+        </span>
         <Menu
           align="end"
           trigger={

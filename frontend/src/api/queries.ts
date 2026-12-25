@@ -10,7 +10,7 @@ import {
 } from "@tanstack/react-query";
 import { toast } from "@/ui/toast";
 import { ApiError, api, errorText } from "./client";
-import type { ChartQueryIn, MeOut, ReplanIn } from "./schema";
+import type { BatchItemIn, ChartQueryIn, MeOut, ReplanIn } from "./schema";
 
 const MINUTE = 60_000;
 
@@ -225,6 +225,13 @@ export const q = {
     queryOptions({
       queryKey: ["charts", "data", body],
       queryFn: ({ signal }) => api.post("/charts/query", { body, signal }),
+    }),
+
+  chartBatch: (items: BatchItemIn[], project_ids: readonly string[]) =>
+    queryOptions({
+      queryKey: ["charts", "batch", project_ids, items],
+      queryFn: ({ signal }) =>
+        api.post("/charts/batch", { body: { items, project_ids: [...project_ids] }, signal }),
     }),
 
   kpiCatalog: () => queryOptions({ queryKey: ["kpis", "catalog"], queryFn: () => api.get("/kpis/catalog") }),

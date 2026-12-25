@@ -142,6 +142,7 @@ const PLACE: Record<string, string> = {
   task: "plan",
   risk: "register",
   register: "register",
+  person: "team",
   resource: "team",
 };
 const SHOWN = 6;

@@ -290,7 +290,8 @@
   dialog:modal {
     overscroll-behavior: contain;
   }
-  dialog::backdrop {
+  /* Solo las ventanas modales oscurecen la página: los desplegables también son <dialog>. */
+  dialog:modal::backdrop {
     background: light-dark(#19191966, #000000a6);
     overflow: hidden;
     overscroll-behavior: contain;

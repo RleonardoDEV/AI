@@ -1,6 +1,7 @@
 import type { CSSProperties } from "react";
 import type { HealthStatus, KpiOut } from "@/api/schema";
 import { Spark } from "@/charts/spark";
+import { cx } from "@/lib/cx";
 import { compact, quantity } from "@/lib/format";
 import { HEALTH } from "@/lib/labels";
 import { StatusIcon } from "./icons";
@@ -61,7 +62,16 @@ const STEPS: readonly (readonly [key: string, status: HealthStatus])[] = [
 ];
 
 /** De dónde sale un indicador: qué mide, con qué cifras y a partir de cuándo preocupa. */
-export function KpiOrigin({ kpi, currency }: { kpi: KpiOut; currency: string }) {
+export function KpiOrigin({
+  kpi,
+  currency,
+  isWide,
+}: {
+  kpi: KpiOut;
+  currency: string;
+  /** En una ficha, donde el nombre ya está arriba y sobra sitio. */
+  isWide?: boolean;
+}) {
   const text = (value: number) => quantity(value, kpi.unit, currency);
   const steps = STEPS.flatMap(([key, status]) => {
     const limit = kpi.thresholds?.[key];
@@ -70,13 +80,15 @@ export function KpiOrigin({ kpi, currency }: { kpi: KpiOut; currency: string }) 
   // Un indicador que es un dato suelto no tiene cuenta que enseñar.
   const isCount = kpi.inputs.length > 1 || kpi.inputs[0]?.key !== kpi.formula;
   return (
-    <div className="grid w-72 gap-3 text-sm">
+    <div className={cx("grid gap-3", isWide ? "max-w-prose" : "w-72 text-sm")}>
       <div>
-        <p className="flex items-center justify-between gap-2">
-          <b className="font-[620] text-base">{kpi.name}</b>
-          <Claim type={kpi.claim} />
-        </p>
-        <p className="mt-1 text-pretty text-ink-2">{kpi.description}</p>
+        {!isWide && (
+          <p className="mb-1 flex items-center justify-between gap-2">
+            <b className="font-[620] text-base">{kpi.name}</b>
+            <Claim type={kpi.claim} />
+          </p>
+        )}
+        <p className="text-pretty text-ink-2">{kpi.description}</p>
       </div>
       {isCount && kpi.inputs.length > 0 && (
         <div className="border-line border-t pt-2.5">
