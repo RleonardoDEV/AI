@@ -227,6 +227,7 @@ def upgrade() -> None:
         sa.Column("name", sa.String(length=120), nullable=False),
         sa.Column("taken_on", sa.Date(), nullable=False),
         sa.Column("is_automatic", sa.Boolean(), nullable=False),
+        sa.Column("is_reference", sa.Boolean(), nullable=False),
         sa.Column("data", sa.JSON().with_variant(postgresql.JSONB(), "postgresql"), nullable=False),
         sa.Column("created_by", sa.Uuid(), nullable=True),
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
@@ -249,6 +250,13 @@ def upgrade() -> None:
     with op.batch_alter_table("baseline", schema=None) as batch_op:
         batch_op.create_index(batch_op.f("ix_baseline_project_id"), ["project_id"], unique=False)
         batch_op.create_index(batch_op.f("ix_baseline_tenant_id"), ["tenant_id"], unique=False)
+        batch_op.create_index(
+            "uq_baseline_reference",
+            ["project_id"],
+            unique=True,
+            sqlite_where=sa.text("is_reference"),
+            postgresql_where=sa.text("is_reference"),
+        )
 
     op.create_table(
         "budget_entry",
@@ -840,6 +848,7 @@ def upgrade() -> None:
         sa.Column("critical", sa.Boolean(), nullable=False),
         sa.Column("blocked_since", sa.Date(), nullable=True),
         sa.Column("blocked_reason", sa.String(length=240), nullable=True),
+        sa.Column("effort_days", sa.Double(), nullable=True),
         sa.Column(
             "depends_on", sa.JSON().with_variant(postgresql.JSONB(), "postgresql"), nullable=False
         ),
@@ -1192,6 +1201,11 @@ def downgrade() -> None:
 
     op.drop_table("budget_entry")
     with op.batch_alter_table("baseline", schema=None) as batch_op:
+        batch_op.drop_index(
+            "uq_baseline_reference",
+            sqlite_where=sa.text("is_reference"),
+            postgresql_where=sa.text("is_reference"),
+        )
         batch_op.drop_index(batch_op.f("ix_baseline_tenant_id"))
         batch_op.drop_index(batch_op.f("ix_baseline_project_id"))
 

@@ -6,6 +6,7 @@ pregunta la aplica, con sus propios permisos y una sola vez.
 
 from __future__ import annotations
 
+import datetime as dt
 import uuid
 from collections.abc import Mapping
 from typing import Annotated, Any, Literal
@@ -59,12 +60,22 @@ class CreateReport(_Item):
     body: ReportIn
 
 
+class Replan(_Item):
+    """Reajuste del plan. Al aplicarlo se vuelve a calcular con las mismas opciones."""
+
+    kind: Literal["replan"] = "replan"
+    # Versión del plan que se ha enseñado: si cambia, hay que volver a mirarlo.
+    revision: str
+    as_of: dt.date
+    pull_forward: bool = False
+
+
 # Lo que se puede cambiar en un proyecto.
 ProjectChange = Annotated[
     CreateTask | UpdateTask | CreateRisk | CreateRegister, Field(discriminator="kind")
 ]
 ProposalItem = Annotated[
-    CreateTask | UpdateTask | CreateRisk | CreateRegister | CreateReport,
+    CreateTask | UpdateTask | CreateRisk | CreateRegister | CreateReport | Replan,
     Field(discriminator="kind"),
 ]
 

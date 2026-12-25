@@ -181,6 +181,10 @@ async def preview_changes(
     return changes
 
 
+def _window(item: Any) -> tuple[Any, Any]:
+    return getattr(item, "planned_start", None), getattr(item, "planned_end", None)
+
+
 async def apply_import(
     db: AsyncSession,
     project: Project,
@@ -220,10 +224,14 @@ async def apply_import(
                 if item is None:
                     item = target.model(tenant_id=project.tenant_id, project_id=project.id)
                     db.add(item)
+                window = _window(item)
                 for name, value in _values(row, target, fields).items():
                     setattr(item, name, value)
                 if target.model is Task:
                     item.position = float(position)
+                    if _window(item) != window:
+                        # Lo que calculó el reajuste valía para las fechas que propuso.
+                        item.effort_days = None
             if remove_absent:
                 for key, item in current.items():
                     if key not in seen:

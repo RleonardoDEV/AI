@@ -148,12 +148,16 @@ def _infer_status(task: Task, changes: Mapping[str, Any]) -> TaskStatus:
 
 def apply_task_changes(task: Task, changes: Mapping[str, Any], today: dt.date) -> None:
     previous = TaskStatus(task.status) if task.status else TaskStatus.NOT_STARTED
+    window = task.planned_start, task.planned_end
     for name, value in changes.items():
         setattr(task, name, value)
     if task.milestone:
         # Un hito es un instante: no dura ni consume horas.
         task.planned_start = task.planned_end = task.planned_end or task.planned_start
         task.estimated_hours = None
+    if (task.planned_start, task.planned_end) != window:
+        # Lo que calculó el reajuste valía para las fechas que propuso.
+        task.effort_days = None
     status = _infer_status(task, changes)
     task.status = status
     if status is not previous:

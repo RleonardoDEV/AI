@@ -16,6 +16,14 @@ from numpy.typing import NDArray
 
 FloatArray = NDArray[np.float64]
 
+# Fracción de día por debajo de la cual una diferencia es redondeo y no trabajo.
+ROUNDING = 1e-6
+
+
+def whole_days(time: float) -> int:
+    """Días completos que hacen falta para llegar a `time`."""
+    return int(np.ceil(time - ROUNDING))
+
 
 def _d64(day: dt.date) -> np.datetime64:
     return np.datetime64(day, "D")
@@ -73,8 +81,16 @@ class TimeGrid:
         """Final del último día laborable en `day` o antes."""
         return self.start_time(day + dt.timedelta(days=1))
 
+    def days(self, first: int, count: int) -> list[dt.date]:
+        """`count` días laborables seguidos desde la posición `first`."""
+        positions = np.arange(first, first + count)
+        moved = np.busday_offset(
+            _d64(self.origin), positions, roll="forward", busdaycal=self.calendar._busdays
+        )
+        return list(moved.astype(object))
+
     def start_date(self, time: float) -> dt.date:
-        return self.calendar.shift(self.origin, int(np.floor(time + 1e-9)))
+        return self.calendar.shift(self.origin, int(np.floor(time + ROUNDING)))
 
     def finish_date(self, time: float) -> dt.date:
-        return self.calendar.shift(self.origin, int(np.ceil(time - 1e-9)) - 1)
+        return self.calendar.shift(self.origin, whole_days(time) - 1)

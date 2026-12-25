@@ -98,6 +98,21 @@ class Member:
     absences: tuple[tuple[int, int, str], ...] = ()
 
 
+@dataclass(frozen=True, slots=True)
+class Revision:
+    """Cambio del plan posterior a su línea base."""
+
+    key: str
+    # Día en el que se cambió.
+    on: int
+    # Horas que tenía antes. Sin valor, las mismas.
+    hours: float | None = None
+    # Días laborables que se ha retrasado desde entonces.
+    moved: int = 0
+    # No estaba en el plan inicial.
+    is_new: bool = False
+
+
 @dataclass(frozen=True)
 class Story:
     code: str
@@ -121,6 +136,8 @@ class Story:
     # Reparto del presupuesto por categoría.
     split: dict[str, float] = field(default_factory=lambda: {"Personal": 1.0})
     tracks_register: bool = True
+    # Qué ha cambiado desde el plan inicial. None = no se guardó ninguna línea base.
+    revisions: tuple[Revision, ...] | None = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -146,6 +163,7 @@ class Timeline:
         self.runs: dict[str, _Run] = {}
         for job in story.jobs:
             self.runs[job.key] = self._execute(job)
+        self.revisions = {r.key: r for r in story.revisions or ()}
         last = max(r.planned_end for r in self.runs.values())
         self.target_end = _CALENDAR.on_or_after(last + dt.timedelta(days=story.buffer))
 
@@ -230,10 +248,20 @@ class Timeline:
         return done / total
 
     # ── Fotos ───────────────────────────────────────────────────────────────
+    def _pending(self, key: str, day: dt.date) -> Revision | None:
+        """El cambio del plan que ese día todavía no se había hecho."""
+        revision = self.revisions.get(key)
+        return revision if revision and day < self._day(revision.on) else None
+
     def tasks(self, day: dt.date) -> list[dict[str, Any]]:
         rows = []
+        missing = {j.key for j in self.story.jobs if (r := self._pending(j.key, day)) and r.is_new}
         for position, job in enumerate(self.story.jobs, start=1):
-            run = self.runs[job.key]
+            if job.key in missing:
+                continue
+            run, revision = self.runs[job.key], self._pending(job.key, day)
+            back = -revision.moved if revision else 0
+            hours = revision.hours if revision and revision.hours else job.hours
             fraction = self._fraction(job, day)
             # Se declara a ojo, de cinco en cinco, como en cualquier proyecto.
             progress = 5.0 * round(20 * fraction)
@@ -263,12 +291,12 @@ class Timeline:
                     "owner": job.owner,
                     "status": status,
                     "priority": job.priority or (Level.HIGH if job.critical else Level.MEDIUM),
-                    "planned_start": run.planned_start,
-                    "planned_end": run.planned_end,
+                    "planned_start": _CALENDAR.shift(run.planned_start, back),
+                    "planned_end": _CALENDAR.shift(run.planned_end, back),
                     "actual_start": run.actual_start if fraction >= 1 or is_open else None,
                     "actual_end": run.actual_end if fraction >= 1 else None,
                     "progress_pct": 100.0 if fraction >= 1 else progress if is_open else None,
-                    "estimated_hours": None if job.milestone else job.hours,
+                    "estimated_hours": None if job.milestone else hours,
                     "actual_hours": (
                         round(run.hours * fraction) if fraction > 0 and not job.milestone else None
                     ),
@@ -276,11 +304,26 @@ class Timeline:
                     "critical": job.critical,
                     "blocked_since": since,
                     "blocked_reason": job.block.reason if is_blocked and job.block else None,
-                    "depends_on": list(job.after),
+                    "depends_on": [k for k in job.after if k not in missing],
                     "position": float(position),
                 }
             )
         return rows
+
+    def initial_budget(self) -> list[dict[str, Any]]:
+        """El presupuesto de partida: sin los cambios que se aprobaron después."""
+        approved = sum(
+            e.impact_cost or 0
+            for e in self.story.entries
+            if e.kind is RegisterKind.CHANGE
+            and e.closed is not None
+            and e.outcome is RegisterStatus.RESOLVED
+        )
+        share = 1 - approved / self.story.budget if self.story.budget else 1
+        return [
+            {**row, "planned_amount": round(row["planned_amount"] * share, -1)}
+            for row in self.budget(self.start)
+        ]
 
     def risks(self, day: dt.date) -> list[dict[str, Any]]:
         rows = []

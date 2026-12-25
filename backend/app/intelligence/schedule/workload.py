@@ -8,9 +8,13 @@ from dataclasses import dataclass
 
 from app.intelligence.health.engine import ProjectData
 from app.intelligence.schedule.calendar import WorkCalendar
-from app.intelligence.schedule.network import HOURS_PER_DAY, Network
+from app.intelligence.schedule.network import HOURS_PER_DAY, Network, dedication
 from app.intelligence.schedule.planner import ScheduleResult
 from app.schemas.domain import ResourceRow
+
+# A partir de aquí una semana cuenta como sobrecargada. Un día de más por semana se
+# absorbe; más que eso no se sostiene.
+OVERLOAD_PCT = 110.0
 
 
 @dataclass(frozen=True, slots=True)
@@ -42,8 +46,12 @@ class PersonLoad:
     def peak_pct(self) -> float | None:
         return max((w.load_pct for w in self.weeks if w.load_pct is not None), default=None)
 
+    @property
+    def overloaded_weeks(self) -> int:
+        return sum((w.load_pct or 0) > OVERLOAD_PCT for w in self.weeks)
 
-def _is_absent(person: ResourceRow | None, day: dt.date) -> bool:
+
+def is_absent(person: ResourceRow | None, day: dt.date) -> bool:
     if person is None:
         return False
     if person.available_from and day < person.available_from:
@@ -79,16 +87,21 @@ def compute_workload(
         if owner is None or node.row.milestone:
             continue
         task = planned[node.key]
+        person = team.get(owner)
         estimated = node.row.estimated_hours
-        pending = estimated * (1 - node.progress) if estimated else node.remaining * HOURS_PER_DAY
+        # Sin horas estimadas se supone que la tarea ocupa toda su dedicación.
+        pending = (
+            estimated * (1 - node.progress)
+            if estimated
+            else node.remaining * HOURS_PER_DAY * dedication(person)
+        )
         count[owner] += 1
         remaining[owner] += pending
-        first = max(task.start, data.as_of)
-        person = team.get(owner)
+        first = max(task.resume, data.as_of)
         days = []
         day = first
         while day <= task.finish:
-            if calendar.is_workday(day) and not _is_absent(person, day):
+            if calendar.is_workday(day) and not is_absent(person, day):
                 days.append(day)
             day += dt.timedelta(days=1)
         for day in days or [first]:
@@ -98,10 +111,10 @@ def compute_workload(
     people = []
     for name in sorted({*team, *count}):
         person = team.get(name)
-        share = min(person.allocation_pct or 100, 100) / 100 if person else 1.0
+        share = dedication(person)
         capacity: dict[dt.date, float] = defaultdict(float)
         for day in horizon:
-            if not _is_absent(person, day):
+            if not is_absent(person, day):
                 capacity[day - dt.timedelta(days=day.weekday())] += HOURS_PER_DAY * share
         people.append(
             PersonLoad(

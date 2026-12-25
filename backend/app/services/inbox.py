@@ -262,6 +262,35 @@ async def announce_ready(
             )
 
 
+async def announce_moves(
+    db: AsyncSession, principal: Principal, project: Project, moved: Sequence[tuple[str, str]]
+) -> None:
+    """Un aviso por persona cuando cambian las fechas de sus tareas: (responsable, título)."""
+    mine: dict[str, list[str]] = defaultdict(list)
+    for owner, title in moved:
+        mine[owner].append(title)
+    if not mine:
+        return
+    accounts = accounts_of(await audience(db, project), list(mine))
+    for owner, titles in mine.items():
+        many = plural(len(titles), "tarea tuya tiene", "tareas tuyas tienen")
+        await notify(
+            db,
+            project.tenant_id,
+            accounts[owner] - {principal.user.id},
+            Notice(
+                kind=NoticeKind.PLAN,
+                title=f"{many} fechas nuevas en {project.name}",
+                body=", ".join(titles[:5]),
+                link=f"/projects/{project.id}/plan",
+                project_id=project.id,
+                actor=principal.user.name,
+                is_priority=True,
+                group=f"plan:{project.id}",
+            ),
+        )
+
+
 async def announce_alerts(
     db: AsyncSession, project: Project, alerts: Sequence[Alert], *, dated: bool = False
 ) -> None:

@@ -7,7 +7,7 @@ import uuid
 from enum import StrEnum
 from typing import Any
 
-from sqlalchemy import Date, ForeignKey, String, Text
+from sqlalchemy import Date, ForeignKey, Index, String, Text, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.models.base import Base, IdMixin, TenantMixin, TimestampMixin, utcnow
@@ -17,6 +17,15 @@ class Baseline(IdMixin, TenantMixin, Base):
     """Copia inmutable del plan en una fecha, para saber qué ha cambiado desde entonces."""
 
     __tablename__ = "baseline"
+    __table_args__ = (
+        Index(
+            "uq_baseline_reference",
+            "project_id",
+            unique=True,
+            sqlite_where=text("is_reference"),
+            postgresql_where=text("is_reference"),
+        ),
+    )
 
     project_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("project.id", ondelete="CASCADE"), index=True
@@ -25,7 +34,9 @@ class Baseline(IdMixin, TenantMixin, Base):
     taken_on: Mapped[dt.date] = mapped_column(Date)
     # La guarda el sistema antes de reajustar un plan, para poder volver atrás.
     is_automatic: Mapped[bool] = mapped_column(default=False)
-    # {"target_end", "tasks": [{key, title, phase, owner, start, end, hours, milestone}],
+    # Contra ella se mide si el proyecto va al día. Como mucho una por proyecto.
+    is_reference: Mapped[bool] = mapped_column(default=False)
+    # {"target_end", "tasks": [{key, title, phase, owner, start, end, hours, days, milestone}],
     #  "budget": {categoría: importe planificado}}
     data: Mapped[dict[str, Any]] = mapped_column(default=dict)
     created_by: Mapped[uuid.UUID | None]

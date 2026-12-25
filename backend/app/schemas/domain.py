@@ -134,6 +134,9 @@ class TaskRow(_Row):
     priority: Level | None = None
     blocked_since: dt.date | None = None
     blocked_reason: str | None = None
+    # Días de trabajo efectivo, cuando la ventana planificada incluye ausencias o
+    # esperas. Lo calcula el reajuste del plan.
+    effort_days: float | None = Field(default=None, gt=0)
 
     @property
     def is_open(self) -> bool:

@@ -42,6 +42,7 @@ def analyze(
         resources=data.resources,
         calendar=calendar,
         adjustments=adjustments,
+        reference=data.reference.dates if data.reference else None,
     )
     schedule = plan_schedule(
         data.tasks, data.as_of, committed_end=data.committed_end, network=network

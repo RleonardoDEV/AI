@@ -8,6 +8,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from app.intelligence.schedule.calendar import whole_days
 from app.intelligence.schedule.network import (
     Network,
     PlanIssue,
@@ -33,6 +34,8 @@ class ScheduledTask:
     planned_start: dt.date | None
     planned_end: dt.date | None
     start: dt.date
+    # Cuándo empieza el trabajo que queda: en algo bloqueado, no es hoy.
+    resume: dt.date
     finish: dt.date
     progress_pct: float
     progress_source: ProgressSource
@@ -80,6 +83,45 @@ def _assumptions(network: Network) -> tuple[str, ...]:
     return tuple(notes)
 
 
+@dataclass(frozen=True, slots=True)
+class Passes:
+    """Paso hacia delante y hacia atrás de cada tarea, en días laborables."""
+
+    start: tuple[float, ...]
+    resume: tuple[float, ...]
+    finish: tuple[float, ...]
+    # Lo más tarde que puede acabar sin mover el fin del proyecto.
+    latest: tuple[float, ...]
+
+    @property
+    def end(self) -> float:
+        return max(self.finish)
+
+    def latest_start(self, i: int) -> float:
+        return self.latest[i] - (self.finish[i] - self.resume[i])
+
+
+def project_dates(network: Network) -> Passes:
+    waits = {
+        i: np.array([DEFAULT_BLOCK_WAIT])
+        for i, n in enumerate(network.nodes)
+        if n.row.status is TaskStatus.BLOCKED
+    }
+    result = forward(network, block_wait=waits)
+    start, resume, finish = (
+        tuple(float(x[0]) for x in times) for times in (result.start, result.resume, result.finish)
+    )
+    latest = [max(finish)] * len(network.nodes)
+    for i in range(len(network.nodes) - 1, -1, -1):
+        node = network.nodes[i]
+        if node.is_done:
+            continue
+        latest_start = latest[i] - (finish[i] - resume[i])
+        for p in node.preds:
+            latest[p] = min(latest[p], latest_start)
+    return Passes(start, resume, finish, tuple(latest))
+
+
 def plan_schedule(
     tasks: Sequence[TaskRow],
     as_of: dt.date,
@@ -92,29 +134,10 @@ def plan_schedule(
     if not network.nodes:
         return ScheduleResult(as_of, (), None, committed_end, (), network.issues, ())
 
-    waits = {
-        i: np.array([DEFAULT_BLOCK_WAIT])
-        for i, n in enumerate(network.nodes)
-        if n.row.status is TaskStatus.BLOCKED
-    }
-    result = forward(network, block_wait=waits)
-    finish = [float(f[0]) for f in result.finish]
-    resume = [float(r[0]) for r in result.resume]
-    end = max(finish)
-
-    # Paso hacia atrás: lo más tarde que puede acabar cada tarea abierta.
-    latest = [end] * len(network.nodes)
-    for i in range(len(network.nodes) - 1, -1, -1):
-        node = network.nodes[i]
-        if node.is_done:
-            continue
-        latest_start = latest[i] - (finish[i] - resume[i])
-        for p in node.preds:
-            latest[p] = min(latest[p], latest_start)
-
+    passes = project_dates(network)
     scheduled = []
     for i, node in enumerate(network.nodes):
-        slack = latest[i] - finish[i]
+        slack = passes.latest[i] - passes.finish[i]
         scheduled.append(
             ScheduledTask(
                 key=node.key,
@@ -127,16 +150,22 @@ def plan_schedule(
                 planned_start=node.row.planned_start,
                 planned_end=node.row.planned_end,
                 start=(
-                    network.grid.finish_date(float(result.start[i][0]))
+                    network.grid.finish_date(passes.start[i])
                     if node.row.milestone
-                    else network.grid.start_date(float(result.start[i][0]))
+                    else network.grid.start_date(passes.start[i])
                 ),
-                finish=network.grid.finish_date(finish[i]),
+                resume=(
+                    network.grid.finish_date(passes.finish[i])
+                    if node.row.milestone
+                    else network.grid.start_date(passes.resume[i])
+                ),
+                finish=network.grid.finish_date(passes.finish[i]),
                 progress_pct=round(node.progress * 100, 1),
                 progress_source=node.progress_source,
                 float_days=0.0 if node.is_done else round(max(0.0, slack), 1),
                 critical=not node.is_done and slack < 0.5,
-                slip_days=round(finish[i] - node.planned_finish),
+                # Se compara el día en que acaba, no la hora.
+                slip_days=whole_days(passes.finish[i]) - round(node.planned_finish),
             )
         )
 
@@ -145,7 +174,7 @@ def plan_schedule(
     return ScheduleResult(
         as_of=as_of,
         tasks=tuple(scheduled),
-        projected_finish=network.grid.finish_date(end),
+        projected_finish=network.grid.finish_date(passes.end),
         committed_finish=committed_end or max(planned_ends, default=None),
         critical_path=tuple(t.key for t in critical),
         issues=network.issues,

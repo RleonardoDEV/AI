@@ -15,14 +15,18 @@ from typing import Literal
 import numpy as np
 
 from app import formatting as fmt
-from app.intelligence.schedule.calendar import FloatArray, TimeGrid, WorkCalendar
+from app.intelligence.schedule.calendar import ROUNDING, FloatArray, TimeGrid, WorkCalendar
 from app.schemas.domain import ResourceRow, TaskRow, TaskStatus
 
 HOURS_PER_DAY = 8.0
 # Avance máximo que se atribuye a una tarea abierta sin porcentaje declarado:
 # "casi terminada" no es "terminada".
 _MAX_INFERRED_PROGRESS = 0.9
-_NO_CAPACITY = 1e-6
+# Una ausencia deja un ritmo casi nulo, para que la curva siga siendo creciente. Ha de
+# quedar muy por debajo del margen de redondeo, o las vacaciones sumarían un día.
+_NO_CAPACITY = 1e-9
+# Media jornada de holgura al decidir si las horas caben en una ventana.
+_FITS = 0.5
 _HORIZON_DAYS = 2600
 
 ProgressSource = Literal["status", "declared", "hours", "elapsed", "none"]
@@ -65,6 +69,9 @@ class Node:
     planned_start: float
     planned_finish: float
     duration: float
+    # Días de trabajo efectivo que pide la tarea entera. Es la ventana planificada,
+    # salvo que esta ya cuente con ausencias de su responsable.
+    work_days: float
     progress: float
     progress_source: ProgressSource
     done_start: float | None = None
@@ -73,10 +80,17 @@ class Node:
     blocked_age: float | None = None
     hold: float = 0.0
     effort: float = 1.0
+    # Ventana de la línea base de referencia, para medir el avance contra ella.
+    reference: tuple[float, float] | None = None
 
     @property
     def key(self) -> str:
         return self.row.task_id
+
+    @property
+    def window(self) -> tuple[float, float]:
+        """Fechas contra las que se mide si se va al día."""
+        return self.reference or (self.planned_start, self.planned_finish)
 
     @property
     def is_done(self) -> bool:
@@ -84,7 +98,8 @@ class Node:
 
     @property
     def remaining(self) -> float:
-        return self.duration * (1 - self.progress) * self.effort
+        """Lo que queda, en días de trabajo efectivo de su responsable."""
+        return self.work_days * (1 - self.progress) * self.effort
 
 
 @dataclass(frozen=True, slots=True)
@@ -100,7 +115,13 @@ class CapacityCurve:
 
     def advance(self, start: FloatArray, amount: FloatArray | float) -> FloatArray:
         done = np.interp(start, self.times, self.work)
-        return np.interp(done + amount, self.work, self.times)
+        # Lo que cabe justo antes de una ausencia no la cruza por un redondeo.
+        return np.interp(done + np.maximum(amount - ROUNDING, 0.0), self.work, self.times)
+
+    def available(self, start: float, end: float) -> float:
+        """Días de trabajo efectivo entre dos momentos."""
+        first, last = np.interp([start, max(start, end)], self.times, self.work)
+        return float(last - first)
 
 
 @dataclass(frozen=True)
@@ -131,9 +152,19 @@ class ForwardPass:
 
 
 def _progress(
-    task: TaskRow, start: float, finish: float, now: float
+    task: TaskRow, start: float, work_days: float, now: float
 ) -> tuple[float, ProgressSource]:
     """Fracción completada, con el origen de la cifra."""
+    if (known := _known_progress(task)) is not None:
+        return known
+    if task.status is TaskStatus.IN_PROGRESS and work_days > 0:
+        elapsed = (now - start) / work_days
+        return float(np.clip(elapsed, 0.0, _MAX_INFERRED_PROGRESS)), "elapsed"
+    return 0.0, "none"
+
+
+def _known_progress(task: TaskRow) -> tuple[float, ProgressSource] | None:
+    """Avance que se deduce de los datos de la tarea, sin mirar el calendario."""
     if task.status is TaskStatus.DONE:
         return 1.0, "status"
     if task.progress_pct is not None:
@@ -142,10 +173,7 @@ def _progress(
         return 0.0, "status"
     if task.estimated_hours and task.actual_hours is not None:
         return min(task.actual_hours / task.estimated_hours, _MAX_INFERRED_PROGRESS), "hours"
-    if task.status is TaskStatus.IN_PROGRESS and finish > start:
-        elapsed = (now - start) / (finish - start)
-        return float(np.clip(elapsed, 0.0, _MAX_INFERRED_PROGRESS)), "elapsed"
-    return 0.0, "none"
+    return None
 
 
 def _planned_window(
@@ -224,6 +252,11 @@ def _topological_order(
     return order
 
 
+def dedication(person: ResourceRow | None) -> float:
+    """Parte de la jornada que dedica al proyecto, de 0 a 1."""
+    return min(person.allocation_pct or 100, 100) / 100 if person else 1.0
+
+
 def _capacity_curves(
     resources: Sequence[ResourceRow],
     extra: Mapping[str, tuple[CapacityWindow, ...]],
@@ -257,6 +290,32 @@ def _capacity_curves(
     return curves
 
 
+def _work_days(
+    task: TaskRow,
+    start: float,
+    finish: float,
+    now: float,
+    person: ResourceRow | None,
+    curve: CapacityCurve | None,
+) -> float:
+    """Días de trabajo efectivo que pide la tarea.
+
+    Una ventana de tres semanas con una de vacaciones puede estar bien pensada o no.
+    Lo dicen las horas: si caben en los días en que la persona está, el plan ya lo
+    había tenido en cuenta y no hay que retrasarlo otra vez.
+    """
+    if task.effort_days:
+        return task.effort_days
+    if curve is None or not task.is_open or not task.estimated_hours or finish <= now:
+        return finish - start
+    spent, ahead = max(0.0, now - start), curve.available(max(now, start), finish)
+    needed = task.estimated_hours / (HOURS_PER_DAY * dedication(person))
+    known = _known_progress(task)
+    # Sin avance conocido se supone que hasta hoy se ha trabajado al ritmo previsto.
+    left = needed * (1 - known[0]) if known else needed - spent
+    return spent + ahead if left <= ahead + _FITS else finish - start
+
+
 def build_network(
     tasks: Sequence[TaskRow],
     as_of: dt.date,
@@ -264,6 +323,7 @@ def build_network(
     resources: Sequence[ResourceRow] = (),
     calendar: WorkCalendar | None = None,
     adjustments: Adjustments | None = None,
+    reference: Mapping[str, tuple[dt.date, dt.date]] | None = None,
 ) -> Network:
     calendar = calendar or WorkCalendar()
     adjustments = adjustments or Adjustments()
@@ -292,13 +352,22 @@ def build_network(
     order = _topological_order([t.task_id for t in active], preds, issues)
     by_key = {t.task_id: t for t in active}
     position = {k: i for i, k in enumerate(order)}
+    team = {r.resource: r for r in resources}
     leaves = {r.resource: r.available_to for r in resources if r.available_to}
+    # Con lo que el plan podía contar: sin los cambios del escenario que se simula.
+    curves = _capacity_curves(resources, {}, grid, now)
 
     nodes: list[Node] = []
     for key in order:
         task = by_key[key]
         start, finish, duration = _planned_window(task, grid, now, issues)
-        progress, source = _progress(task, start, finish, now)
+        person = team.get(task.owner or "")
+        work_days = (
+            0.0
+            if task.milestone
+            else _work_days(task, start, finish, now, person, curves.get(task.owner or ""))
+        )
+        progress, source = _progress(task, start, work_days, now)
         done_start = done_finish = None
         if task.status is TaskStatus.DONE:
             if task.actual_end is None:
@@ -320,6 +389,7 @@ def build_network(
                     "antes del fin previsto.",
                 )
             )
+        window = (reference or {}).get(key)
         blocked_age = None
         if task.status is TaskStatus.BLOCKED and task.blocked_since:
             blocked_age = max(0.0, now - grid.start_time(task.blocked_since))
@@ -330,6 +400,7 @@ def build_network(
                 planned_start=start,
                 planned_finish=finish,
                 duration=duration,
+                work_days=work_days,
                 progress=progress,
                 progress_source=source,
                 done_start=done_start,
@@ -337,6 +408,9 @@ def build_network(
                 blocked_age=blocked_age,
                 hold=adjustments.hold.get(key, 0.0),
                 effort=adjustments.effort.get(key, 1.0),
+                reference=(
+                    (grid.start_time(window[0]), grid.finish_time(window[1])) if window else None
+                ),
             )
         )
 
@@ -346,7 +420,11 @@ def build_network(
         now=now,
         nodes=tuple(nodes),
         issues=tuple(issues),
-        capacity=_capacity_curves(resources, adjustments.capacity, grid, now),
+        capacity=(
+            _capacity_curves(resources, adjustments.capacity, grid, now)
+            if adjustments.capacity
+            else curves
+        ),
     )
 
 

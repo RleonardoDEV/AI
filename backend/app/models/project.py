@@ -83,6 +83,9 @@ class Task(_ProjectChild, Base):
     critical: Mapped[bool] = mapped_column(default=False)
     blocked_since: Mapped[dt.date | None] = mapped_column(Date)
     blocked_reason: Mapped[str | None] = mapped_column(String(240))
+    # Días de trabajo efectivo. Lo guarda el reajuste, porque la ventana que propone
+    # puede incluir ausencias. Cambiar las fechas a mano lo borra.
+    effort_days: Mapped[float | None]
     # Claves de otras tareas del mismo proyecto. Puede contener referencias que
     # no existen (llegan así en Excel): el planificador las reporta.
     depends_on: Mapped[list[Any]] = mapped_column(default=list)

@@ -67,9 +67,11 @@ def _weights(nodes: Sequence[Node]) -> list[float]:
 
 
 def _scheduled_fraction(node: Node, time: float) -> float:
-    if node.duration <= 0:
-        return 1.0 if time >= node.planned_finish else 0.0
-    return float(np.clip((time - node.planned_start) / node.duration, 0.0, 1.0))
+    """Parte que debería estar hecha según la línea base o, sin ella, según el plan."""
+    start, finish = node.window
+    if finish <= start:
+        return 1.0 if time >= finish else 0.0
+    return float(np.clip((time - start) / (finish - start), 0.0, 1.0))
 
 
 def compute_evm(network: Network, budget: Sequence[BudgetRow]) -> EvmResult | None:
@@ -92,8 +94,8 @@ def compute_evm(network: Network, budget: Sequence[BudgetRow]) -> EvmResult | No
     scheduled = sum(w * _scheduled_fraction(n, today) for w, n in zip(weights, nodes, strict=True))
     earned = sum(w * n.progress for w, n in zip(weights, nodes, strict=True))
 
-    first = min(n.planned_start for n in nodes)
-    last = max(n.planned_finish for n in nodes)
+    first = min(n.window[0] for n in nodes)
+    last = max(n.window[1] for n in nodes)
     steps = np.unique(np.append(np.arange(np.floor(first), last, 5.0), last))
     curve = tuple(
         PlannedPoint(

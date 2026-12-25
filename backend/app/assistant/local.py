@@ -346,6 +346,37 @@ def _simulate(r: Reading) -> Plan | None:
     )
 
 
+def _replan(r: Reading) -> Plan | None:
+    asks = r.has(
+        r"reajust\w*|replanific\w*|reprogram\w*|reorganiz\w*|nivel\w* (?:la carga|el plan)|"
+        r"recalcul\w* (?:el plan|las fechas)|(?:plan|fechas) (?:realistas?|que se puedan?)"
+    )
+    if not asks:
+        return None
+    if r.item is None:
+        return _ask_project(r)
+    early = r.has(r"adelant\w*|cuanto antes|lo antes posible")
+    return Plan(
+        (Step("propose_replan", {"project": r.project, "pull_forward": early}),),
+        ("¿Quién está más cargado?", "¿Cuándo terminará el proyecto?"),
+    )
+
+
+def _baseline(r: Reading) -> Plan | None:
+    if not r.has(
+        r"linea base|lineas base|baseline|plan (?:inicial|original|de partida)|"
+        r"(?:desde el|respecto al|frente al) (?:principio|inicio|plan)|"
+        r"ha (?:crecido|cambiado) el (?:alcance|plan)|crecimiento del (?:alcance|plan)"
+    ):
+        return None
+    if r.item is None:
+        return _ask_project(r)
+    return Plan(
+        (Step("compare_with_baseline", {"project": r.project}),),
+        ("¿Cuándo terminará el proyecto?", "Reajusta el plan" if r.can_write else "¿Cómo va?"),
+    )
+
+
 def _change(r: Reading) -> dict[str, Any] | None:
     window = spanish.period(r.text, r.today)
     finish = r.item.analysis.schedule.projected_finish if r.item else None
@@ -791,6 +822,8 @@ _RULES: tuple[Callable[[Reading], Plan | None], ...] = (
     _propose,
     _report,
     _simulate,
+    _replan,
+    _baseline,
     _chart,
     _trend,
     _similar,

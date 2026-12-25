@@ -150,6 +150,12 @@ def compute_metrics(
         avg_allocation_pct=_mean(allocations),
         overallocated_people=sum(a > 100 for a in allocations),
     )
+    estimated = values["estimated_hours"]
+    if data.reference is not None and data.reference.hours and estimated is not None:
+        values.update(
+            baseline_hours=data.reference.hours,
+            scope_added_hours=estimated - data.reference.hours,
+        )
     if forecast is not None:
         upcoming = forecast.next_milestone
         values.update(

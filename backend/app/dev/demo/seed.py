@@ -28,12 +28,14 @@ from app.ingestion.documents.extract import kind_of, read_document
 from app.intelligence.analysis import ProjectAnalysis, analyze
 from app.intelligence.evidence import APP_SOURCES
 from app.intelligence.health.engine import ProjectData
+from app.intelligence.schedule.compare import PlanPhoto, photograph
 from app.intelligence.warning.engine import Severity, detect_warnings
 from app.models import (
     Alert,
     AlertStatus,
     AppUser,
     AuditLog,
+    Baseline,
     BudgetEntry,
     Document,
     DocumentChunk,
@@ -110,15 +112,30 @@ class DemoProject:
     alerts: list[dict[str, Any]]
     # (documento, sus fragmentos)
     documents: list[tuple[dict[str, Any], list[dict[str, Any]]]]
+    baselines: list[dict[str, Any]]
 
 
 def _at(day: dt.date, hour: int = 7, minute: int = 30) -> dt.datetime:
     return dt.datetime.combine(day, dt.time(hour, minute), tzinfo=dt.UTC)
 
 
+INITIAL_PLAN = "Plan inicial"
+
+
+def initial_plan(timeline: Timeline) -> PlanPhoto | None:
+    """La línea base que se guardó al arrancar. None si el proyecto no tiene."""
+    if timeline.story.revisions is None:
+        return None
+    return photograph(
+        [task_row(Task(**r)) for r in timeline.tasks(timeline.start)],
+        [budget_row(BudgetEntry(**r)) for r in timeline.initial_budget()],
+        timeline.target_end,
+    )
+
+
 def project_data(timeline: Timeline, day: dt.date) -> ProjectData:
     """Foto del proyecto en una fecha, con las mismas conversiones que la API."""
-    story = timeline.story
+    story, plan = timeline.story, initial_plan(timeline)
     register = tuple(register_row(RegisterItem(**r)) for r in timeline.register(day))
     return ProjectData(
         project_name=story.name,
@@ -129,6 +146,7 @@ def project_data(timeline: Timeline, day: dt.date) -> ProjectData:
         budget=tuple(budget_row(BudgetEntry(**r)) for r in timeline.budget(day)),
         register=register if story.tracks_register else None,
         committed_end=timeline.target_end,
+        reference=plan.as_reference(INITIAL_PLAN, timeline.start) if plan else None,
         sources=APP_SOURCES,
     )
 
@@ -255,7 +273,24 @@ def build_project(story: Story, today: dt.date) -> DemoProject:
         snapshots=snapshots,
         alerts=[_columns(a, alert_columns) for a in alerts],
         documents=[_file(paper, timeline) for paper in PAPERS.get(story.code, ())],
+        baselines=_baselines(timeline),
     )
+
+
+def _baselines(timeline: Timeline) -> list[dict[str, Any]]:
+    plan = initial_plan(timeline)
+    if plan is None:
+        return []
+    return [
+        {
+            "name": INITIAL_PLAN,
+            "taken_on": timeline.start,
+            "is_automatic": False,
+            "is_reference": True,
+            "data": plan.model_dump(mode="json"),
+            "created_at": _at(timeline.start, 9),
+        }
+    ]
 
 
 def build_demo(today: dt.date) -> tuple[DemoProject, ...]:
@@ -357,6 +392,7 @@ async def create_demo(context: AppContext, db: AsyncSession) -> tuple[Tenant, Ap
         blocks: list[tuple[Any, list[dict[str, Any]]]] = [
             (ProjectAccess, _access(story, people)),
             *((model, item.children[name]) for name, model in _CHILDREN),
+            (Baseline, [{**row, "created_by": manager} for row in item.baselines]),
             (ProjectSnapshot, item.snapshots),
             (Alert, item.alerts),
             (AuditLog, activity),

@@ -42,6 +42,22 @@ def load_rules(path: Path = RULES_PATH) -> dict[str, Any]:
 
 
 @dataclass(frozen=True, slots=True)
+class PlanReference:
+    """Línea base contra la que se mide si el proyecto va al día."""
+
+    name: str
+    taken_on: dt.date
+    # Tarea → (inicio, fin) que tenía entonces.
+    dates: Mapping[str, tuple[dt.date, dt.date]]
+    # Horas estimadas del plan entonces. None si no las llevaba.
+    hours: float | None = None
+
+    @property
+    def end(self) -> dt.date | None:
+        return max((end for _, end in self.dates.values()), default=None)
+
+
+@dataclass(frozen=True, slots=True)
 class ProjectData:
     """Todo lo que el motor necesita. Se construye desde la ingesta."""
 
@@ -55,6 +71,8 @@ class ProjectData:
     # tupla vacía sí es un dato: hay registro y no hay nada abierto.
     register: tuple[RegisterRow, ...] | None = None
     committed_end: dt.date | None = None
+    # None = no hay línea base: se mide contra las fechas que tiene el plan hoy.
+    reference: PlanReference | None = None
     # Coste proyectado al cierre, si el plan declara avance.
     eac_variance_pct: float | None = None
     # Días naturales entre el fin previsto y el comprometido.

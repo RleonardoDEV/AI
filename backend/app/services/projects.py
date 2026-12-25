@@ -39,6 +39,7 @@ from app.schemas.domain import (
     TaskRow,
     TaskStatus,
 )
+from app.services.baselines import reference_plans
 from app.services.workspace import WorkspaceSettings
 
 
@@ -66,6 +67,7 @@ def task_row(item: Task) -> TaskRow:
         priority=_level(item.priority),
         blocked_since=item.blocked_since,
         blocked_reason=item.blocked_reason,
+        effort_days=item.effort_days,
     )
 
 
@@ -161,6 +163,7 @@ async def load_project_data(
     if not projects:
         return {}
     ids = [p.id for p in projects]
+    references = await reference_plans(db, ids)
     blocks: dict[uuid.UUID, dict[str, list[Any]]] = defaultdict(lambda: defaultdict(list))
     for name, model, convert, order in _CHILDREN:
         rows = await db.scalars(select(model).where(model.project_id.in_(ids)).order_by(*order))
@@ -169,7 +172,7 @@ async def load_project_data(
 
     result = {}
     for project in projects:
-        block = blocks[project.id]
+        block, reference = blocks[project.id], references.get(project.id)
         result[project.id] = ProjectData(
             project_name=project.name,
             as_of=as_of,
@@ -178,7 +181,9 @@ async def load_project_data(
             resources=tuple(block["resources"]),
             budget=tuple(block["budget"]),
             register=tuple(block["register"]) if project.tracks_register else None,
-            committed_end=project.target_end,
+            # Sin fecha comprometida, el compromiso es el plan que se dio por bueno.
+            committed_end=project.target_end or (reference.end if reference else None),
+            reference=reference,
             unreliable_sources=frozenset(project.unreliable_sources or ()),
             sources=_sources(project),
         )

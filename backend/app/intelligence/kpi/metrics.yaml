@@ -33,6 +33,10 @@ metrics:
   scheduled_work: {label: Trabajo previsto a hoy, unit: hours, agg: sum, group: Esfuerzo}
   estimated_hours: {label: Horas estimadas, unit: hours, agg: sum, group: Esfuerzo}
   actual_hours: {label: Horas reales, unit: hours, agg: sum, group: Esfuerzo}
+  # Solo si el proyecto tiene una línea base de referencia.
+  baseline_hours: {label: Horas de la línea base, unit: hours, agg: sum, group: Alcance}
+  scope_added_hours:
+    {label: Horas añadidas desde la línea base, unit: hours, agg: sum, group: Alcance}
 
   # ── Coste ──────────────────────────────────────────────────────────────────
   bac: {label: Presupuesto al cierre (BAC), unit: currency, agg: sum, group: Coste}

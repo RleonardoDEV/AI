@@ -20,6 +20,7 @@ from app.api.v1.common import Message as Detail
 from app.api.v1.events import sse
 from app.api.v1.items import add_register_item, add_risk, add_task, update_task
 from app.api.v1.kpis import KpiIn
+from app.api.v1.planning import ReplanApplyIn, replan_project
 from app.api.v1.reports import add_report
 from app.assistant.answer import NO_ANSWER, Statement
 from app.assistant.engine import Answer, Step, answer_question, design_chart
@@ -38,6 +39,7 @@ from app.assistant.proposals import (
     CreateRisk,
     CreateTask,
     Proposal,
+    Replan,
     UpdateTask,
 )
 from app.assistant.toolbox import ChartItem, Toolbox
@@ -48,6 +50,7 @@ from app.charts.spec import ChartSpec
 from app.charts.suggest import suggest_chart
 from app.context import AppContext, Ctx, Db
 from app.errors import ConflictError, InvalidError, NotFoundError
+from app.intelligence.grading import plural
 from app.intelligence.kpi.formula import FormulaError
 from app.llm.base import LLMError, Message
 from app.models import ChatMessage, Conversation, Task
@@ -433,6 +436,17 @@ async def _apply(proposal: Proposal, principal: Principal, context: AppContext, 
     if project_id is None:
         raise ConflictError("La propuesta no dice de qué proyecto es.")
     match item:
+        case Replan():
+            applied = await replan_project(
+                project_id,
+                ReplanApplyIn(
+                    revision=item.revision, as_of=item.as_of, pull_forward=item.pull_forward
+                ),
+                principal,
+                context,
+                db,
+            )
+            return plural(applied.moved, "tarea movida", "tareas movidas")
         case CreateTask():
             return (await add_task(project_id, item.body, principal, context, db)).key
         case UpdateTask():

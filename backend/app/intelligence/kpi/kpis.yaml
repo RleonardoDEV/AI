@@ -191,6 +191,15 @@ kpis:
     unit: pct
     direction: down
     thresholds: {yellow: 5, orange: 10, red: 20}
+  - key: plan_growth
+    name: Crecimiento del plan
+    category: Alcance y cliente
+    description: Horas estimadas que el plan ha ganado desde su línea base.
+    formula: 100 * scope_added_hours / baseline_hours
+    unit: pct
+    direction: down
+    target: 0
+    thresholds: {yellow: 10, orange: 20, red: 35}
   - key: overdue_decisions
     name: Decisiones vencidas
     category: Alcance y cliente

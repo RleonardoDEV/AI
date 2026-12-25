@@ -80,7 +80,12 @@ class ScheduledTaskOut(ApiModel):
     depends_on: list[str]
     planned_start: dt.date | None
     planned_end: dt.date | None
+    # Lo que decía la línea base de referencia. Vacío si no la hay o no estaba en ella.
+    baseline_start: dt.date | None
+    baseline_end: dt.date | None
     start: dt.date
+    # Cuándo empieza lo que queda: en algo bloqueado, no es hoy.
+    resume: dt.date
     finish: dt.date
     progress_pct: float
     # status · declared · hours · elapsed · none: de dónde sale el avance.
@@ -98,8 +103,16 @@ class PlanIssueOut(ApiModel):
     detail: str
 
 
+class ReferenceOut(ApiModel):
+    name: str
+    taken_on: dt.date
+
+
 class ScheduleOut(ApiModel):
+    # Versión del plan. Cambia con cada modificación.
+    revision: str
     as_of: dt.date
+    reference: ReferenceOut | None
     committed_finish: dt.date | None
     projected_finish: dt.date | None
     slip_days: int | None
@@ -336,26 +349,32 @@ async def read_overview(
 async def read_schedule(
     project_id: uuid.UUID, principal: CurrentUser, context: Ctx, db: Db
 ) -> ScheduleOut:
-    _, analysis = await load(project_id, principal, context, db)
-    schedule = analysis.schedule
+    project, analysis = await load(project_id, principal, context, db)
+    schedule, reference = analysis.schedule, analysis.data.reference
     criticality = analysis.forecast.criticality if analysis.forecast else {}
+    derived = {"criticality_pct", "depends_on", "baseline_start", "baseline_end"}
     tasks = []
     for task in schedule.tasks:
         share = criticality.get(task.key)
         fields = {
             name: getattr(task, name)
             for name in ScheduledTaskOut.model_fields
-            if name not in ("criticality_pct", "depends_on")
+            if name not in derived
         }
+        window = reference.dates.get(task.key) if reference else None
         tasks.append(
             ScheduledTaskOut(
                 **fields,
                 depends_on=list(task.depends_on),
+                baseline_start=window[0] if window else None,
+                baseline_end=window[1] if window else None,
                 criticality_pct=round(100 * share, 1) if share is not None else None,
             )
         )
     return ScheduleOut(
+        revision=project.revision,
         as_of=schedule.as_of,
+        reference=ReferenceOut.model_validate(reference) if reference else None,
         committed_finish=schedule.committed_finish,
         projected_finish=schedule.projected_finish,
         slip_days=schedule.slip_calendar_days,

@@ -6,7 +6,16 @@ demostración nunca envejece.
 
 from __future__ import annotations
 
-from app.dev.demo.story import Block, Entry, Hazard, Member, Story, jobs, milestone
+from app.dev.demo.story import (
+    Block,
+    Entry,
+    Hazard,
+    Member,
+    Revision,
+    Story,
+    jobs,
+    milestone,
+)
 from app.schemas.domain import Level, RegisterKind, RegisterStatus
 
 LOW, MEDIUM, HIGH = Level.LOW, Level.MEDIUM, Level.HIGH
@@ -55,6 +64,12 @@ PORTAL = Story(
     cost_performance=0.93,
     budget=248_000,
     split={"Personal": 0.78, "Licencias": 0.12, "Servicios externos": 0.10},
+    revisions=(
+        Revision("C5", -40, hours=164),
+        Revision("D2", -31, moved=10),
+        Revision("D3", -47, is_new=True),
+        Revision("E3", -47, is_new=True),
+    ),
     jobs=jobs(
         ("A1", "Talleres con negocio", "Descubrimiento", LUCIA, 8, 54, "", CRITICAL),
         ("A2", "Mapa de procesos actuales", "Descubrimiento", LUCIA, 6, 34, "A1", CRITICAL),
@@ -252,6 +267,10 @@ NUBE = Story(
     cost_performance=0.83,
     budget=395_000,
     split={"Personal": 0.52, "Consumo de nube": 0.33, "Consultoría": 0.15},
+    revisions=(
+        Revision("C1", -55, hours=82),
+        Revision("D2", -18, is_new=True),
+    ),
     jobs=jobs(
         ("A1", "Inventario de sistemas", "Preparación", DIEGO, 8, 46, "", CRITICAL),
         ("A2", "Análisis de dependencias", "Preparación", DIEGO, 7, 40, "A1", CRITICAL),
@@ -564,6 +583,13 @@ ERP = Story(
     cost_performance=0.76,
     budget=318_000,
     split={"Consultoría": 0.62, "Licencias": 0.23, "Personal": 0.15},
+    revisions=(
+        Revision("B2", -47, hours=40),
+        Revision("C3", -33, is_new=True),
+        # La parada de Compras obligó a retrasar toda la validación.
+        *(Revision(key, -26, moved=6) for key in ("B4", "D1", "D2", "D4", "H3")),
+        Revision("D3", -26, moved=6, hours=30),
+    ),
     jobs=jobs(
         (
             "A1",
@@ -757,6 +783,7 @@ SEDE = Story(
     cost_performance=0.95,
     budget=870_000,
     split={"Obra": 0.68, "Instalaciones": 0.24, "Dirección facultativa": 0.08},
+    revisions=(Revision("B5", -28, moved=8), Revision("C3", -28, moved=5)),
     jobs=jobs(
         (
             "A1",
@@ -864,6 +891,7 @@ ISO = Story(
     cost_performance=1.0,
     budget=0,
     tracks_register=False,
+    revisions=None,
     jobs=jobs(
         ("A1", "Alcance y contexto", "Preparación", TOMAS, 6, 26, "", CRITICAL),
         ("A2", "Inventario de activos", "Preparación", GAEL, 9, 44, "A1", CRITICAL),

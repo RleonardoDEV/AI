@@ -51,6 +51,8 @@ class NoticeKind(StrEnum):
     ASSIGNED = "assigned"
     # Lo que esperaba una tarea propia ha terminado: ya puede empezar.
     READY = "ready"
+    # Un reajuste ha cambiado las fechas de tareas propias.
+    PLAN = "plan"
     ALERT = "alert"
     ACCESS = "access"
     ROUTINE = "routine"

@@ -348,7 +348,7 @@ async def get_team_load(box: Toolbox, args: TeamArgs) -> ToolOutput:
         }
         for item, person in people[:MAX_ROWS]
     ]
-    over = [(i, p) for i, p in people if (p.peak_pct or 0) > 110]
+    over = [(i, p) for i, p in people if p.overloaded_weeks]
     if args.person and len({p.name for _, p in people}) == 1:
         [name] = {p.name for _, p in people}
         total = sum(p.open_tasks for _, p in people)
