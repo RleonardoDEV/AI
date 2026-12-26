@@ -9,7 +9,7 @@ kpis:
   - key: progress
     name: Avance
     category: Plazo
-    description: Trabajo completado sobre el total del plan, ponderado por horas estimadas.
+    description: Trabajo completado sobre el total del plan. Una tarea sin horas cuenta como una jornada por cada día que dura.
     formula: 100 * earned_work / planned_work
     unit: pct
     direction: up
@@ -25,8 +25,9 @@ kpis:
   - key: spi
     name: Rendimiento de plazo (SPI)
     category: Plazo
-    description: Valor ganado entre el planificado. Por debajo de 1 se avanza más despacio de lo previsto.
-    formula: ev / pv
+    description: Trabajo hecho entre el que tocaba a día de hoy. Por debajo de 1 se avanza más despacio de lo previsto.
+    # Lo mismo que valor ganado entre planificado, pero también vale sin presupuesto.
+    formula: earned_work / scheduled_work
     unit: ratio
     direction: up
     target: 1

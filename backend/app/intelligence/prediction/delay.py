@@ -290,7 +290,7 @@ def forecast_delay(
     tolerance_workdays: int | None = None,
 ) -> DelayForecast | None:
     """None si no hay plan que simular: sin fechas no se inventa un pronóstico."""
-    if committed_end is None or not network.open_nodes:
+    if committed_end is None or not network.open_nodes or not network.can_be_projected:
         return None
 
     model = load_model()

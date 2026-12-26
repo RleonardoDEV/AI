@@ -185,7 +185,7 @@ async def list_tasks(box: Toolbox, args: TasksArgs) -> ToolOutput:
                 "status": TASK_STATUS[task.status],
                 "planned_start": task.planned_start,
                 "planned_end": task.planned_end,
-                "projected_finish": planned.finish if planned else None,
+                "projected_finish": (planned.finish if planned and not planned.supposed else None),
                 "progress_pct": planned.progress_pct if planned else None,
                 "days_late": max(0, task.days_late(box.today)),
                 "critical": planned.critical if planned else None,
@@ -227,6 +227,7 @@ async def list_milestones(box: Toolbox, args: MilestonesArgs) -> ToolOutput:
             if not task.milestone or (args.pending_only and task.status is TaskStatus.DONE):
                 continue
             predicted = chances.get(task.key)
+            expected = None if task.supposed else task.finish
             rows.append(
                 {
                     "project": item.project.code,
@@ -234,12 +235,12 @@ async def list_milestones(box: Toolbox, args: MilestonesArgs) -> ToolOutput:
                     "title": task.title,
                     "status": TASK_STATUS[task.status],
                     "planned": task.planned_end,
-                    "projected": task.finish,
+                    "projected": expected,
                     "p80": predicted.p80 if predicted else None,
                     "delay_probability_pct": predicted.delay_probability if predicted else None,
                 }
             )
-            lines.append((task.planned_end or task.finish, item, task, predicted))
+            lines.append((task.planned_end or expected or dt.date.max, item, task, predicted))
     names = ("hito pendiente", "hitos pendientes") if args.pending_only else ("hito", "hitos")
     where = box.subject(projects)
     place = scoped[0].at("project_plan") if len(scoped) == 1 else PORTFOLIO
@@ -251,7 +252,8 @@ async def list_milestones(box: Toolbox, args: MilestonesArgs) -> ToolOutput:
         prefix = f"{item.name} · " if len(scoped) > 1 else ""
         planned = f"previsto el {fmt.short_date(task.planned_end)}" if task.planned_end else ""
         if task.status is TaskStatus.DONE:
-            text, claim = f"{prefix}{task.title}: cumplido el {fmt.short_date(task.finish)}.", FACT
+            when = "" if task.supposed else f" el {fmt.short_date(task.finish)}"
+            text, claim = f"{prefix}{task.title}: cumplido{when}.", FACT
         elif predicted is None:
             text, claim = f"{prefix}{task.title}: {planned or 'sin fecha'}.", FACT
         else:
@@ -286,8 +288,13 @@ async def get_delay_prediction(box: Toolbox, args: ProjectArgs) -> ToolOutput:
     item = await box.load_one(args.project)
     forecast, schedule = item.analysis.forecast, item.analysis.schedule
     if forecast is None:
-        has_tasks = bool(item.analysis.data.tasks)
-        reason = "no queda trabajo pendiente" if has_tasks else "el plan no tiene tareas"
+        reason = (
+            "el plan no tiene tareas"
+            if not item.analysis.data.tasks
+            else "no queda trabajo pendiente"
+            if not item.analysis.network.open_nodes
+            else "las tareas pendientes no tienen fechas"
+        )
         text = f"No hay pronóstico para {item.name}: {reason}."
         return box.listing(text, item.view("Pronóstico", "forecast"), {})
     place = item.forecast_place()
@@ -400,7 +407,9 @@ async def simulate_changes(box: Toolbox, args: WhatIfArgs) -> ToolOutput:
     moved = []
     for task in before.schedule.tasks:
         now = after.schedule.task(task.key)
-        if now is not None and now.finish != task.finish:
+        if now is None or now.supposed or task.supposed:
+            continue
+        if now.finish != task.finish:
             days = (now.finish - task.finish).days
             moved.append({"key": task.key, "title": task.title, "days": days})
     moved.sort(key=lambda m: -abs(int(str(m["days"]))))

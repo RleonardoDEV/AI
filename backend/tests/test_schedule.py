@@ -31,6 +31,14 @@ class TestCalendar:
         assert grid.start_date(grid.start_time(day(12, 17))) == day(12, 17)
         assert grid.finish_date(grid.finish_time(day(12, 18))) == day(12, 18)
 
+    @pytest.mark.parametrize("origin", [day(12, 24), day(12, 26), day(12, 27), day(12, 28)])
+    @pytest.mark.parametrize("today", [day(12, 26), day(12, 27), day(12, 28)])
+    def test_a_weekend_starts_on_monday(self, origin: dt.date, today: dt.date) -> None:
+        """También si el plan entero empieza después: no puede caer en el viernes pasado."""
+        grid = WorkCalendar().grid(origin)
+        assert grid.start_date(grid.start_time(today)) == day(12, 28)
+        assert grid.finish_time(day(12, 25)) == grid.start_time(day(12, 28))
+
 
 class TestProjection:
     """Fechas comprobadas a mano sobre el calendario."""
@@ -111,6 +119,54 @@ class TestProjection:
         )
         assert result.projected_finish == TODAY
         assert result.issues == ()
+
+
+class TestUndatedWork:
+    """Sin fechas ni nada de lo que deducirlas no se inventa cuándo se hará."""
+
+    def test_a_plan_without_dates_has_no_end(self) -> None:
+        tasks = (task("A", None, None, estimated_hours=40), task("B", None, None, deps=["A"]))
+        result = plan_schedule(tasks, TODAY)
+        assert result.projected_finish is None
+        assert result.critical_path == ()
+        assert all(t.supposed and t.slip_days == 0 for t in result.tasks)
+        assert "2 tareas sin fechas: se supone que pueden empezar ya" in " ".join(
+            result.assumptions
+        )
+
+    def test_dates_can_come_from_what_goes_before(self) -> None:
+        result = plan_schedule(
+            (
+                task("A", day(12, 28), day(12, 31)),
+                # Se sabe cuánto dura y detrás de qué va: del 1 al 5 de enero.
+                task("B", None, None, deps=["A"], estimated_hours=24),
+                task("M", None, None, deps=["B"], milestone=True),
+                # De esta, cuánto dura no lo sabe nadie.
+                task("C", None, None, deps=["A"]),
+                task("D", None, None, deps=["C"], estimated_hours=8),
+            ),
+            TODAY,
+        )
+        assert {t.key for t in result.tasks if t.supposed} == {"C", "D"}
+        following = result.task("B")
+        assert following is not None
+        assert (following.start, following.finish) == (day(1, 1, JAN), day(1, 5, JAN))
+        assert result.projected_finish == day(1, 5, JAN)
+        assert any("2 tareas sin fechas" in note for note in result.assumptions)
+
+    def test_what_is_finished_has_its_real_date(self) -> None:
+        result = plan_schedule(
+            (
+                done("A", day(12, 7), day(12, 11), day(12, 10)),
+                task("B", None, None, status=TaskStatus.DONE, actual_end=day(12, 18)),
+                task("C", None, None, status=TaskStatus.DONE),
+                task("D", None, None, deps=["B"], estimated_hours=16),
+            ),
+            TODAY,
+        )
+        assert {t.key for t in result.tasks if t.supposed} == {"C"}
+        # Lo que queda va detrás de algo terminado: puede empezar hoy.
+        assert result.projected_finish == day(12, 25)
 
 
 class TestPlanDefects:

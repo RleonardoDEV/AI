@@ -1398,7 +1398,7 @@ export interface paths {
         };
         /**
          * Read Finance
-         * @description Valor ganado. Vacío si el proyecto no tiene plan que valorar.
+         * @description Valor ganado. Vacío si el proyecto no tiene ni presupuesto ni horas que valorar.
          */
         get: operations["read_finance_api_v1_projects__project_id__finance_get"];
         put?: never;
@@ -3656,11 +3656,16 @@ export interface components {
             /** Progress Is Declared */
             progress_is_declared: boolean;
             /** Pv */
-            pv: number;
+            pv: number | null;
             /** Spi */
             spi: number | null;
-            /** Unit */
-            unit: string;
+            /** Tasks Without Hours */
+            tasks_without_hours: number;
+            /**
+             * Unit
+             * @enum {string}
+             */
+            unit: "currency" | "hours";
         };
         /** ForecastOut */
         ForecastOut: {
@@ -4437,11 +4442,8 @@ export interface components {
             p80: string | null;
             /** Planned */
             planned: string | null;
-            /**
-             * Projected
-             * Format: date
-             */
-            projected: string;
+            /** Projected */
+            projected: string | null;
             status: components["schemas"]["TaskStatus"];
             /** Title */
             title: string;
@@ -5169,6 +5171,8 @@ export interface components {
             tasks_overdue: number;
             /** Tasks Total */
             tasks_total: number;
+            /** Tasks Undated */
+            tasks_undated: number;
             /** Tracks Register */
             tracks_register: boolean;
             /**
@@ -6062,6 +6066,8 @@ export interface components {
              */
             start: string;
             status: components["schemas"]["TaskStatus"];
+            /** Supposed */
+            supposed: boolean;
             /** Title */
             title: string;
         };

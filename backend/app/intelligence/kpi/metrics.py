@@ -120,6 +120,10 @@ def _register_metrics(data: ProjectData) -> Metrics:
     }
 
 
+def _rounded(value: float | None) -> float | None:
+    return None if value is None else round(value, 2)
+
+
 def compute_metrics(
     data: ProjectData, evm: EvmResult | None, forecast: DelayForecast | None
 ) -> Metrics:
@@ -133,11 +137,11 @@ def compute_metrics(
         values.update(
             planned_work=evm.planned_work,
             earned_work=round(evm.earned_work, 2),
-            scheduled_work=round(evm.scheduled_work, 2),
+            scheduled_work=_rounded(evm.scheduled_work),
         )
         if evm.unit == "currency":
             values.update(
-                bac=evm.bac, pv=round(evm.pv, 2), ev=round(evm.ev, 2), ac=round(evm.ac, 2)
+                bac=evm.bac, pv=_rounded(evm.pv), ev=round(evm.ev, 2), ac=round(evm.ac, 2)
             )
     values.update(
         risks_open=len(risks),

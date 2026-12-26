@@ -49,6 +49,10 @@ class MoveReason(StrEnum):
     UNDATED = "undated"
 
 
+# Lo que explica por qué algo no empieza ya, tuviera o no fechas.
+_WAITING = (MoveReason.DEPENDENCY, MoveReason.BLOCKED, MoveReason.CAPACITY)
+
+
 @dataclass(frozen=True, slots=True)
 class ReplanOptions:
     # Adelanta lo que no tenga nada delante. Sin esto solo se retrasa lo necesario.
@@ -514,7 +518,13 @@ class _Planner:
         row = node.row
         if row.planned_end is None:
             missing = "fechas" if row.planned_start is None else "fecha de fin"
-            return MoveReason.UNDATED, f"No tenía {missing}."
+            guess = (
+                ""
+                if row.milestone or row.estimated_hours or row.effort_days
+                else " ni horas: se cuenta un día"
+            )
+            waits = slot.detail if slot.reason in _WAITING else ""
+            return MoveReason.UNDATED, f"No tenía {missing}{guess}. {waits}".rstrip()
         person = self.team.get(row.owner or "")
         first, last = self.days[slot.start - self.now], self.network.grid.finish_date(slot.done)
         away = [

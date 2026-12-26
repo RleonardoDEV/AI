@@ -1,6 +1,7 @@
 import type { ScheduledTaskOut, ScheduleOut, TaskOut } from "@/api/schema";
 import { toDay } from "@/lib/dates";
 import { fold } from "@/lib/format";
+import type { Range } from "@/lib/plan";
 import type { Option } from "@/ui/form";
 
 /** Una tarea con lo que dice de ella el cálculo del cronograma. */
@@ -73,6 +74,21 @@ export function grouped(items: readonly Item[]): Group[] {
     else groups.set(phase, [item]);
   }
   return [...groups].map(([phase, own]) => ({ phase, items: own }));
+}
+
+/**
+ * Los días que ocupa una tarea en el cronograma: lo planificado o, si ya se hizo, lo que de
+ * verdad ocupó. Sin nada de eso, lo que se deduce de las que van delante; y si tampoco se
+ * puede, nada: un día inventado parecería un compromiso.
+ */
+export function rangeOf({ task, plan }: Item): Range | null {
+  if (task.status === "DONE" && task.actual_end) {
+    return { start: task.actual_start ?? task.actual_end, end: task.actual_end };
+  }
+  const start = task.planned_start ?? task.planned_end;
+  const end = task.planned_end ?? task.planned_start;
+  if (start && end) return { start, end };
+  return plan && !plan.supposed ? { start: plan.start, end: plan.finish } : null;
 }
 
 /** De la primera a la última fecha del plan de un grupo de tareas. */

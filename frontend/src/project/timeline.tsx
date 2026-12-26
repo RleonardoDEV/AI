@@ -25,7 +25,10 @@ export function ProjectTimeline({
   today: string;
 }) {
   const { start_date, target_end, projected_finish, finish_p80 } = summary;
-  const dated = milestones.map((item) => ({ ...item, date: item.planned ?? item.projected }));
+  const dated = milestones.flatMap((item) => {
+    const date = item.planned ?? item.projected;
+    return date ? [{ ...item, date }] : [];
+  });
   const all = [start_date, target_end, projected_finish, finish_p80, today, ...dated.map((m) => m.date)]
     .filter(present)
     .map(toDay);
@@ -177,8 +180,7 @@ export function ProjectTimeline({
   );
 }
 
-function milestoneText(item: MilestoneOut, today: string): string {
-  const date = item.planned ?? item.projected;
+function milestoneText({ date, ...item }: MilestoneOut & { date: string }, today: string): string {
   if (item.status === "DONE") return `${item.title}: cumplido (previsto el ${dayMonth(date)})`;
   const late = date < today ? `debía estar el ${dayMonth(date)}` : dayMonth(date);
   const risk =

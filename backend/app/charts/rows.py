@@ -69,6 +69,7 @@ def _tasks(item: ProjectSlice, source: ChartSource, *, milestones: bool) -> Iter
             continue
         scheduled, node = planned.get(task.task_id), progress.get(task.task_id)
         done = node.progress if node else 0.0
+        has_dates = bool(task.planned_start or task.planned_end)
         estimated = task.estimated_hours
         yield {
             "title": task.task,
@@ -85,7 +86,7 @@ def _tasks(item: ProjectSlice, source: ChartSource, *, milestones: bool) -> Iter
             "planned_end": task.planned_end,
             "actual_start": task.actual_start,
             "actual_end": task.actual_end,
-            "forecast_end": scheduled.finish if scheduled else None,
+            "forecast_end": (scheduled.finish if scheduled and not scheduled.supposed else None),
             "estimated_hours": estimated,
             "actual_hours": task.actual_hours,
             "remaining_hours": (
@@ -93,7 +94,7 @@ def _tasks(item: ProjectSlice, source: ChartSource, *, milestones: bool) -> Iter
             ),
             "progress_pct": round(100 * done, 1),
             "delay_days": task.days_late(today),
-            "slip_days": scheduled.slip_days if scheduled else None,
+            "slip_days": scheduled.slip_days if scheduled and has_dates else None,
             "float_days": scheduled.float_days if scheduled and task.is_open else None,
             "blocked_days": (
                 _days(task.blocked_since, today) if task.status is TaskStatus.BLOCKED else None

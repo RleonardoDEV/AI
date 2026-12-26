@@ -141,7 +141,7 @@ def _task(
         group=group,
         due=due,
         start=task.planned_start,
-        expected=planned.finish if planned else None,
+        expected=planned.finish if planned and not planned.supposed else None,
         priority=task.priority,
         progress_pct=planned.progress_pct if planned else task.progress_pct,
         critical=critical,

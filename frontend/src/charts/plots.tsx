@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
 import type { Category, ChartData, Series } from "@/api/schema";
 import { quantity } from "@/lib/format";
 import { categoryPaint, fill, heatPaint, inkOn, type Paint, partPaint, seriesPaint } from "./paint";
-import { linear, type Scale, tickText, valueScale, valueText } from "./scale";
+import { between, linear, type Scale, spread, tickText, valueScale, valueText } from "./scale";
 import { shorten, textWidth } from "./text";
 
 export interface Frame {
@@ -221,15 +221,18 @@ function XLabels({
   // El último se mete hacia dentro para no salirse, y el anterior tiene que dejarle sitio.
   const shift = Math.max(0, widest / 2 - (width - (centers[last] ?? 0)));
   const step = isTime && band ? Math.max(1, Math.ceil((widest + shift + 14 * u) / band)) : 1;
-  let free = 0;
-  return categories.map((item, index) => {
-    // Las fechas, a intervalos iguales y contando desde el final: lo más reciente es lo que más importa.
-    if ((last - index) % step) return null;
+  // Las fechas, a intervalos iguales y contando desde el final: lo más reciente es lo que más
+  // importa. Los nombres no llevan orden que respetar: van los que quepan.
+  const order = categories.map((_, index) => (isTime ? last - index : index));
+  const taken: [number, number][] = [];
+  return order.map((index, turn) => {
+    const item = categories[index];
+    if (!item || turn % step) return null;
     const half = textWidth(item.label, { size }) / 2;
     const x = clamp(centers[index] ?? 0, half, width - half);
-    // Los nombres no llevan orden que respetar: van los que quepan.
-    if (!isTime && x - half < free) return null;
-    free = x + half + 10 * u;
+    const [from, to] = [x - half - 5 * u, x + half + 5 * u];
+    if (taken.some(([start, end]) => from < end && to > start)) return null;
+    taken.push([from, to]);
     return (
       <Text key={item.key} x={x} y={y} anchor="middle">
         {item.label}
@@ -251,8 +254,7 @@ function References({
   right: number;
   u: number;
 }) {
-  return (data.references ?? []).map((item) => {
-    if ((item.axis ?? "y") !== "y" || item.value < scale.low || item.value > scale.high) return null;
+  return levelsOf(data, scale).map((item) => {
     const y = scale(item.value);
     return (
       <g key={`${item.label}${item.value}`}>
@@ -271,6 +273,21 @@ function References({
       </g>
     );
   });
+}
+
+const levelsOf = (data: ChartData, scale: Scale) =>
+  (data.references ?? []).filter(
+    (item) => (item.axis ?? "y") === "y" && item.value >= scale.low && item.value <= scale.high,
+  );
+
+/**
+ * A qué altura se escribe el último valor: sobre su punto, o debajo si ahí lo tacha un objetivo.
+ * El valor ocupa 9 de alto; cada línea, además del trazo, los 14 de encima, donde va su rótulo.
+ */
+export function valueHeight(y: number, lines: readonly number[], bottom: number, u = 1): number {
+  const isFree = (at: number) => lines.every((line) => line + 2 * u < at - 9 * u || line - 14 * u > at);
+  const [above, below] = [y - 11 * u, y + 19 * u];
+  return !isFree(above) && isFree(below) && below <= bottom - 2 * u ? below : above;
 }
 
 interface Rule {
@@ -712,8 +729,7 @@ function lines(data: ChartData, { width, height, u }: Frame): Plot {
   const total = height ?? (isWide ? 240 : 200) * u;
   const bottom = total - 24 * u;
   // Con una sola línea se rotula su último valor, encima del punto.
-  const guess = (width - 48 * u) / Math.max(count - 1, 1);
-  const rules = rulesOf(data, (value) => 40 * u + guess * value, width, u);
+  const rules = rulesOf(data, between(spread(categories, 40 * u, width - 8 * u)), width, u);
   const top = ((series.length === 1 ? 24 : 10) + roomFor(rules)) * u;
   const layers = isStacked
     ? series.map((_, k) =>
@@ -730,10 +746,7 @@ function lines(data: ChartData, { width, height, u }: Frame): Plot {
   const left = axisWidth(y.ticks, unit, currency, u);
   const place = (right: number) => {
     const band = (right - left) / Math.max(count - 1, 1);
-    return {
-      band,
-      xs: categories.map((_, index) => (count === 1 ? (left + right) / 2 : left + band * index)),
-    };
+    return { band, xs: spread(categories, left, right) };
   };
 
   const half = categories.length ? textWidth(categories.at(-1)?.label ?? "", { size }) / 2 : 0;
@@ -817,7 +830,12 @@ function lines(data: ChartData, { width, height, u }: Frame): Plot {
                 xs[index] ?? 0,
                 width - textWidth(valueText(value, unit, currency), { size, isStrong: true }) / 2,
               )}
-              y={y(value) - 11 * u}
+              y={valueHeight(
+                y(value),
+                levelsOf(data, y).map((level) => y(level.value)),
+                bottom,
+                u,
+              )}
               anchor="middle"
               color="var(--ink)"
               isStrong
@@ -850,13 +868,7 @@ function lines(data: ChartData, { width, height, u }: Frame): Plot {
             {item.text}
           </Text>
         ))}
-        <Rules
-          rules={rules}
-          place={(value) => (xs[0] ?? left) + band * value}
-          bottom={bottom}
-          width={right}
-          u={u}
-        />
+        <Rules rules={rules} place={between(xs)} bottom={bottom} width={right} u={u} />
         <References data={data} scale={y} left={left} right={right} u={u} />
         <XLabels categories={categories} centers={xs} band={band} y={bottom + 18 * u} width={width} u={u} />
       </>
@@ -893,7 +905,8 @@ function lines(data: ChartData, { width, height, u }: Frame): Plot {
       title: item.label,
       rows: rowsAt(data, index, paints, !isArea),
     })),
-    locate: (x) => clamp(Math.round((x - left) / (band || 1)), 0, count - 1),
+    locate: (x) =>
+      xs.reduce((best, at, index) => (Math.abs(at - x) < Math.abs((xs[best] ?? 0) - x) ? index : best), 0),
   };
 }
 

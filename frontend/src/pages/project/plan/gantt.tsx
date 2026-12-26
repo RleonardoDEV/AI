@@ -20,7 +20,7 @@ import { moveRange, type Range, resizeRange, workdaysIn } from "@/lib/plan";
 import { createStore } from "@/lib/store";
 import { Avatar, TaskDot } from "@/ui/status";
 import { Tip } from "@/ui/tip";
-import { type Group, type Item, spanOf } from "./model";
+import { type Group, type Item, rangeOf, spanOf } from "./model";
 
 export type Zoom = "all" | "months" | "weeks";
 export type Compare = "forecast" | "baseline";
@@ -162,7 +162,7 @@ function frameOf(groups: readonly Group[], schedule: ScheduleOut): Frame {
   for (const { items } of groups) {
     for (const { task, plan } of items) {
       dates.push(task.planned_start, task.planned_end, task.actual_start, task.actual_end);
-      if (plan) dates.push(plan.finish, plan.baseline_start, plan.baseline_end);
+      if (plan) dates.push(plan.supposed ? null : plan.finish, plan.baseline_start, plan.baseline_end);
     }
   }
   const known = dates.filter((date): date is string => Boolean(date)).map(toDay);
@@ -396,17 +396,6 @@ const TaskRow = memo(function TaskRow({ item, ...rest }: RowProps) {
   );
 });
 
-/** El rango que se dibuja: lo planificado o, si ya se hizo, lo que de verdad ocupó. */
-function rangeOf({ task, plan }: Item): Range | null {
-  if (task.status === "DONE" && task.actual_end) {
-    return { start: task.actual_start ?? task.actual_end, end: task.actual_end };
-  }
-  const start = task.planned_start ?? task.planned_end;
-  const end = task.planned_end ?? task.planned_start;
-  if (start && end) return { start, end };
-  return plan ? { start: plan.start, end: plan.finish } : null;
-}
-
 type Edge = "move" | "start" | "end";
 interface Drag {
   pointer: number;
@@ -431,8 +420,12 @@ function Lane({ item, first, px, today, compare, holidays, canEdit, onOpen, onMo
   useEffect(() => setDraft(null), [signature]);
 
   const range = draft ?? saved;
-  if (!range || !saved) return null;
   const at = (iso: string) => (toDay(iso) - first) * px;
+  if (!range || !saved) {
+    return (
+      <Undated item={item} left={at(today) + px / 2 + 6} canEdit={canEdit} onOpen={() => onOpen(task.key)} />
+    );
+  }
   const isMovable = canEdit && isOpen;
 
   function change(edge: Edge, days: number, from: Range): Range {
@@ -488,6 +481,7 @@ function Lane({ item, first, px, today, compare, holidays, canEdit, onOpen, onMo
   const label = [
     task.title,
     task.milestone ? nearDate(range.end, today) : dates,
+    !hasDates(item) && "según lo que va delante",
     TASK_STATUS[task.status].toLowerCase(),
     plan?.critical && "ruta crítica",
     isOpen && plan && plan.slip_days > 0 && `${daysText(plan.slip_days)} de retraso previsto`,
@@ -555,16 +549,53 @@ function Lane({ item, first, px, today, compare, holidays, canEdit, onOpen, onMo
   );
 }
 
+/** Nadie ha dicho cuándo se hace ni se deduce de otra: no hay barra que dibujar. */
+function Undated({
+  item: { task },
+  left,
+  canEdit,
+  onOpen,
+}: {
+  item: Item;
+  left: number;
+  canEdit: boolean;
+  onOpen: () => void;
+}) {
+  const text = task.milestone ? "Sin fecha" : "Sin fechas";
+  const place = "absolute top-1.5 whitespace-nowrap rounded-sm bg-surface px-1 text-ink-2 text-sm";
+  return (
+    <div className="relative flex-1 group-hover:bg-hover">
+      {canEdit ? (
+        <button
+          type="button"
+          aria-label={`${task.title}: ${text.toLowerCase()}`}
+          className={cx(place, "underline decoration-dotted underline-offset-3 hover:text-ink")}
+          style={{ insetInlineStart: left }}
+          onClick={onOpen}
+        >
+          {text}
+        </button>
+      ) : (
+        <span className={place} style={{ insetInlineStart: left }}>
+          {text}
+        </span>
+      )}
+    </div>
+  );
+}
+
+const hasDates = ({ task }: Item) =>
+  Boolean(task.planned_start || task.planned_end) || task.status === "DONE";
+
 function Fill({ item, isMovable }: { item: Item; isMovable: boolean }) {
   const { task, plan } = item;
   const progress = plan?.progress_pct ?? task.progress_pct ?? 0;
-  const hasDates = Boolean(task.planned_start || task.planned_end) || task.status === "DONE";
   return (
     <span
       className={cx(
         "relative block h-full overflow-hidden rounded-sm forced-color-adjust-none",
         plan?.critical && "outline-2 outline-ink",
-        hasDates
+        hasDates(item)
           ? "bg-[color-mix(in_oklab,var(--accent)_30%,var(--surface))]"
           : "border border-field border-dashed bg-surface",
       )}

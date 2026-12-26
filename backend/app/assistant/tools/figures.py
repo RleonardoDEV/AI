@@ -278,15 +278,23 @@ async def get_finance(box: Toolbox, args: ProjectArgs) -> ToolOutput:
     item = await box.load_one(args.project)
     evm = item.analysis.evm
     place = item.at("budget")
-    if evm is None:
-        return box.listing(f"{item.name} no tiene plan ni presupuesto que valorar.", place, {})
+    if evm is None or not evm.has_estimates:
+        text = f"{item.name} no tiene presupuesto ni horas estimadas que valorar."
+        return box.listing(text, place, {})
     if evm.unit == "hours":
         out = box.listing(
             f"{item.name} no tiene presupuesto en dinero, así que se mide en horas: "
             f"{fmt.quantity(evm.ac, 'hours')} dedicadas de {fmt.quantity(evm.bac, 'hours')} "
             "previstas.",
             place,
-            {"unit": "hours", "bac": evm.bac, "pv": evm.pv, "ev": evm.ev, "ac": evm.ac},
+            {
+                "unit": "hours",
+                "bac": evm.bac,
+                "pv": evm.pv,
+                "ev": evm.ev,
+                "ac": evm.ac,
+                "tasks_without_hours": evm.tasks_without_hours,
+            },
         )
     else:
         by_category: dict[str, list[float]] = {}
@@ -297,7 +305,7 @@ async def get_finance(box: Toolbox, args: ProjectArgs) -> ToolOutput:
         data = {
             "currency": item.currency,
             "bac": round(evm.bac),
-            "pv": round(evm.pv),
+            "pv": None if evm.pv is None else round(evm.pv),
             "ev": round(evm.ev),
             "ac": round(evm.ac),
             "spi": evm.spi,

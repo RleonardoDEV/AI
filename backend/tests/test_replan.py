@@ -90,6 +90,13 @@ class TestDates:
         got = moves(task("A", None, None, estimated_hours=16))
         assert got["A"].after == (day(12, 24), day(12, 25))
         assert (got["A"].reason, got["A"].days) == (MoveReason.UNDATED, None)
+        assert got["A"].detail == "No tenía fechas."
+
+    def test_undated_work_says_what_it_assumes_and_waits_for(self) -> None:
+        got = moves(task("A", None, None), task("B", None, None, deps=["A"], estimated_hours=8))
+        assert got["A"].detail == "No tenía fechas ni horas: se cuenta un día."
+        assert got["B"].after == (day(12, 25), day(12, 25))
+        assert got["B"].detail.startswith("No tenía fechas. ") and "«Tarea A»" in got["B"].detail
 
     def test_pulling_forward_is_optional(self) -> None:
         tasks = (

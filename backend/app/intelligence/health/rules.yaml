@@ -6,7 +6,7 @@
 #
 # Estos son valores de partida razonables. Se calibran con el juicio del PM
 # durante las primeras semanas de uso (docs/08, C3).
-version: "1.1.0"
+version: "1.2.0"
 
 schedule:
   # Número de tareas críticas retrasadas
@@ -83,3 +83,6 @@ aggregation:
   max_levels_below_worst: 1
   # Si la proporción de dimensiones en UNKNOWN supera esto, el Overall es UNKNOWN.
   unknown_ratio_limit: 0.5
+  # Y también si las dimensiones que sí se conocen pesan menos que esta parte del total: sin
+  # plazo, presupuesto ni equipo no se puede decir que un proyecto va bien.
+  min_known_weight: 0.5

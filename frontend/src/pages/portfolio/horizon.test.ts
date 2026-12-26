@@ -24,5 +24,9 @@ it("compara con lo prometido, y sin promesa dice cuándo acabaría", () => {
     "Sin fecha comprometida",
   ]);
   expect(of({ projected_finish: "2026-12-24", progress_pct: 100 })[0]).toBe("Todo terminado");
+  expect(of({ target_end: "2027-03-01", tasks_undated: 3 })).toEqual([
+    "Sin previsión",
+    "Faltan fechas en el plan",
+  ]);
   expect(of({})[0]).toBe("Sin previsión");
 });

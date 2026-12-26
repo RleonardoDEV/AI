@@ -1,9 +1,12 @@
 from __future__ import annotations
 
+from itertools import pairwise
+
 import pytest
 
 from app.intelligence.analysis import analyze
 from app.intelligence.kpi.catalog import build_kpi, builtin_kpis, kpi_value
+from app.intelligence.kpi.evm import EvmResult, planned_curve
 from app.intelligence.kpi.formula import FormulaError, evaluate, parse_formula
 from app.intelligence.kpi.metrics import aggregate_metrics, metric_catalog
 from app.schemas.domain import (
@@ -15,6 +18,7 @@ from app.schemas.domain import (
     RegisterRow,
     RegisterStatus,
     ResourceRow,
+    TaskRow,
     TaskStatus,
 )
 from tests.factories import TODAY, day, done, project, task
@@ -121,7 +125,7 @@ class TestEarnedValue:
     def test_planned_curve_goes_from_zero_to_budget(self) -> None:
         evm = self._analysis().evm
         assert evm is not None
-        values = [p.planned_value for p in evm.curve]
+        values = [p.planned_value for p in planned_curve(self._analysis().network, evm)]
         assert values[0] == 0
         assert values[-1] == 8000
         assert values == sorted(values)
@@ -135,6 +139,82 @@ class TestEarnedValue:
         # Horas no son euros: las métricas monetarias quedan sin dato.
         assert analysis.metrics["bac"] is None
         assert analysis.metrics["planned_work"] == 40
+
+    def test_a_task_without_hours_counts_for_as_long_as_it_lasts(self) -> None:
+        """Una jornada por día. Con cero, no contaría y el avance sería el de las demás."""
+        analysis = analyze(
+            project(
+                (
+                    done("A", day(12, 14), day(12, 18), day(12, 18)),
+                    task("B", day(12, 28), day(1, 8, 2027), estimated_hours=40),
+                    task("M", None, day(1, 8, 2027), milestone=True),
+                )
+            ),
+            seed_name="p",
+        )
+        assert (analysis.metrics["earned_work"], analysis.metrics["planned_work"]) == (40, 80)
+
+    def test_without_money_or_hours_there_is_progress_but_no_cost(self) -> None:
+        analysis = analyze(
+            project(
+                (
+                    done("A", day(12, 14), day(12, 18), day(12, 18)),
+                    # Va por el 10 % y a día de hoy tocaba el 40 %: cuatro días de diez.
+                    task(
+                        "B",
+                        day(12, 21),
+                        day(1, 1, 2027),
+                        status=TaskStatus.IN_PROGRESS,
+                        progress_pct=10,
+                    ),
+                )
+            ),
+            seed_name="p",
+        )
+        assert analysis.evm is not None and not analysis.evm.has_estimates
+        assert analysis.evm.spi == pytest.approx((40 + 8) / (40 + 32))
+        # El KPI no necesita presupuesto para decir lo mismo.
+        spi = kpi_value(builtin_kpis()["spi"], analysis.metrics)
+        assert spi.value == pytest.approx(analysis.evm.spi)
+
+    def test_undated_work_is_neither_late_nor_early(self) -> None:
+        def evm(*tasks: TaskRow) -> tuple[EvmResult, list[float]]:
+            analysis = analyze(project(tasks), seed_name="p")
+            assert analysis.evm is not None
+            values = [p.planned_value for p in planned_curve(analysis.network, analysis.evm)]
+            assert values == sorted(values)
+            return analysis.evm, values
+
+        past = done("A", day(12, 14), day(12, 18), day(12, 18), estimated_hours=40)
+        ahead = task("C", day(12, 28), day(1, 8, 2027), estimated_hours=40)
+        half = {"status": TaskStatus.IN_PROGRESS, "progress_pct": 50, "estimated_hours": 40}
+        undated = task("B", None, None, **half)
+        assert evm(past, undated)[0].spi == pytest.approx(1)
+        # Se da por hecho que cabe en lo que queda del plan: al final está todo.
+        complete, values = evm(past, undated, ahead)
+        assert complete.spi == pytest.approx(1)
+        assert values[-1] == complete.bac == 120
+        # Y sin una sola fecha no hay con qué comparar, ni curva que dibujar.
+        alone, values = evm(undated)
+        assert (alone.spi, alone.pv, alone.scheduled_work, values) == (None, None, None, [])
+
+    def test_planned_curve_meets_what_is_known(self) -> None:
+        """Lo hecho y lo previsto van sobre los mismos días: a ninguna línea le falta un punto."""
+        analysis = analyze(
+            project((task("A", day(12, 7), day(1, 22, 2027), estimated_hours=40),)), seed_name="p"
+        )
+        assert analysis.evm is not None
+        known = [day(12, 5), day(12, 13), day(12, 21)]
+        curve = {
+            p.date: p.planned_value for p in planned_curve(analysis.network, analysis.evm, known)
+        }
+        assert {*known, TODAY} <= curve.keys()
+        # Antes de empezar no tocaba nada; hoy, lo mismo que dice la cifra; al final, todo.
+        assert curve[day(12, 5)] == curve[day(12, 7)] == 0
+        assert curve[TODAY] == pytest.approx(analysis.evm.pv, abs=0.01)
+        assert curve[max(curve)] == 40 and max(curve) == day(1, 22, 2027)
+        ahead = sorted(d for d in curve if d >= TODAY)
+        assert {(b - a).days for a, b in pairwise(ahead[:-1])} == {7}
 
     def test_projected_overrun_reaches_the_health(self) -> None:
         cheap = self._analysis(spent=5000).health.dimension(HealthDimension.BUDGET)

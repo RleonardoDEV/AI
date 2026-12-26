@@ -126,7 +126,9 @@ function Plan({
       {project.can_edit && (
         <>
           {dialog === "import" && <ImportDialog project_id={project.id} onClose={() => setDialog(null)} />}
-          {dialog === "replan" && <Replan project={project} onClose={() => setDialog(null)} />}
+          {(dialog === "replan" || dialog === "dates") && (
+            <Replan project={project} isFirst={dialog === "dates"} onClose={() => setDialog(null)} />
+          )}
           {dialog === "minutes" && <MinutesDialog project={project} onClose={() => setDialog(null)} />}
         </>
       )}
@@ -176,7 +178,7 @@ function Plan({
           label="Buscar en el plan"
           value={text}
           onChange={setText}
-          className="w-52 max-sm:order-1 max-sm:w-full"
+          className="max-sm:order-1 max-sm:w-full sm:max-w-52 sm:flex-[1_1_9rem]"
         />
         <FilterSelect
           label="Responsable"
@@ -224,13 +226,7 @@ function Plan({
         </div>
       </div>
 
-      <Notes
-        project={project}
-        schedule={schedule}
-        items={items}
-        onReplan={() => setDialog("replan")}
-        onOpen={setItem}
-      />
+      <Notes project={project} schedule={schedule} items={items} onReplan={setDialog} onOpen={setItem} />
 
       {shown.length === 0 ? (
         <Empty
@@ -319,14 +315,16 @@ function Notes({
   project: ProjectOut;
   schedule: ScheduleOut;
   items: readonly Item[];
-  onReplan: () => void;
+  onReplan: (dialog: "replan" | "dates") => void;
   onOpen: (key: string) => void;
 }) {
   const late = items.filter(
     ({ task, isOpen }) => isOpen && task.planned_end !== null && task.planned_end < schedule.as_of,
   ).length;
-  const { issues } = schedule;
-  if (late === 0 && issues.length === 0) return null;
+  // Las que tampoco se pueden deducir de otra. Son las mismas que cuenta el resumen.
+  const undated = items.filter(({ isOpen, plan }) => isOpen && plan?.supposed).length;
+  const issues = schedule.issues.filter((issue) => issue.kind !== "no_dates");
+  if (late + issues.length + undated === 0) return null;
   return (
     <div className="mb-4 grid gap-1.5">
       {late > 0 && (
@@ -337,8 +335,29 @@ function Notes({
             no se puede cumplir tal como está.
           </span>
           {project.can_edit && (
-            <button type="button" className="text-accent underline underline-offset-2" onClick={onReplan}>
+            <button
+              type="button"
+              className="text-accent underline underline-offset-2"
+              onClick={() => onReplan("replan")}
+            >
               Reajustar las fechas
+            </button>
+          )}
+        </p>
+      )}
+      {undated > 0 && (
+        <p className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <span className="flex items-center gap-2">
+            <StatusIcon status="UNKNOWN" />
+            {plural(undated, "tarea no tiene fechas", "tareas no tienen fechas")}.
+          </span>
+          {project.can_edit && (
+            <button
+              type="button"
+              className="text-accent underline underline-offset-2"
+              onClick={() => onReplan("dates")}
+            >
+              Proponer fechas
             </button>
           )}
         </p>
@@ -349,21 +368,26 @@ function Notes({
             {plural(issues.length, "cosa que revisar", "cosas que revisar")} en el plan
           </summary>
           <ul className="mt-1.5 grid gap-1 ps-4">
-            {issues.map((issue) => (
-              <li key={`${issue.kind} ${issue.task_key} ${issue.detail}`} className="text-ink-2">
-                {issue.task_key ? (
-                  <button
-                    type="button"
-                    className="text-start text-ink underline decoration-line-2 underline-offset-2"
-                    onClick={() => onOpen(issue.task_key ?? "")}
-                  >
-                    {issue.detail}
-                  </button>
-                ) : (
-                  issue.detail
-                )}
-              </li>
-            ))}
+            {issues.map(({ kind, task_key: key, detail }) => {
+              const about = items.find(({ task }) => task.key === key)?.task;
+              return (
+                <li key={`${kind} ${key} ${detail}`} className="text-ink-2">
+                  {about && (
+                    <>
+                      <button
+                        type="button"
+                        className="text-start text-ink underline decoration-line-2 underline-offset-2"
+                        onClick={() => onOpen(about.key)}
+                      >
+                        {about.title}
+                      </button>
+                      {": "}
+                    </>
+                  )}
+                  {detail}
+                </li>
+              );
+            })}
           </ul>
         </details>
       )}

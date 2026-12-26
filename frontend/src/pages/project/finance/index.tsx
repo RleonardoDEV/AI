@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import { q } from "@/api/queries";
 import type { BudgetOut, ChartData, FinanceOut, ProjectOut } from "@/api/schema";
 import { ChartFigure } from "@/charts/figure";
-import { dayMonth, monthYear, quantity, shortDate } from "@/lib/format";
+import { dayMonth, monthYear, plural, quantity, shortDate } from "@/lib/format";
 import { ImportDialog } from "@/project/import";
 import { useProject } from "@/project/use";
 import { Button } from "@/ui/button";
@@ -21,10 +21,32 @@ export function Component() {
   const budget = useQuery(q.budget(project.id));
   const [editing, setEditing] = useState<BudgetOut | "new" | null>(null);
   const [importing, setImporting] = useState(false);
+  const lines = budget.data ?? [];
   const add = project.can_edit && (
     <Button icon={Plus} onClick={() => setEditing("new")}>
       Añadir partida
     </Button>
+  );
+  const start = (isAlone: boolean) => (
+    <Empty
+      title="Este proyecto no tiene presupuesto"
+      compact={!isAlone}
+      action={
+        project.can_edit && (
+          <>
+            <Button variant={isAlone ? "primary" : "default"} icon={Plus} onClick={() => setEditing("new")}>
+              Añadir una partida
+            </Button>
+            <Button icon={FileUp} onClick={() => setImporting(true)}>
+              Importar de Excel
+            </Button>
+          </>
+        )
+      }
+    >
+      Con lo previsto y lo gastado por partida se ve si el dinero va al mismo ritmo que el trabajo y cuánto
+      costará al terminar.
+    </Empty>
   );
   return (
     <>
@@ -32,44 +54,32 @@ export function Component() {
         {(data) =>
           data ? (
             <Report project={project} data={data} />
-          ) : budget.data?.length ? (
+          ) : lines.length ? (
             <Empty title="Faltan datos para calcular el coste" compact>
               Con el importe previsto de cada partida y las fechas de las tareas se calcula cuánto debería
               haberse gastado y cuánto costará al terminar.
             </Empty>
           ) : (
-            <Empty
-              title="Este proyecto no tiene presupuesto"
-              action={
-                project.can_edit && (
-                  <>
-                    <Button variant="primary" icon={Plus} onClick={() => setEditing("new")}>
-                      Añadir una partida
-                    </Button>
-                    <Button icon={FileUp} onClick={() => setImporting(true)}>
-                      Importar de Excel
-                    </Button>
-                  </>
-                )
-              }
-            >
-              Con lo previsto y lo gastado por partida se ve si el dinero va al mismo ritmo que el trabajo y
-              cuánto costará al terminar.
-            </Empty>
+            start(true)
           )
         }
       </Loaded>
       {/* Detrás del informe: si se adelantara, saltaría hacia abajo cuando él llegase. */}
-      {!finance.isPending && Boolean(budget.data?.length) && (
+      {!finance.isPending && lines.length > 0 && (
         <Section title="Partidas" actions={add} className="mt-12">
-          <Lines project={project} rows={budget.data ?? []} onOpen={setEditing} />
+          <Lines project={project} rows={lines} onOpen={setEditing} />
+        </Section>
+      )}
+      {finance.data && budget.data?.length === 0 && (
+        <Section title="Partidas" className="mt-12">
+          {start(false)}
         </Section>
       )}
       {editing && (
         <BudgetDialog
           project={project}
           line={editing === "new" ? null : editing}
-          lines={budget.data ?? []}
+          lines={lines}
           onClose={() => setEditing(null)}
         />
       )}
@@ -80,42 +90,65 @@ export function Component() {
 
 function Report({ project, data }: { project: ProjectOut; data: FinanceOut }) {
   const kpis = useQuery(q.kpiValues(project.id));
-  const shown = kpis.data && KPIS.flatMap((key) => kpis.data.find((kpi) => kpi.key === key) ?? []);
+  const isMoney = data.unit === "currency";
+  // Sin presupuesto, los indicadores que hablan de dinero no tienen valor que enseñar.
+  const shown =
+    kpis.data &&
+    KPIS.flatMap((key) => kpis.data.find((kpi) => kpi.key === key && (isMoney || kpi.value !== null)) ?? []);
   const amount = (value: number | null) => quantity(value, data.unit, data.currency);
   const over = data.eac === null ? null : data.eac - data.bac;
   const charts = useMemo(() => chartsOf(data), [data]);
+  const planned = isMoney ? "lo presupuestado" : "lo previsto";
   return (
     <div className="grid gap-10">
       <div>
         <p className="wide max-w-[46ch] text-pretty text-lg">
           {data.eac === null || over === null ? (
             <>
-              Se han gastado <b className="font-[660]">{amount(data.ac)}</b> de {amount(data.bac)}.
+              Se han {isMoney ? "gastado" : "dedicado"} <b className="font-[660]">{amount(data.ac)}</b> de{" "}
+              {amount(data.bac)}
+              {isMoney ? "." : " previstas."}
             </>
           ) : (
             <>
-              Al ritmo actual costará <b className="font-[660]">{amount(data.eac)}</b>
+              Al ritmo actual {isMoney ? "costará" : "harán falta"}{" "}
+              <b className="font-[660]">{amount(data.eac)}</b>
               {Math.abs(over) < data.bac * 0.01
-                ? ", lo presupuestado."
-                : `, ${amount(Math.abs(over))} ${over > 0 ? "más" : "menos"} de lo presupuestado.`}
+                ? `, ${planned}.`
+                : `, ${amount(Math.abs(over))} ${over > 0 ? "más" : "menos"} de ${planned}.`}
             </>
           )}
         </p>
         <p className="mt-1.5 max-w-[75ch] text-ink-2">
-          El trabajo terminado vale {amount(data.ev)} y ha costado {amount(data.ac)}; a{" "}
-          {shortDate(data.as_of)} debería haberse completado por valor de {amount(data.pv)}.
+          {isMoney ? (
+            <>
+              El trabajo terminado vale {amount(data.ev)} y ha costado {amount(data.ac)}
+              {data.pv !== null &&
+                `; a ${shortDate(data.as_of)} debería haberse completado por valor de ${amount(data.pv)}`}
+              .
+            </>
+          ) : (
+            <>
+              El trabajo terminado equivale a {amount(data.ev)} y ha llevado {amount(data.ac)}
+              {data.pv !== null && `; a ${shortDate(data.as_of)} tocaba llevar ${amount(data.pv)}`}.
+            </>
+          )}
           {data.progress_is_declared && " El avance es el que declara el equipo."}
+          {data.tasks_without_hours > 0 &&
+            ` ${plural(data.tasks_without_hours, "tarea sin horas estimadas cuenta", "tareas sin horas estimadas cuentan")} como una jornada de 8 h por cada día que ${data.tasks_without_hours === 1 ? "dura" : "duran"}.`}
         </p>
       </div>
       {!kpis.isError && shown?.length !== 0 && (
-        <KpiStrip kpis={shown} count={KPIS.length} currency={project.currency} />
+        <KpiStrip kpis={shown} count={isMoney ? KPIS.length : 1} currency={project.currency} />
       )}
       {charts.curve && (
         <ChartFigure
           level={2}
           data={charts.curve}
           project_id={project.id}
-          asks="¿Cómo vamos de presupuesto y de valor ganado?"
+          asks={
+            isMoney ? "¿Cómo vamos de presupuesto y de valor ganado?" : "¿Cuántas horas llevamos dedicadas?"
+          }
         />
       )}
       <div className="grid gap-10 lg:grid-cols-2">
@@ -145,6 +178,7 @@ function Report({ project, data }: { project: ProjectOut; data: FinanceOut }) {
 /** Los tres gráficos de la página, con la misma forma que los que calcula el servidor. */
 function chartsOf(data: FinanceOut): Record<"curve" | "category" | "period", ChartData | null> {
   const currency = data.currency ?? undefined;
+  const isMoney = data.unit === "currency";
   const y = { kind: "number" as const, label: "", unit: data.unit };
   const days = [...new Set([...data.planned_curve, ...data.actual_curve].map((point) => point.date))].sort();
   const planned = new Map(data.planned_curve.map((point) => [point.date, point.planned ?? null]));
@@ -157,11 +191,11 @@ function chartsOf(data: FinanceOut): Record<"curve" | "category" | "period", Cha
     curve: days.length
       ? {
           type: "line",
-          title: "Lo previsto, lo hecho y lo gastado",
+          title: `Lo previsto, lo hecho y lo ${isMoney ? "gastado" : "dedicado"}`,
           as_of: data.as_of,
           is_empty: false,
           currency,
-          source: "Presupuesto y tareas del proyecto",
+          source: isMoney ? "Presupuesto y tareas del proyecto" : "Tareas del proyecto",
           row_count: days.length,
           x: { kind: "time", label: "Semana", grain: "week" },
           y,
@@ -176,12 +210,12 @@ function chartsOf(data: FinanceOut): Record<"curve" | "category" | "period", Cha
             },
             {
               key: "ac",
-              label: "Gastado",
+              label: isMoney ? "Gastado" : "Dedicado",
               slot: 2,
               values: days.map((day) => actual.get(day)?.actual ?? null),
             },
           ],
-          references: [{ axis: "y", label: "Presupuesto", value: data.bac }],
+          references: [{ axis: "y", label: isMoney ? "Presupuesto" : "Total previsto", value: data.bac }],
         }
       : null,
     category: data.by_category.length

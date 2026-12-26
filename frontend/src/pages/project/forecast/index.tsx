@@ -1,11 +1,13 @@
 import { useQuery } from "@tanstack/react-query";
+import { CalendarSync } from "lucide-react";
 import { useMemo } from "react";
 import { Link } from "react-router";
 import { q } from "@/api/queries";
 import type { ForecastOut, ProjectOut } from "@/api/schema";
 import { ChartFigure } from "@/charts/figure";
-import { chance, daysText, longDate, nearDate, number, of } from "@/lib/format";
+import { capital, chance, daysText, listed, longDate, nearDate, number, of } from "@/lib/format";
 import { useProject } from "@/project/use";
+import { ButtonLink } from "@/ui/button";
 import { Bones, Empty, Loaded, Section } from "@/ui/page";
 import { Claim } from "@/ui/status";
 import { finishChart } from "./finish";
@@ -16,17 +18,35 @@ export function Component() {
   const forecast = useQuery(q.forecast(project.id));
   return (
     <Loaded query={forecast} bones={<Bones rows={10} />}>
-      {(data) =>
-        data ? (
-          <Forecast project={project} data={data} />
-        ) : (
-          <Empty title="Todavía no se puede prever la fecha de fin">
-            Hacen falta tareas abiertas con fechas y una fecha comprometida para el proyecto. Con eso se
-            simulan miles de finales posibles.
-          </Empty>
+      {(data) => (data ? <Forecast project={project} data={data} /> : <Nothing project={project} />)}
+    </Loaded>
+  );
+}
+
+/** Por qué no hay pronóstico y qué falta para tenerlo. */
+function Nothing({ project }: { project: ProjectOut }) {
+  const overview = useQuery(q.overview(project.id));
+  const summary = overview.data?.summary;
+  if (overview.isPending) return <Bones rows={10} />;
+  if (summary?.tasks_total && !summary.tasks_open) {
+    return <Empty title="No queda nada que prever">Todas las tareas del plan están terminadas.</Empty>;
+  }
+  return (
+    <Empty
+      title="Todavía no se puede prever la fecha de fin"
+      action={
+        project.can_edit &&
+        Boolean(summary?.tasks_undated) && (
+          <ButtonLink to={`/projects/${project.id}/plan?open=dates`} variant="primary" icon={CalendarSync}>
+            Proponer fechas
+          </ButtonLink>
         )
       }
-    </Loaded>
+    >
+      {summary?.tasks_undated
+        ? "Las tareas pendientes no tienen fechas. En cuanto las tengan se simulan miles de finales posibles."
+        : "Hacen falta tareas pendientes con fechas. Con ellas se simulan miles de finales posibles."}
+    </Empty>
   );
 }
 
@@ -131,13 +151,17 @@ function Forecast({ project, data }: { project: ProjectOut; data: ForecastOut })
 
 /** Qué parte de la probabilidad de retraso viene de cada cosa. */
 function Factors({ data }: { data: ForecastOut }) {
-  const factors = [...data.factors].sort((a, b) => b.points - a.points);
+  // Por debajo de medio punto es el ruido de la simulación, no una causa.
+  const counts = (factor: ForecastOut["factors"][number]) => Math.abs(factor.points) >= 0.5;
+  const factors = data.factors.filter(counts).sort((a, b) => b.points - a.points);
+  const idle = data.factors.filter((factor) => !counts(factor)).map((factor) => factor.label.toLowerCase());
   const top = Math.max(data.base_probability, ...factors.map((factor) => Math.abs(factor.points)), 1);
   return (
     <Section title="Qué empuja la fecha" actions={<Claim type="PREDICTION" />}>
       <p className="mb-3 text-ink-2">
         Si todo fuera como está escrito en el plan, la probabilidad de retraso sería{" "}
-        {of(chance(data.base_probability))}. Esto es lo que suma puntos:
+        {of(chance(data.base_probability))}.
+        {factors.length > 0 ? " Esto es lo que la cambia:" : " Ahora mismo no hay nada que la cambie."}
       </p>
       <ul className="border-line border-t">
         {factors.map((factor) => (
@@ -162,6 +186,9 @@ function Factors({ data }: { data: ForecastOut }) {
           </li>
         ))}
       </ul>
+      {factors.length > 0 && idle.length > 0 && (
+        <p className="mt-3 text-ink-2 text-sm">{capital(listed(idle))}: hoy no pesan.</p>
+      )}
     </Section>
   );
 }

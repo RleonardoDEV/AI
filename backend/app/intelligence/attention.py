@@ -94,6 +94,8 @@ def _tasks(analysis: ProjectAnalysis) -> list[AttentionItem]:
         elif (
             not task.owner
             and not task.milestone
+            # Sin fechas no se sabe cuándo empieza: que le falte responsable no corre prisa.
+            and (task.planned_start or task.planned_end)
             and current.start <= today + dt.timedelta(days=_SOON)
         ):
             items.append(

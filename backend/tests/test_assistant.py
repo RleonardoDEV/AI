@@ -74,6 +74,21 @@ async def test_answers_with_evidence_and_saves_it(admin: Api) -> None:
     assert saved["messages"][1]["answer"] == result
 
 
+async def test_says_what_is_missing_instead_of_making_it_up(admin: Api) -> None:
+    project = await admin.project("Traslado", target_end="2027-03-01")
+    await admin.task(project, "Buscar oficina")
+    await admin.task(project, "Entrega de llaves", milestone=True)
+    expected = {
+        "¿Cuándo terminará?": "No hay pronóstico para Traslado: las tareas pendientes no tienen "
+        "fechas.",
+        "¿Cuánto llevamos gastado?": "Traslado no tiene presupuesto ni horas estimadas que "
+        "valorar.",
+        "¿Qué hitos quedan?": "Entrega de llaves: sin fecha.",
+    }
+    for question, text in expected.items():
+        assert text in texts(await ask(admin, question, project_id=project)), question
+
+
 async def test_conversation_can_be_continued_renamed_and_deleted(admin: Api) -> None:
     await sample(admin)
     start = (await ask(admin, "¿Cómo van los proyectos?"))[0][1]

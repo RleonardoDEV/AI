@@ -264,7 +264,7 @@ function Row({
       <td className={`num ${WIDE}`}>{start ? nearDate(start, today) : "—"}</td>
       <td className="num">{end ? nearDate(end, today) : "—"}</td>
       <td className="num">
-        {isOpen && plan ? (
+        {isOpen && plan && !plan.supposed ? (
           <span title={slip > 0 ? `${daysText(slip)} después de lo previsto` : undefined}>
             {nearDate(plan.finish, today)}
             {slip > 0 && <span className="text-danger"> +{slip}</span>}

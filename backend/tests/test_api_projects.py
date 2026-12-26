@@ -253,6 +253,35 @@ async def test_empty_project_answers_unknown_instead_of_zero(admin: Api) -> None
     assert await admin.get(f"/projects/{project}/forecast") is None
 
 
+async def test_a_plan_without_dates_does_not_make_them_up(admin: Api) -> None:
+    project = await admin.project(target_end=iso(60))
+    first = await admin.task(project, "Pedir ofertas", key="A")
+    await admin.task(project, "Elegir proveedor", key="B", depends_on=["A"])
+    await admin.task(project, "Contrato firmado", key="M", milestone=True)
+    overview = await admin.get(f"/projects/{project}/overview")
+    summary = overview["summary"]
+    assert (summary["projected_finish"], summary["slip_days"]) == (None, None)
+    assert summary["tasks_undated"] == 3
+    # Sin fechas, dinero ni equipo no se puede decir que vaya bien.
+    assert summary["health"] == "UNKNOWN"
+    assert overview["attention"] == []
+    assert [(m["planned"], m["projected"]) for m in overview["milestones"]] == [(None, None)]
+    schedule = await admin.get(f"/projects/{project}/schedule")
+    assert all(t["supposed"] for t in schedule["tasks"]) and schedule["critical_path"] == []
+    assert await admin.get(f"/projects/{project}/forecast") is None
+    assert await admin.get(f"/projects/{project}/finance") is None
+
+    # En cuanto una tiene fechas ya se puede prever, y se dice cuántas faltan.
+    await admin.patch(
+        f"/projects/{project}/tasks/{first['id']}",
+        {"planned_start": iso(4), "planned_end": iso(8)},
+    )
+    summary = (await admin.get(f"/projects/{project}/overview"))["summary"]
+    # Viernes 1 de enero; la que va detrás se cuenta como un día: lunes 4.
+    assert summary["projected_finish"] == iso(11) and summary["tasks_undated"] == 2
+    assert await admin.get(f"/projects/{project}/forecast") is not None
+
+
 async def test_custom_kpi_lifecycle(admin: Api) -> None:
     project = await sample(admin)
     body: dict[str, Any] = {

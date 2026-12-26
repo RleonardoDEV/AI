@@ -17,7 +17,16 @@ import { toast } from "@/ui/toast";
  * Pone fechas posibles a un plan que ya no lo es. Primero enseña qué movería y por qué; no se
  * toca nada hasta que alguien lo acepta, y el plan de antes queda guardado.
  */
-export function Replan({ project, onClose }: { project: ProjectOut; onClose: () => void }) {
+export function Replan({
+  project,
+  isFirst,
+  onClose,
+}: {
+  project: ProjectOut;
+  /** Se ha abierto porque faltan fechas, no porque las que hay ya no valgan. */
+  isFirst: boolean;
+  onClose: () => void;
+}) {
   const [pull_forward, setPull] = useState(false);
   const [kept, setKept] = useState<ReadonlySet<string>>(new Set());
   const body = { pull_forward, keep: [...kept].sort() };
@@ -36,8 +45,12 @@ export function Replan({ project, onClose }: { project: ProjectOut; onClose: () 
 
   return (
     <Dialog
-      title="Reajustar las fechas"
-      description="Propone fechas que se pueden cumplir con lo que se sabe hoy. No cambia nada hasta que lo aceptes."
+      title={isFirst ? "Proponer fechas" : "Reajustar las fechas"}
+      description={
+        isFirst
+          ? "Según lo que dura cada tarea, lo que va delante y el tiempo de quien la lleva. No cambia nada hasta que lo aceptes."
+          : "Propone fechas que se pueden cumplir con lo que se sabe hoy. No cambia nada hasta que lo aceptes."
+      }
       width="54rem"
       onClose={onClose}
       footer={
@@ -75,6 +88,8 @@ function Preview({
   children: React.ReactNode;
 }) {
   const { before, after, as_of } = data;
+  // Lo que no tenía fechas no se mueve de ningún sitio: sobran el «antes» y los días.
+  const isNew = data.moves.every((move) => move.days === null);
   const date = (iso: string | null) => (iso ? nearDate(iso, as_of) : "sin fecha");
   const rows = [
     { name: "Fin del plan", from: date(before.planned_end), to: date(after.planned_end) },
@@ -130,18 +145,22 @@ function Preview({
             <thead>
               <tr>
                 <th scope="col" className="w-8">
-                  <span className="sr-only">Mover</span>
+                  <span className="sr-only">Incluir</span>
                 </th>
                 <th scope="col">Tarea</th>
-                <th scope="col" className="num max-sm:hidden">
-                  Ahora
-                </th>
+                {!isNew && (
+                  <th scope="col" className="num max-sm:hidden">
+                    Ahora
+                  </th>
+                )}
                 <th scope="col" className="num">
-                  Quedaría
+                  {isNew ? "Fechas" : "Quedaría"}
                 </th>
-                <th scope="col" className="num">
-                  Días
-                </th>
+                {!isNew && (
+                  <th scope="col" className="num">
+                    Días
+                  </th>
+                )}
               </tr>
             </thead>
             <tbody>
@@ -151,7 +170,7 @@ function Preview({
                     <input
                       type="checkbox"
                       checked
-                      aria-label={`Mover «${move.title}»`}
+                      aria-label={`${move.days === null ? "Poner fechas a" : "Mover"} «${move.title}»`}
                       className="block size-4 accent-accent"
                       onChange={() => onKeep(move.key, true)}
                     />
@@ -160,11 +179,13 @@ function Preview({
                     {move.title}
                     <span className="block text-ink-2 text-sm">{move.detail}</span>
                   </td>
-                  <td className="num text-ink-2 max-sm:hidden">
-                    {spanText(move.start_before, move.end_before, as_of, move.milestone)}
-                  </td>
+                  {!isNew && (
+                    <td className="num text-ink-2 max-sm:hidden">
+                      {spanText(move.start_before, move.end_before, as_of, move.milestone)}
+                    </td>
+                  )}
                   <td className="num font-[560]">{spanText(move.start, move.end, as_of, move.milestone)}</td>
-                  <td className="num">{move.days === null ? "—" : signed(move.days, "count")}</td>
+                  {!isNew && <td className="num">{move.days === null ? "—" : signed(move.days, "count")}</td>}
                 </tr>
               ))}
             </tbody>
@@ -204,7 +225,9 @@ function Preview({
 
 function spanText(start: string | null, end: string | null, today: string, isMilestone: boolean): string {
   if (!end) return "sin fecha";
-  return isMilestone || !start ? nearDate(end, today) : `${nearDate(start, today)} – ${nearDate(end, today)}`;
+  return isMilestone || !start || start === end
+    ? nearDate(end, today)
+    : `${nearDate(start, today)} – ${nearDate(end, today)}`;
 }
 
 function Apply({
@@ -247,16 +270,14 @@ function Apply({
       onDone: (result) => {
         close(true);
         if (!result) return;
-        toast(
-          `${plural(result.moved, "tarea movida", "tareas movidas")}. El plan de antes está en «Líneas base».`,
-          {
-            undo: () => undo.mutate(result.saved.id),
-          },
-        );
+        toast(`${plural(result.moved, "tarea")} con fechas nuevas. El plan de antes está en «Líneas base».`, {
+          undo: () => undo.mutate(result.saved.id),
+        });
       },
     },
   );
   const count = preview?.moves.length ?? 0;
+  const isNew = preview?.moves.every((move) => move.days === null);
   return (
     <>
       <Button onClick={() => close()}>Cancelar</Button>
@@ -266,7 +287,7 @@ function Apply({
         disabled={!count || isStale}
         onClick={() => apply.mutate()}
       >
-        {count ? `Mover ${plural(count, "tarea")}` : "Mover"}
+        {count ? `${isNew ? "Poner fechas a" : "Mover"} ${plural(count, "tarea")}` : "Mover"}
       </Button>
     </>
   );

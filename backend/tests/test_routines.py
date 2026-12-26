@@ -155,8 +155,8 @@ def test_kpi() -> None:
     [text] = _found(KpiTrigger(kpi="progress", op="below", value=50), *late)
     assert f"tiene {name} en 20{fmt.NBSP}%, por debajo de 50{fmt.NBSP}%" in text
     assert _found(KpiTrigger(kpi="progress", op="above", value=50), *late) == []
-    # Sin presupuesto no hay SPI: no se sabe si lo ha cruzado.
-    assert _found(KpiTrigger(kpi="spi", op="below", value=0.9), *late) == []
+    # Sin presupuesto no hay coste previsto: no se sabe si lo ha cruzado.
+    assert _found(KpiTrigger(kpi="eac", op="above", value=1), *late) == []
     assert _found(KpiTrigger(kpi="no_existe", op="above", value=1), *late) == []
 
 

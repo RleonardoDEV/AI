@@ -15,6 +15,6 @@ export function placeByHand(panel: HTMLElement, anchor: Element | null, align = 
     inset: "auto",
     margin: "0",
     top: `${align === "up" || !below ? Math.max(4, at.top - height - 4) : at.bottom + 4}px`,
-    left: `${Math.max(4, Math.min(left, innerWidth - width - 4))}px`,
+    left: `${Math.max(8, Math.min(left, innerWidth - width - 8))}px`,
   });
 }

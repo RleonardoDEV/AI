@@ -9,9 +9,10 @@ from __future__ import annotations
 import math
 from collections.abc import Sequence
 from dataclasses import dataclass
+from itertools import pairwise
 
 from app import formatting as fmt
-from app.charts.result import Category, ChartData, Series
+from app.charts.result import Category, ChartData, Reference, Series
 from app.charts.spec import ChartType
 from app.reports.scene import Area, Box, Dot, Label, Line, Scene
 from app.reports.theme import FIGURES, HEAT_STEPS, STRONG, TEXT, shorten, text_width
@@ -47,6 +48,16 @@ def nice_step(span: float, count: int) -> float:
     return 10.0 * power
 
 
+def _is_exact(value: float, unit: str | None) -> bool:
+    """Si una marca se puede escribir tal cual: «23 mil» para 22.500 dice lo que no es."""
+    size = abs(value)
+    if size >= 10_000 and unit in ("currency", "hours", "count", "number", None):
+        finest = 100_000.0 if size >= 1_000_000 else 1000.0
+    else:
+        finest = {"ratio": 0.01, "pct": 0.1, "points": 0.1, "number": 0.1}.get(unit or "number", 1)
+    return abs(value / finest - round(value / finest)) < 1e-6
+
+
 def value_scale(
     values: Sequence[float],
     start: float,
@@ -65,17 +76,15 @@ def value_scale(
         if low == high:
             low, high = low - 1, high + 1
     step = nice_step(high - low, count)
-    if unit in ("count", "days") and step < 1:
-        step = 1.0
-    first, last = math.floor(low / step + 1e-9) * step, math.ceil(high / step - 1e-9) * step
-    if unit in ("pct", "chance") and max(values) <= 100:
-        last = min(last, 100.0)
-    ticks = []
-    value = first
-    while value <= last + step * 1e-6:
-        ticks.append(round(value, 10))
-        value += step
-    return Scale(first, last, start, end, tuple(ticks))
+    while True:
+        first, last = math.floor(low / step + 1e-9) * step, math.ceil(high / step - 1e-9) * step
+        if unit in ("pct", "chance") and max(values) <= 100:
+            last = min(last, 100.0)
+        marks = round((last - first) / step + 1e-6)
+        ticks = tuple(round(first + step * i, 10) for i in range(marks + 1))
+        if all(_is_exact(tick, unit) for tick in ticks):
+            return Scale(first, last, start, end, ticks)
+        step = nice_step(step * 1.01, 1)
 
 
 def tick_text(value: float, unit: str | None, currency: str) -> str:
@@ -151,9 +160,29 @@ def _x_labels(
         return
     step = max(1, math.ceil((widest + 14) / band)) if band else 1
     # Se cuenta desde el final: lo más reciente es lo que más importa.
+    free = math.inf
     for index in range(len(categories) - 1, -1, -step):
         x = min(max(centers[index], widest / 2 if index else 0), scene.width - widest / 2)
+        half = text_width(categories[index].label, _SIZE) / 2
+        # Dos fechas pueden caer más juntas que el resto.
+        if x + half > free:
+            continue
+        free = x - half - 6
         scene.add(Label(x, y, categories[index].label, anchor="middle"))
+
+
+def spread(categories: Sequence[Category], left: float, right: float) -> list[float]:
+    """Dónde cae cada punto. Las fechas, según los días que hay entre ellas.
+
+    Lo demás, a pasos iguales, y un solo punto, en el centro.
+    """
+    count = len(categories)
+    if count < 2:
+        return [(left + right) / 2] * count
+    days = [c.date.toordinal() for c in categories if c.date]
+    if len(days) < count or any(b <= a for a, b in pairwise(days)):
+        days = list(range(count))
+    return [left + (right - left) * (d - days[0]) / (days[-1] - days[0]) for d in days]
 
 
 def _half_label(categories: Sequence[Category]) -> float:
@@ -172,13 +201,28 @@ def _grid(
         )
 
 
+def _levels(data: ChartData, scale: Scale) -> list[Reference]:
+    return [r for r in data.references if r.axis == "y" and scale.low <= r.value <= scale.high]
+
+
 def _references(scene: Scene, data: ChartData, scale: Scale, left: float, right: float) -> None:
-    for reference in data.references:
-        if reference.axis != "y" or not scale.low <= reference.value <= scale.high:
-            continue
+    for reference in _levels(data, scale):
         y = scale(reference.value)
         scene.add(Line(((left, y), (right, y)), "ink-2", 1.5, (4, 3)))
         scene.add(Label(right, y - 5, reference.label, 11, "ink-2", "end"))
+
+
+def value_height(y: float, lines: Sequence[float], bottom: float) -> float:
+    """A qué altura se escribe el último valor: sobre su punto, o debajo si lo tacha un objetivo.
+
+    El valor ocupa 9 puntos; cada línea, además del trazo, los 14 de encima, donde va su rótulo.
+    """
+
+    def is_free(at: float) -> bool:
+        return all(line + 2 < at - 9 or line - 14 > at for line in lines)
+
+    above, below = y - 10, y + 19
+    return below if not is_free(above) and is_free(below) and below <= bottom - 2 else above
 
 
 def _numbers(series: Sequence[Series]) -> list[float]:
@@ -409,7 +453,7 @@ def _lines(data: ChartData, width: float) -> Scene:
         ticks = (tick_text(t, unit, data.currency) for t in scale.ticks)
         left = max(text_width(t, _SIZE, FIGURES) for t in ticks) + 10
         band = (right - left) / max(count - 1, 1)
-        return scale, left, [left + band * i for i in range(count)], band
+        return scale, left, spread(data.categories, left, right), band
 
     limit = 130.0 if width > 400 else 84.0
     named = None
@@ -464,7 +508,8 @@ def _lines(data: ChartData, width: float) -> Scene:
             if len(data.series) == 1:
                 text = value_text(value, unit, data.currency)
                 half = text_width(text, _SIZE, STRONG) / 2
-                scene.add(Label(min(x, width - half), y - 10, text, _SIZE, "ink", "middle", STRONG))
+                at = value_height(y, [scale(r.value) for r in _levels(data, scale)], top + height)
+                scene.add(Label(min(x, width - half), at, text, _SIZE, "ink", "middle", STRONG))
     for x, at, _, _, text in named or ():
         scene.add(Label(x + 9, at + 4, text, _SIZE, "ink"))
     _references(scene, data, scale, left, right)

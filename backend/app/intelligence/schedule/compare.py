@@ -187,7 +187,7 @@ def compare_plans(
     """`schedule` es el plan de hoy proyectado: de él sale cuándo acaba cada tarea."""
     old = {t.key: t for t in before.tasks}
     new = {t.key: t for t in after.tasks}
-    finish = {t.key: t.finish for t in schedule.tasks}
+    finish = {t.key: t.finish for t in schedule.tasks if not t.supposed}
     changes = [
         change
         for key in [*new, *(k for k in old if k not in new)]

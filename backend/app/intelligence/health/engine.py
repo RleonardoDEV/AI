@@ -149,6 +149,9 @@ def _assess_schedule(
     thresholds = rules["schedule"]
     plan = data.source("project_plan")
     open_tasks = [t for t in data.tasks if t.is_open]
+    if open_tasks and not any(t.planned_end for t in open_tasks):
+        why = "Ninguna tarea pendiente tiene fecha de fin."
+        return _unknown(HealthDimension.SCHEDULE, ledger, why)
     late = [t for t in open_tasks if t.days_late(data.as_of) > 0]
     late_critical = [t for t in late if t.critical]
 
@@ -684,7 +687,8 @@ def _aggregate(dimensions: Sequence[DimensionResult], rules: dict[str, Any]) -> 
         return HealthStatus.UNKNOWN
 
     total_weight = sum(weights.get(d.dimension.value, 0.0) for d in known)
-    if total_weight <= 0:
+    # Cuatro dimensiones menores conocidas no dicen cómo va un proyecto sin fechas ni dinero.
+    if total_weight <= 0 or total_weight < config["min_known_weight"] * sum(weights.values()):
         return HealthStatus.UNKNOWN
 
     weighted = sum(

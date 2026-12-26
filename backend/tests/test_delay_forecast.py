@@ -37,6 +37,11 @@ HIGH_RISK = RiskRow(
 )
 
 
+def test_without_dates_there_is_nothing_to_simulate() -> None:
+    network = build_network((task("A", None, None), task("B", None, None, deps=["A"])), TODAY)
+    assert forecast_delay(network, committed_end=day(1, 29, Y), seed_name="p") is None
+
+
 class TestExplanation:
     def test_factors_add_up_to_the_probability(self) -> None:
         """docs/05 §4: misma unidad que la salida y suma exacta."""

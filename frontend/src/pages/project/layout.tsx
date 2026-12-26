@@ -6,6 +6,7 @@ import type { ProjectOut } from "@/api/schema";
 import { shortDate } from "@/lib/format";
 import { HEALTH, PROJECT_STATUS } from "@/lib/labels";
 import { ArchivedNote, ProjectMenu } from "@/project/actions";
+import { useMe } from "@/session";
 import { ButtonLink } from "@/ui/button";
 import { StatusIcon } from "@/ui/icons";
 import { Bones, Loaded, PageHeader } from "@/ui/page";
@@ -22,6 +23,7 @@ export function Component() {
 }
 
 function Project({ project }: { project: ProjectOut }) {
+  const me = useMe();
   const portfolio = useQuery(q.portfolio());
   const summary = portfolio.data?.projects.find((item) => item.id === project.id);
   const base = `/projects/${project.id}`;
@@ -66,9 +68,15 @@ function Project({ project }: { project: ProjectOut }) {
         }
         actions={
           <>
-            <ButtonLink to={`/reports?new=1&project=${project.id}`} icon={FileText} className="max-sm:hidden">
-              Informe
-            </ButtonLink>
+            {me.can_write && (
+              <ButtonLink
+                to={`/reports?new=1&project=${project.id}`}
+                icon={FileText}
+                className="max-sm:hidden"
+              >
+                Informe
+              </ButtonLink>
+            )}
             <ProjectMenu project={project} />
           </>
         }

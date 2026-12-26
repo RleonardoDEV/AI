@@ -10,6 +10,7 @@ from __future__ import annotations
 import datetime as dt
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
+from functools import cached_property
 from typing import Literal
 
 import numpy as np
@@ -88,6 +89,11 @@ class Node:
         return self.row.task_id
 
     @property
+    def has_dates(self) -> bool:
+        """Sin ellas, `planned_start` y `planned_finish` son un supuesto y no el plan."""
+        return bool(self.row.planned_start or self.row.planned_end)
+
+    @property
     def window(self) -> tuple[float, float]:
         """Fechas contra las que se mide si se va al día."""
         return self.reference or (self.planned_start, self.planned_finish)
@@ -140,6 +146,31 @@ class Network:
     @property
     def open_nodes(self) -> list[Node]:
         return [n for n in self.nodes if not n.is_done]
+
+    @cached_property
+    def supposed(self) -> frozenset[str]:
+        """Tareas cuya fecha prevista no sale de nada que esté escrito en el plan.
+
+        Sin fechas propias hay que saber cuánto dura y detrás de qué va. Si falta algo, se
+        calcula como si pudiera empezar ya: sirve para no ignorarla, no como previsión suya.
+        """
+        found: set[str] = set()
+        # Van en orden: lo que una tarea tiene delante ya está mirado.
+        for node in self.nodes:
+            row = node.row
+            if node.has_dates or (node.is_done and row.actual_end):
+                continue
+            lasts = row.milestone or row.estimated_hours or row.effort_days
+            before = [self.nodes[p].key for p in node.preds]
+            if not lasts or not before or not found.isdisjoint(before):
+                found.add(node.key)
+        return frozenset(found)
+
+    @property
+    def can_be_projected(self) -> bool:
+        """False si de nada de lo pendiente se sabe cuándo: el fin sería inventado."""
+        pending = self.open_nodes
+        return not pending or any(n.key not in self.supposed for n in pending)
 
 
 @dataclass(frozen=True, slots=True)
@@ -208,9 +239,10 @@ def _planned_window(
 
 
 def _topological_order(
-    keys: Sequence[str], preds: dict[str, list[str]], issues: list[PlanIssue]
+    tasks: dict[str, TaskRow], preds: dict[str, list[str]], issues: list[PlanIssue]
 ) -> list[str]:
     """Orden de cálculo. Un ciclo se corta y se reporta; nunca bloquea."""
+    keys = list(tasks)
     position = {k: i for i, k in enumerate(keys)}
     pending = {k: set(preds[k]) for k in keys}
     successors: dict[str, list[str]] = {k: [] for k in keys}
@@ -228,12 +260,12 @@ def _topological_order(
             stuck = min(
                 (k for k in keys if k not in placed), key=lambda k: (len(pending[k]), position[k])
             )
-            cut = sorted(pending[stuck])
+            others = fmt.join([f"«{tasks[k].task}»" for k in sorted(pending[stuck])])
             issues.append(
                 PlanIssue(
                     "dependency_cycle",
                     stuck,
-                    f"Dependencia circular con {', '.join(cut)}. Se ignora para calcular.",
+                    f"Dependencia circular con {others}. Se ignora para calcular.",
                 )
             )
             preds[stuck] = [p for p in preds[stuck] if p not in pending[stuck]]
@@ -349,8 +381,8 @@ def build_network(
                 issues.append(PlanIssue("missing_dependency", task.task_id, detail))
         preds[task.task_id] = kept
 
-    order = _topological_order([t.task_id for t in active], preds, issues)
     by_key = {t.task_id: t for t in active}
+    order = _topological_order(by_key, preds, issues)
     position = {k: i for i, k in enumerate(order)}
     team = {r.resource: r for r in resources}
     leaves = {r.resource: r.available_to for r in resources if r.available_to}

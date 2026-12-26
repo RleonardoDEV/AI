@@ -137,6 +137,21 @@ class TestAggregation:
         assert _aggregate(dimensions, load_rules()) is HealthStatus.UNKNOWN
 
 
+    def test_knowing_only_the_minor_ones_is_not_knowing(self) -> None:
+        """Un plan sin fechas, dinero ni equipo no puede salir «en verde»."""
+        minor = {
+            HealthDimension.DEPENDENCIES,
+            HealthDimension.SCOPE,
+            HealthDimension.QUALITY,
+            HealthDimension.CUSTOMER,
+        }
+        dimensions = [
+            self._dim(d, HealthStatus.GREEN if d in minor else HealthStatus.UNKNOWN)
+            for d in HealthDimension
+        ]
+        assert _aggregate(dimensions, load_rules()) is HealthStatus.UNKNOWN
+
+
 class TestScheduleEdgeCases:
     def test_closed_late_tasks_do_not_count_as_currently_late(self) -> None:
         data = ProjectData(

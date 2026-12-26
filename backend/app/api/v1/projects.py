@@ -130,6 +130,8 @@ class ProjectSummaryOut(ProjectOut):
     tasks_open: int
     tasks_overdue: int
     tasks_blocked: int
+    # Pendientes sin fechas ni forma de deducirlas: la previsión supone que pueden empezar ya.
+    tasks_undated: int
     open_alerts: int
     next_milestone: NextMilestoneOut | None
     health_history: list[HealthStatus]
@@ -275,7 +277,11 @@ def summarize(
         dimensions={d.dimension: d.status for d in analysis.health.dimensions},
         headline=_headline(analysis),
         progress_pct=round(100 * evm.earned_work / total, 1) if evm and total else None,
-        planned_progress_pct=round(100 * evm.scheduled_work / total, 1) if evm and total else None,
+        planned_progress_pct=(
+            round(100 * evm.scheduled_work / total, 1)
+            if evm and total and evm.scheduled_work is not None
+            else None
+        ),
         spi=evm.spi if evm else None,
         cpi=evm.cpi if evm else None,
         delay_probability=forecast.delay_probability if forecast else None,
@@ -289,6 +295,7 @@ def summarize(
         tasks_open=int(metrics.get("tasks_open") or 0),
         tasks_overdue=int(metrics.get("tasks_overdue") or 0),
         tasks_blocked=int(metrics.get("tasks_blocked") or 0),
+        tasks_undated=sum(n.key in analysis.network.supposed for n in analysis.network.open_nodes),
         open_alerts=open_alerts,
         next_milestone=NextMilestoneOut.model_validate(upcoming) if upcoming else None,
         health_history=[

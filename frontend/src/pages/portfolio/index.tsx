@@ -67,7 +67,7 @@ function Portfolio({ data }: { data: PortfolioOut }) {
         meta={<Summary data={data} />}
         actions={
           <>
-            {data.projects.length > 0 && (
+            {me.can_write && data.projects.length > 0 && (
               <ButtonLink to="/reports?new=portfolio" icon={FileText}>
                 Informe de cartera
               </ButtonLink>

@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { ChevronDown, FileUp, ListPlus } from "lucide-react";
+import { CalendarSync, ChevronDown, FileUp, ListPlus } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { Link } from "react-router";
 import { q } from "@/api/queries";
@@ -98,8 +98,10 @@ function Overview({ data }: { data: OverviewOut }) {
 
 /** Lo primero que se quiere saber: cuándo acaba y si llega. */
 function Outlook({ data }: { data: OverviewOut }) {
+  const project = useProject();
   const { summary } = data;
-  const { projected_finish, target_end, slip_days, finish_p80, delay_probability } = summary;
+  const { projected_finish, target_end, slip_days, finish_p80, delay_probability, tasks_undated } = summary;
+  const dates = `/projects/${project.id}/plan?open=dates`;
   let lead: ReactNode = "Faltan fechas en el plan para saber cuándo terminará.";
   if (summary.tasks_open === 0) {
     lead = "Todas las tareas del plan están terminadas.";
@@ -132,6 +134,26 @@ function Outlook({ data }: { data: OverviewOut }) {
           {delay_probability !== null && <>Probabilidad de retraso: {chance(delay_probability)}. </>}
           {finish_p80 && <>Con un 80 % de confianza estará antes del {longDate(finish_p80)}.</>}
         </p>
+      )}
+      {tasks_undated > 0 && (
+        <p className="mt-1 text-ink-2">
+          {isOpen
+            ? `Se cuenta con que ${plural(tasks_undated, "tarea sin fechas puede", "tareas sin fechas pueden")} empezar ya.`
+            : `${plural(tasks_undated, "tarea pendiente no las tiene", "tareas pendientes no las tienen")}.`}
+          {isOpen && project.can_edit && (
+            <>
+              {" "}
+              <Link to={dates} className="text-accent underline underline-offset-2">
+                Proponer fechas
+              </Link>
+            </>
+          )}
+        </p>
+      )}
+      {tasks_undated > 0 && !isOpen && project.can_edit && (
+        <ButtonLink to={dates} variant="primary" icon={CalendarSync} className="mt-3">
+          Proponer fechas
+        </ButtonLink>
       )}
     </div>
   );
@@ -270,7 +292,7 @@ function Milestones({ items, today }: { items: readonly MilestoneOut[]; today: s
             <Link to={`/projects/${project.id}/plan?item=${item.key}`} className="row-link">
               {item.title}
             </Link>
-            <span>{nearDate(item.planned ?? item.projected, today)}</span>
+            <MilestoneDate date={item.planned ?? item.projected} today={today} />
             {item.status !== "DONE" && item.delay_probability !== null && (
               <span className="col-span-2 col-start-2 text-ink-2 text-sm">
                 Probabilidad de retraso: {chance(item.delay_probability)}
@@ -282,6 +304,10 @@ function Milestones({ items, today }: { items: readonly MilestoneOut[]; today: s
       </ul>
     </Section>
   );
+}
+
+function MilestoneDate({ date, today }: { date: string | null; today: string }) {
+  return date ? <span>{nearDate(date, today)}</span> : <span className="text-ink-2">Sin fecha</span>;
 }
 
 const WORK: ChartSpec = {

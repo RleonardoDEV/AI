@@ -43,6 +43,7 @@ const placeOf = (item: WorkItemOut) =>
 
 /** Lo que tiene pendiente quien mira, en todos sus proyectos. */
 export function Component() {
+  const me = useMe();
   const work = useQuery(q.work());
   const [open, setOpen] = useParam("item");
   const [adding, setAdding] = useState(false);
@@ -53,9 +54,11 @@ export function Component() {
         title="Mi trabajo"
         meta={<Headline>{work.data && summaryOf(work.data)}</Headline>}
         actions={
-          <Button variant="primary" icon={Plus} onClick={() => setAdding(true)}>
-            Nueva tarea
-          </Button>
+          me.can_write && (
+            <Button variant="primary" icon={Plus} onClick={() => setAdding(true)}>
+              Nueva tarea
+            </Button>
+          )
         }
       />
       <Loaded query={work} bones={<Bones rows={12} />}>

@@ -88,9 +88,11 @@ export function ProjectMenu({ project }: { project: ProjectOut }) {
           </MenuItem>
         )}
         <MenuDivider />
-        <MenuItem icon={FileText} to={`/reports?new=1&project=${project.id}`}>
-          Crear un informe
-        </MenuItem>
+        {me.can_write && (
+          <MenuItem icon={FileText} to={`/reports?new=1&project=${project.id}`}>
+            Crear un informe
+          </MenuItem>
+        )}
         {project.can_edit && (
           <MenuItem icon={Upload} onSelect={() => setOpen("import")}>
             Actualizar desde Excel

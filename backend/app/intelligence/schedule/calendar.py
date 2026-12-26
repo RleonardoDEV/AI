@@ -73,6 +73,8 @@ class TimeGrid:
 
     def start_time(self, day: dt.date) -> float:
         """Comienzo del primer día laborable en `day` o después."""
+        # Antes del origen NumPy cuenta un festivo hacia atrás: sábado sería viernes, no lunes.
+        day = self.calendar.on_or_after(day)
         return float(
             np.busday_count(_d64(self.origin), _d64(day), busdaycal=self.calendar._busdays)
         )

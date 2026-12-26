@@ -424,10 +424,22 @@
 
   .popover {
     padding: 0.25rem;
+    /* Su ancho natural: si se encogiera para caber, nunca probaría a abrirse hacia el otro lado. */
+    inline-size: max-content;
     max-inline-size: min(26rem, 100dvw - 1rem);
     max-block-size: min(28rem, 100dvh - 1rem);
     overflow: auto;
     overscroll-behavior: contain;
+  }
+
+  /* Cuando no cabe hacia ningún lado de su botón, bajo él y sin pegarse al borde de la pantalla. */
+  @position-try --below {
+    position-area: block-end;
+    margin: 0.25rem 0.5rem;
+  }
+  @position-try --above {
+    position-area: block-start;
+    margin: 0.25rem 0.5rem;
   }
 
   /* Sin anclaje CSS coloca el menú `ui/anchor.ts`; nunca se queda centrado en la ventana. */
@@ -439,7 +451,9 @@
       position-try-fallbacks:
         flip-block,
         flip-inline,
-        flip-block flip-inline;
+        flip-block flip-inline,
+        --below,
+        --above;
     }
     .popover[data-align="end"] {
       position-area: block-end span-inline-start;

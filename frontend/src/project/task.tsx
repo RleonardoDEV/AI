@@ -344,6 +344,15 @@ function Part({ title, note, children }: { title: string; note?: string | undefi
 /** Lo que el cálculo dice de esta tarea, en una frase. */
 function Outlook({ task, plan, today }: { task: TaskOut; plan: ScheduledTaskOut; today: string }) {
   if (task.status === "DONE" || task.status === "CANCELLED") return null;
+  if (plan.supposed) {
+    return (
+      <p className="mt-1 text-ink-2">
+        {task.milestone
+          ? "Sin una fecha no se puede prever cuándo se cumplirá."
+          : "Sin fechas no se puede prever cuándo terminará."}
+      </p>
+    );
+  }
   const late = plan.slip_days;
   const finish = nearDate(plan.finish, today);
   return (

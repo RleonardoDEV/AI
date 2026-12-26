@@ -14,10 +14,13 @@ from openpyxl import load_workbook
 from pptx import Presentation
 from pypdf import PdfReader
 
+from app.charts.result import Category
 from app.llm.base import llm_error
+from app.reports.plot import spread, value_height, value_scale
 from app.reports.render import FORMATS
 from app.reports.templates import report_templates
 from tests.api import Api
+from tests.factories import day
 from tests.llm import FakeSession, answer
 from tests.test_api_projects import sample
 from tests.test_assistant import ask, final, only, use
@@ -375,6 +378,55 @@ async def test_every_template_exports_in_every_format(demo: Api, kind: str) -> N
             ):
                 assert heading["text"] in plain, (template.key, heading["text"])
         assert "demostración" in plain or "inventad" in plain
+
+
+def test_the_last_value_is_not_crossed_out_by_the_target() -> None:
+    above, below = 100 - 10, 100 + 19
+    assert value_height(100, [], 200) == above
+    # El objetivo pasa justo por donde iría el valor: se escribe debajo del punto.
+    assert value_height(100, [85], 200) == below
+    # Lejos no molesta, ni por arriba ni por abajo.
+    assert value_height(100, [40, 160], 200) == above
+    # Debajo ya no cabe, o también hay una línea: mejor encima.
+    assert value_height(190, [175], 200) == 180
+    assert value_height(100, [85, 125], 200) == above
+
+
+@pytest.mark.parametrize(
+    ("values", "unit", "ticks"),
+    [
+        # Medias tareas, cuartos de hora o «23 mil» para 22.500 no son marcas de un eje.
+        ([0, 10], "count", (0, 5, 10)),
+        ([0, 1], "hours", (0, 1)),
+        ([0, 0.1], "chance", (0, 1)),
+        ([0, 1], "pct", (0, 0.5, 1)),
+        ([0.97, 1.05], "ratio", (0.96, 0.98, 1, 1.02, 1.04, 1.06)),
+        ([20_000, 29_000], "currency", (20_000, 25_000, 30_000)),
+        ([0, 1_000_000], "currency", (0, 250_000, 500_000, 750_000, 1_000_000)),
+        ([1_000_000, 1_900_000], "currency", (1_000_000, 1_500_000, 2_000_000)),
+    ],
+)
+def test_axis_marks_say_what_they_are(
+    values: list[float], unit: str, ticks: tuple[float, ...]
+) -> None:
+    assert value_scale(values, 0, 100, zero=False, unit=unit).ticks == ticks
+
+
+def test_dates_are_placed_by_the_days_between_them() -> None:
+    def at(*days: int | None) -> list[float]:
+        return spread(
+            [
+                Category(key=str(i), label="", date=day(12, d) if d else None)
+                for i, d in enumerate(days)
+            ],
+            0,
+            100,
+        )
+
+    assert at(1, 6, 11, 21) == [0, 25, 50, 100]
+    # Sin fechas, o si alguna falta, a pasos iguales.
+    assert at(None, None, None) == [0, 50, 100] == at(1, None, 21)
+    assert at(1) == [50] and at() == []
 
 
 async def test_an_empty_project_can_be_exported(admin: Api) -> None:

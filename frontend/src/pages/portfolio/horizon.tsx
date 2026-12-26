@@ -208,12 +208,21 @@ function Outcome({ project, today }: { project: ProjectSummaryOut; today: string
 
 /** Cómo va respecto a lo prometido; si no se ha prometido nada, cuándo acabaría. */
 export function outcomeOf(
-  { slip_days, delay_probability, projected_finish, target_end, progress_pct }: ProjectSummaryOut,
+  {
+    slip_days,
+    delay_probability,
+    projected_finish,
+    target_end,
+    progress_pct,
+    tasks_undated,
+  }: ProjectSummaryOut,
   today: string,
 ): [main: string, note: string | null] {
   if (slip_days === null) {
     if (progress_pct === 100) return ["Todo terminado", null];
-    if (!projected_finish || target_end) return ["Sin previsión", null];
+    if (!projected_finish || target_end) {
+      return ["Sin previsión", tasks_undated ? "Faltan fechas en el plan" : null];
+    }
     return [`Hacia el ${nearDate(projected_finish, today)}`, "Sin fecha comprometida"];
   }
   const main =

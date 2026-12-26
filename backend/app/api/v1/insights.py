@@ -5,7 +5,7 @@ from __future__ import annotations
 import datetime as dt
 import uuid
 from collections import defaultdict
-from typing import Annotated
+from typing import Annotated, Literal
 
 import anyio.to_thread
 from fastapi import APIRouter, Query
@@ -28,6 +28,7 @@ from app.errors import InvalidError
 from app.intelligence.analysis import ProjectAnalysis
 from app.intelligence.attention import attention_items
 from app.intelligence.kpi.catalog import builtin_kpis
+from app.intelligence.kpi.evm import planned_curve
 from app.intelligence.schedule.workload import PersonLoad, compute_workload
 from app.intelligence.whatif.engine import Change, ScenarioError, simulate
 from app.models import Alert, AlertStatus, Project
@@ -55,7 +56,8 @@ class MilestoneOut(ApiModel):
     key: str
     title: str
     planned: dt.date | None
-    projected: dt.date
+    # Vacío si no tiene fecha ni se deduce de lo que va delante.
+    projected: dt.date | None
     status: TaskStatus
     delay_probability: float | None
     p80: dt.date | None
@@ -95,6 +97,8 @@ class ScheduledTaskOut(ApiModel):
     slip_days: int
     # Porcentaje de simulaciones en las que marcó la fecha final.
     criticality_pct: float | None
+    # True = no tiene fechas ni se deducen de otra: start y finish son un supuesto.
+    supposed: bool
 
 
 class PlanIssueOut(ApiModel):
@@ -138,11 +142,12 @@ class CategoryOut(ApiModel):
 
 class FinanceOut(ApiModel):
     as_of: dt.date
-    # currency = EVM en dinero · hours = no hay presupuesto y se mide en horas.
-    unit: str
+    # currency = en dinero · hours = no hay presupuesto y se mide en horas.
+    unit: Literal["currency", "hours"]
     currency: str | None
     bac: float
-    pv: float
+    # Vacío si ninguna tarea tiene fechas.
+    pv: float | None
     ev: float
     ac: float
     spi: float | None
@@ -150,6 +155,8 @@ class FinanceOut(ApiModel):
     eac: float | None
     eac_variance_pct: float | None
     progress_is_declared: bool
+    # Tareas sin horas estimadas: pesan una jornada por cada día que duran.
+    tasks_without_hours: int
     planned_curve: list[CurvePointOut]
     actual_curve: list[CurvePointOut]
     by_category: list[CategoryOut]
@@ -313,13 +320,13 @@ def milestones_of(analysis: ProjectAnalysis) -> list[MilestoneOut]:
                 key=task.key,
                 title=task.title,
                 planned=task.planned_end,
-                projected=task.finish,
+                projected=None if task.supposed else task.finish,
                 status=task.status,
                 delay_probability=predicted.delay_probability if predicted else None,
                 p80=predicted.p80 if predicted else None,
             )
         )
-    return sorted(items, key=lambda m: (m.planned or m.projected, m.key))
+    return sorted(items, key=lambda m: (m.planned or m.projected or dt.date.max, m.key))
 
 
 @router.get("/overview")
@@ -402,10 +409,10 @@ def _group(analysis: ProjectAnalysis, field: str, missing: str) -> list[Category
 async def read_finance(
     project_id: uuid.UUID, principal: CurrentUser, context: Ctx, db: Db
 ) -> FinanceOut | None:
-    """Valor ganado. Vacío si el proyecto no tiene plan que valorar."""
+    """Valor ganado. Vacío si el proyecto no tiene ni presupuesto ni horas que valorar."""
     project, analysis = await load(project_id, principal, context, db)
     evm = analysis.evm
-    if evm is None:
+    if evm is None or not evm.has_estimates:
         return None
     history = (await load_history(db, [project.id], before=context.today()))[project.id]
     earned_key, actual_key = (
@@ -432,7 +439,11 @@ async def read_finance(
         eac=evm.eac,
         eac_variance_pct=evm.eac_variance_pct,
         progress_is_declared=evm.progress_is_declared,
-        planned_curve=[CurvePointOut(date=p.date, planned=p.planned_value) for p in evm.curve],
+        tasks_without_hours=evm.tasks_without_hours,
+        planned_curve=[
+            CurvePointOut(date=p.date, planned=p.planned_value)
+            for p in planned_curve(analysis.network, evm, [point.date for point in actual])
+        ],
         actual_curve=actual,
         by_category=_group(analysis, "category", "Sin categoría"),
         by_period=_group(analysis, "period", "Sin periodo"),
@@ -492,7 +503,6 @@ async def read_trends(
 
 def _scenario(analysis: ProjectAnalysis, load_pct: float | None) -> ScenarioOut:
     forecast, evm = analysis.forecast, analysis.evm
-    in_hours = any(t.estimated_hours for t in analysis.data.tasks)
     return ScenarioOut(
         projected_finish=analysis.schedule.projected_finish,
         committed_finish=analysis.schedule.committed_finish,
@@ -503,7 +513,7 @@ def _scenario(analysis: ProjectAnalysis, load_pct: float | None) -> ScenarioOut:
         health=analysis.health.overall,
         load_pct=load_pct,
         remaining_hours=(
-            round(evm.planned_work - evm.earned_work, 1) if evm and in_hours else None
+            round(evm.planned_work - evm.earned_work, 1) if evm and evm.has_estimates else None
         ),
         critical_path=list(analysis.schedule.critical_path),
         histogram=[DateBinOut.model_validate(b) for b in forecast.histogram] if forecast else [],
@@ -534,7 +544,9 @@ async def run_whatif(
     moved = []
     for before in baseline.schedule.tasks:
         after = result.scenario.schedule.task(before.key)
-        if after is not None and after.finish != before.finish:
+        if after is None or before.supposed or after.supposed:
+            continue
+        if after.finish != before.finish:
             moved.append(
                 MovedTaskOut(
                     key=before.key,
