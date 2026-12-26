@@ -242,40 +242,38 @@ function StatFigure({ data, isFilling }: ChartProps) {
   const brief = typeof stat.value === "number" ? compact(stat.value, unit, data.currency) : full;
   return (
     // En un panel, las cifras de una misma fila comparten la línea de abajo.
-    <div
-      className={cx(
-        "@container flex flex-wrap items-end justify-between gap-x-6 gap-y-2 py-1",
-        isFilling && "h-full content-end",
-      )}
-    >
-      <div>
-        <p className="wide flex items-center gap-2 whitespace-nowrap font-[640] text-2xl">
-          {/* «2.837.092 €» no cabe en medio teléfono; «2,8 M€», sí. */}
-          <span className={brief === full ? undefined : "@max-[12rem]:hidden"}>{full}</span>
-          {brief !== full && <span className="@min-[12rem]:hidden">{brief}</span>}
-          {stat.status && stat.status !== "UNKNOWN" && (
-            <StatusIcon status={stat.status} label={HEALTH[stat.status]} />
-          )}
-        </p>
-        {text !== null && (
-          <p className="mt-1 text-ink-2 text-sm">
-            {!isSame && (
-              <span className="me-1 inline-block">
-                <Arrow
-                  up={(stat.delta ?? 0) > 0}
-                  tone={isBetter === null ? "var(--ink-2)" : isBetter ? "var(--good)" : "var(--critical)"}
-                />
-              </span>
+    <div className={cx("@container py-1", isFilling && "flex h-full flex-col justify-end")}>
+      {/* Lo decide el ancho y no el texto: así las cifras de una fila se colocan todas igual. */}
+      <div className="flex @min-[22rem]:flex-row flex-col @min-[22rem]:items-end justify-between gap-x-6 gap-y-2">
+        <div>
+          <p className="wide flex items-center gap-2 whitespace-nowrap font-[640] text-2xl">
+            {/* «2.837.092 €» no cabe en medio teléfono; «2,8 M€», sí. */}
+            <span className={brief === full ? undefined : "@max-[12rem]:hidden"}>{full}</span>
+            {brief !== full && <span className="@min-[12rem]:hidden">{brief}</span>}
+            {stat.status && stat.status !== "UNKNOWN" && (
+              <StatusIcon status={stat.status} label={HEALTH[stat.status]} />
             )}
-            {isSame ? "sin cambios" : text} en una semana
           </p>
-        )}
+          {text !== null && (
+            <p className="mt-1 text-ink-2 text-sm">
+              {!isSame && (
+                <span className="me-1 inline-block">
+                  <Arrow
+                    up={(stat.delta ?? 0) > 0}
+                    tone={isBetter === null ? "var(--ink-2)" : isBetter ? "var(--good)" : "var(--critical)"}
+                  />
+                </span>
+              )}
+              {isSame ? "sin cambios" : text} en una semana
+            </p>
+          )}
+        </div>
+        <Spark
+          series={(stat.trend ?? []).map((item) => ({ value: item.value ?? null }))}
+          width={150}
+          height={48}
+        />
       </div>
-      <Spark
-        series={(stat.trend ?? []).map((item) => ({ value: item.value ?? null }))}
-        width={150}
-        height={48}
-      />
     </div>
   );
 }

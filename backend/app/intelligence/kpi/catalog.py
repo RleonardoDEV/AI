@@ -52,14 +52,17 @@ class KpiValue:
     value: float | None
     status: HealthStatus | None
     previous: float | None
+    # Lo de hoy, pero solo de los proyectos que ya contaba `previous`.
+    same: float | None
     # Serie semanal, de más antigua a más reciente. El último punto es el actual.
     series: tuple[tuple[str, float | None], ...]
 
     @property
     def delta(self) -> float | None:
-        if self.value is None or self.previous is None:
+        """Cuánto ha cambiado en una semana. Crear un proyecto no es ir a peor."""
+        if self.same is None or self.previous is None:
             return None
-        return self.value - self.previous
+        return self.same - self.previous
 
     @property
     def is_improving(self) -> bool | None:
@@ -102,11 +105,13 @@ def kpi_value(
     kpi: Kpi,
     current: Mapping[str, float | None],
     history: Sequence[tuple[str, Mapping[str, float | None]]] = (),
+    same: Mapping[str, float | None] | None = None,
 ) -> KpiValue:
     """Valor actual con su histórico.
 
     El histórico se recalcula desde las métricas guardadas en cada snapshot, no
     desde un valor de KPI archivado: cambiar una fórmula cambia toda la serie.
+    `same`: las métricas de hoy sin los proyectos que la última semana aún no estaban.
     """
     value = evaluate(kpi.formula, current)
     past = [(week, evaluate(kpi.formula, metrics)) for week, metrics in history]
@@ -116,5 +121,6 @@ def kpi_value(
         value=value,
         status=kpi.status(value),
         previous=previous,
+        same=value if same is None else evaluate(kpi.formula, same),
         series=(*past, ("hoy", value)),
     )

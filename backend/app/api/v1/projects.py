@@ -357,7 +357,7 @@ async def summaries(
 async def read_portfolio(principal: CurrentUser, context: Ctx, db: Db) -> PortfolioOut:
     projects = await list_projects(db, principal)
     items = await summaries(context, db, principal, projects)
-    metrics, history = await current_metrics(context, db, principal.tenant, projects)
+    figures = await current_metrics(context, db, principal.tenant, projects)
     counts = dict.fromkeys(HealthStatus, 0)
     for item in items:
         counts[item.health] += 1
@@ -368,7 +368,7 @@ async def read_portfolio(principal: CurrentUser, context: Ctx, db: Db) -> Portfo
         ),
         has_single_currency=not has_mixed_currency(projects),
         projects=items,
-        kpis=kpi_outputs(list(builtin_kpis().values()), metrics, history),
+        kpis=kpi_outputs(list(builtin_kpis().values()), figures.now, figures.past, figures.same),
         health_counts=counts,
     )
 

@@ -114,9 +114,11 @@ def _statements(document: ReportDocument, block: StatementsBlock, *, lead: bool)
 
 def _tile(tile: KpiTile, currency: str) -> str:
     icon = _icon(tile.status, 17) if tile.status else ""
+    value = fmt.quantity(tile.value, tile.unit, currency)
     parts = [
         _element("dt", escape(tile.name)),
-        _element("dd", fmt.quantity(tile.value, tile.unit, currency) + icon, "value"),
+        # «más del 99 %» va más pequeño para caber en una línea.
+        _element("dd", value + icon, "value long" if len(value) > 9 else "value"),
     ]
     change = tile_change(tile, currency)
     note = ""

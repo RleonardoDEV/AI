@@ -34,7 +34,7 @@ from app.intelligence.rag.search import normalize
 from app.labels import HEALTH
 from app.models import Project
 from app.schemas.domain import HealthStatus
-from app.services.kpis import MetricHistory, current_metrics, has_mixed_currency, workspace_kpis
+from app.services.kpis import Figures, current_metrics, has_mixed_currency, workspace_kpis
 
 _WORST = (HealthStatus.RED, HealthStatus.ORANGE, HealthStatus.YELLOW, HealthStatus.GREEN)
 NO_CATEGORY = "Sin categoría"
@@ -46,9 +46,7 @@ async def _catalog(box: Toolbox) -> dict[str, Kpi]:
         return await workspace_kpis(db, box.principal.tenant.id)
 
 
-async def _metrics(
-    box: Toolbox, projects: tuple[Project, ...]
-) -> tuple[Mapping[str, float | None], MetricHistory]:
+async def _figures(box: Toolbox, projects: tuple[Project, ...]) -> Figures:
     async with box.context.db.sessions() as db:
         return await current_metrics(box.context, db, box.principal.tenant, projects)
 
@@ -127,9 +125,9 @@ async def get_kpis(box: Toolbox, args: KpisArgs) -> ToolOutput:
     if unknown:
         names = ", ".join(f"{k.key} ({k.name})" for k in catalog.values())
         raise ToolInputError(f"No existe el KPI «{unknown[0]}». Disponibles: {names}.")
-    metrics, history = await _metrics(box, projects)
+    figures = await _figures(box, projects)
     chosen = [kpi for _, kpi in wanted if kpi is not None] or list(catalog.values())
-    results = [kpi_value(k, metrics, history) for k in chosen]
+    results = [kpi_value(k, figures.now, figures.past, figures.same) for k in chosen]
     if not args.names:
         rank = {status: i for i, status in enumerate(_WORST)}
         results = sorted(results, key=lambda r: rank.get(r.status or HealthStatus.UNKNOWN, 9))
@@ -142,7 +140,8 @@ async def get_kpis(box: Toolbox, args: KpisArgs) -> ToolOutput:
             "unit": r.kpi.unit,
             "status": HEALTH[r.status] if r.status else None,
             "target": r.kpi.target,
-            "previous_week": round(r.previous, 3) if r.previous is not None else None,
+            # Solo de los proyectos que ya estaban: no es el valor menos el de la semana.
+            "change_in_a_week": round(r.delta, 3) if r.delta is not None else None,
             "formula": r.kpi.formula.source,
         }
         for r in results
@@ -188,8 +187,8 @@ async def get_metric_trend(box: Toolbox, args: TrendArgs) -> ToolOutput:
     if kpi is None:
         names = ", ".join(sorted(metric_catalog()))
         raise ToolInputError(f"No existe «{args.metric}». Métricas: {names}.")
-    metrics, history = await _metrics(box, projects)
-    result = kpi_value(kpi, metrics, history[-args.weeks :])
+    figures = await _figures(box, projects)
+    result = kpi_value(kpi, figures.now, figures.past[-args.weeks :])
     series = [(week, value) for week, value in result.series if value is not None]
     currency = _currency(projects)
     place = _place(projects, kpi.name)
@@ -218,7 +217,15 @@ async def get_metric_trend(box: Toolbox, args: TrendArgs) -> ToolOutput:
             f"y {fmt.quantity(top, kpi.unit, currency)}."
         )
         out.findings.append(box.say(extremes, place, kpi.claim))
-    if result.is_improving is not None and kpi.thresholds:
+    skipped = next(i for i, (_, v) in enumerate(result.series) if v is not None)
+    then = [*figures.counts[-args.weeks :], len(projects)][skipped] if len(projects) > 1 else 1
+    if then != len(projects):
+        # Con otros proyectos dentro, el cambio no dice que nada vaya mejor ni peor.
+        started = plural(then, "proyecto", "proyectos")
+        out.findings.append(
+            box.say(f"Al principio contaba {started} y ahora {len(projects)}.", place)
+        )
+    elif result.is_improving is not None and kpi.thresholds:
         better = last > first if kpi.direction == "up" else last < first
         if before != now:
             out.findings.append(

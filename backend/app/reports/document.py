@@ -28,10 +28,11 @@ from app.reports.blocks import (
 )
 from app.schemas.domain import ClaimType, HealthStatus
 
+# Las mismas palabras que en pantalla.
 _TAGS = {
-    ClaimType.PREDICTION: "Predicción",
-    ClaimType.INFERENCE: "Inferencia",
-    ClaimType.RECOMMENDATION: "Sugerencia",
+    ClaimType.PREDICTION: "Previsión",
+    ClaimType.INFERENCE: "Deducción",
+    ClaimType.RECOMMENDATION: "Recomendación",
 }
 
 
@@ -217,8 +218,8 @@ class ReportDocument:
         )
         notes = [
             f"Las cifras las calcula {APP_NAME} a partir de los datos de cada proyecto, y cada "
-            "número remite a su fuente. «Predicción» señala lo que sale de un pronóstico; "
-            "«Sugerencia», una propuesta; «Inferencia», una conclusión que no consta como tal."
+            "número remite a su fuente. «Previsión» señala lo que sale de un pronóstico; "
+            "«Recomendación», una propuesta; «Deducción», una conclusión que no consta como tal."
         ]
         if engines:
             notes.append(

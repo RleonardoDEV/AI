@@ -229,7 +229,7 @@ def test_history_ends_today_and_adds_projects() -> None:
 
 def test_weeks_with_few_projects_do_not_draw_a_fake_jump() -> None:
     source = _source(
-        _slice("Uno", history=_snapshots([5, 5, 5])), _slice("Dos", history=_snapshots([7]))
+        _slice("Uno", history=_snapshots([5, 5, 5])), _slice("Dos", history=_snapshots([7, 7]))
     )
     chart = _run(
         source,
@@ -238,7 +238,31 @@ def test_weeks_with_few_projects_do_not_draw_a_fake_jump() -> None:
         x={"field": "date"},
         measures=[{"field": "tasks_blocked"}],
     )
-    assert chart.series[0].values == [12, 0]
+    assert chart.series[0].values == [12, 12, 0]
+    assert chart.notes == []
+
+
+def test_creating_projects_does_not_erase_the_past() -> None:
+    old = [_slice(f"Viejo {n}", history=_snapshots([2, 3, 4])) for n in range(3)]
+    new = [_slice(f"Nuevo {n}") for n in range(7)]
+    chart = _run(
+        _source(*old, *new),
+        type="line",
+        dataset="history",
+        x={"field": "date"},
+        measures=[{"field": "tasks_blocked"}],
+    )
+    assert chart.series[0].values == [6, 9, 12, 0]
+    assert chart.notes == ["No siempre son los mismos proyectos: 3 al principio y 10 al final."]
+
+
+def test_a_new_project_is_not_a_change_for_the_worse() -> None:
+    stuck = task("A", day(12, 21), day(12, 31), status=TaskStatus.BLOCKED)
+    source = _source(_slice("Viejo", history=_snapshots([1])), _slice("Nuevo", tasks=(stuck,)))
+    stat = _run(source, type="stat", dataset="projects", measures=[{"kpi": "blocked"}]).stat
+    assert stat is not None
+    # Hoy hay una, la del nuevo. En el de siempre había una y ya no hay ninguna.
+    assert (stat.value, stat.previous, stat.delta) == (1, 1, -1)
 
 
 def test_stat_brings_trend_status_and_direction() -> None:
@@ -252,6 +276,28 @@ def test_stat_brings_trend_status_and_direction() -> None:
 
 
 # ── Colores ─────────────────────────────────────────────────────────────────
+@pytest.mark.parametrize(
+    ("measures", "slots"),
+    [
+        # Lo gastado es del mismo color junto al presupuesto que junto al valor ganado.
+        ([{"field": "bac"}, {"field": "ac"}], [0, 2]),
+        ([{"field": "ev"}, {"field": "pv"}, {"field": "ac"}], [1, 0, 2]),
+        # Dos que querrían el mismo, y una sin color propio.
+        ([{"field": "pv"}, {"field": "bac"}, {"kpi": "eac"}], [0, 1, 2]),
+        ([{"field": "ac"}], [0]),
+    ],
+)
+def test_each_amount_keeps_its_colour(measures: list[dict[str, str]], slots: list[int]) -> None:
+    chart = _run(
+        _source(_slice("Uno"), _slice("Dos")),
+        type="hbar",
+        dataset="projects",
+        x={"field": "project"},
+        measures=measures,
+    )
+    assert [s.slot for s in chart.series] == slots
+
+
 def test_filtering_does_not_repaint_the_remaining_projects() -> None:
     source = _source(*(_slice(name) for name in ("Alfa", "Beta", "Gamma")))
     spec: dict[str, Any] = {

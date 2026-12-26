@@ -5,7 +5,6 @@ from __future__ import annotations
 import re
 import unicodedata
 import uuid
-from collections.abc import Mapping
 from typing import Annotated, Literal
 
 from fastapi import APIRouter
@@ -30,7 +29,7 @@ from app.intelligence.kpi.metrics import metric_catalog
 from app.models import KpiDefinition
 from app.schemas.domain import ClaimType
 from app.services import audit
-from app.services.kpis import MetricHistory, current_metrics, to_kpi, workspace_kpis
+from app.services.kpis import Figures, current_metrics, to_kpi, workspace_kpis
 
 router = APIRouter(prefix="/kpis", tags=["kpis"])
 
@@ -113,7 +112,7 @@ class CatalogKpiOut(ApiModel):
 
 async def kpi_scope(
     context: AppContext, db: AsyncSession, principal: Principal, project_id: uuid.UUID | None
-) -> tuple[Mapping[str, float | None], MetricHistory]:
+) -> Figures:
     """Métricas de hoy y su histórico, de un proyecto o de toda la cartera."""
     projects = (
         [await require_project(db, principal, project_id)]
@@ -157,9 +156,9 @@ async def read_catalog(principal: CurrentUser, db: Db) -> list[CatalogKpiOut]:
 async def read_values(
     principal: CurrentUser, context: Ctx, db: Db, project_id: uuid.UUID | None = None
 ) -> list[KpiOut]:
-    metrics, history = await kpi_scope(context, db, principal, project_id)
+    figures = await kpi_scope(context, db, principal, project_id)
     kpis = await workspace_kpis(db, principal.tenant.id)
-    return kpi_outputs(list(kpis.values()), metrics, history)
+    return kpi_outputs(list(kpis.values()), figures.now, figures.past, figures.same)
 
 
 def _check(formula: str) -> None:
@@ -187,8 +186,8 @@ def _definition(body: KpiIn) -> KpiDefinition:
 async def preview_kpi(body: KpiPreviewIn, principal: CurrentUser, context: Ctx, db: Db) -> KpiOut:
     """Valor e histórico de una fórmula antes de guardarla."""
     kpi = to_kpi(_definition(body.kpi))
-    metrics, history = await kpi_scope(context, db, principal, body.project_id)
-    return kpi_outputs([kpi], metrics, history)[0]
+    figures = await kpi_scope(context, db, principal, body.project_id)
+    return kpi_outputs([kpi], figures.now, figures.past, figures.same)[0]
 
 
 def _slug(name: str) -> str:

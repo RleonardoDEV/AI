@@ -41,7 +41,7 @@ from app.reports.templates import ReportTemplate
 from app.reports.topics import TOPICS, has_goals, scope_of
 from app.schemas.citations import CitationOut
 from app.services.charts import chart_source
-from app.services.kpis import MetricHistory, current_metrics
+from app.services.kpis import Figures, current_metrics
 
 
 class ReportError(InvalidError):
@@ -54,8 +54,7 @@ class Builder:
 
     box: Toolbox
     source: ChartSource
-    metrics: dict[str, float | None]
-    history: MetricHistory
+    figures: Figures
     days: int
 
     @classmethod
@@ -72,8 +71,8 @@ class Builder:
         box = Toolbox(context, principal, projects, focus=focus)
         async with context.db.sessions() as db:
             source = await chart_source(context, db, principal, [p.id for p in projects])
-            metrics, history = await current_metrics(context, db, principal.tenant, projects)
-        return cls(box, source, dict(metrics), history, days)
+            figures = await current_metrics(context, db, principal.tenant, projects)
+        return cls(box, source, figures, days)
 
     async def template(self, template: ReportTemplate) -> list[Block]:
         blocks: list[Block] = []
@@ -143,13 +142,11 @@ class Builder:
         if unknown:
             raise ReportError(f"El KPI «{unknown[0]}» no existe.")
         currencies = {p.currency for p in self.box.projects}
+        now, past, same = self.figures.now, self.figures.past, self.figures.same
         return KpisBlock(
             as_of=self.box.today,
             recipe=recipe,
-            items=[
-                KpiTile.of(kpi_value(catalog[key], self.metrics, self.history))
-                for key in recipe.keys
-            ],
+            items=[KpiTile.of(kpi_value(catalog[key], now, past, same)) for key in recipe.keys],
             currency=next(iter(currencies)) if len(currencies) == 1 else "EUR",
         )
 

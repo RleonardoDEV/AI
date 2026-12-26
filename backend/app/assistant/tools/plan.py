@@ -324,9 +324,9 @@ async def get_delay_prediction(box: Toolbox, args: ProjectArgs) -> ToolOutput:
     )
     out.findings.append(
         box.say(
-            f"La fecha más probable de fin es el {fmt.short_date(forecast.p50)} "
-            f"({_shift(forecast.delay_days_p50)}) y la prudente, el "
-            f"{fmt.short_date(forecast.p80)} ({_shift(forecast.delay_days_p80)}).",
+            f"En la mitad de los casos terminaría antes del {fmt.short_date(forecast.p50)} "
+            f"({_shift(forecast.delay_days_p50)}). La fecha prudente, que se cumple en 8 de cada "
+            f"10, es el {fmt.short_date(forecast.p80)} ({_shift(forecast.delay_days_p80)}).",
             place,
             PREDICTION,
         )

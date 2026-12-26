@@ -40,5 +40,37 @@ export const SETTINGS: Place = {
   to: "/settings",
   label: "Ajustes",
   icon: Settings,
-  words: "personas cuenta contraseña tema calendario mcp conectar",
+  words: "configuración preferencias opciones",
 };
+
+export interface Section extends Omit<Place, "icon"> {
+  /** Es de todo el espacio: solo para administración. */
+  isShared?: boolean;
+}
+
+export const SECTIONS: readonly Section[] = [
+  {
+    to: "/settings",
+    label: "Tu cuenta",
+    words: "nombre contraseña tema oscuro dispositivos sesiones",
+    end: true,
+  },
+  {
+    to: "/settings/connect",
+    label: "Conectar otras aplicaciones",
+    words: "mcp claves calendario google outlook claude cursor",
+  },
+  { to: "/settings/links", label: "Enlaces públicos", words: "compartidos informes caducidad" },
+  {
+    to: "/settings/workspace",
+    label: "Espacio",
+    words: "moneda jornada festivos laborables",
+    isShared: true,
+  },
+  { to: "/settings/people", label: "Personas", words: "invitar usuarios permisos roles", isShared: true },
+  { to: "/settings/activity", label: "Actividad", words: "auditoría registro historial", isShared: true },
+];
+
+/** Los apartados de los ajustes que puede abrir cada cual. Lo propio, primero. */
+export const sectionsFor = (isAdmin: boolean): readonly Section[] =>
+  SECTIONS.filter((section) => isAdmin || !section.isShared);

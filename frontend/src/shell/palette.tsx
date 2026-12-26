@@ -23,7 +23,7 @@ import { bestMatches } from "@/lib/format";
 import { useMe } from "@/session";
 import { StatusIcon } from "@/ui/icons";
 import { useModal } from "@/ui/modals";
-import { FOLLOW, HOME, SETTINGS } from "./places";
+import { FOLLOW, HOME, SETTINGS, sectionsFor } from "./places";
 import { askAssistant, paletteOpen } from "./ui";
 
 interface Result {
@@ -221,6 +221,13 @@ function useResults(text: string): Group[] {
         { name: "Hacer", items: actions },
       ].filter((group) => group.items.length);
     }
+    const sections: Result[] = sectionsFor(me.is_admin).map((section) => ({
+      id: `settings-${section.to}`,
+      title: `Ajustes › ${section.label}`,
+      icon: SETTINGS.icon,
+      detail: section.words ?? "",
+      run: go(section.to),
+    }));
     const matching = (all: readonly Result[]) =>
       bestMatches(all, text, (item) => `${item.title} ${item.detail ?? ""}`);
     const items: Result[] = (text.length > 1 ? (found.data ?? []) : []).map((item) => ({
@@ -232,7 +239,7 @@ function useResults(text: string): Group[] {
     }));
     return [
       { name: "Encontrado", items },
-      { name: "Ir a", items: matching(places).map(({ detail: _, ...place }) => place) },
+      { name: "Ir a", items: matching([...places, ...sections]).map(({ detail: _, ...place }) => place) },
       { name: "Hacer", items: matching(actions) },
       {
         name: "Copiloto",
@@ -241,5 +248,5 @@ function useResults(text: string): Group[] {
         ],
       },
     ].filter((group) => group.items.length);
-  }, [text, found.data, portfolio.data, me.can_write, navigate]);
+  }, [text, found.data, portfolio.data, me.can_write, me.is_admin, navigate]);
 }

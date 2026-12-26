@@ -324,6 +324,10 @@ interface Tools {
   onRemove: () => void;
 }
 
+/** Lo que ocupará una cifra: donde es estrecha, su línea cae debajo. Así nada salta al llegar. */
+const figureHeight = (place: Place): string =>
+  cx("@min-[46rem]:min-h-30 min-h-45", place.large === 1 && "@5xl:min-h-45");
+
 function Tile({
   widget,
   place,
@@ -352,7 +356,11 @@ function Tile({
         SMALL[place.small],
         MEDIUM[place.medium],
         LARGE[place.large],
-        type === "stat" ? "min-h-45" : widget.kind === "text" || type === "share" ? "min-h-0" : "min-h-86",
+        type === "stat"
+          ? figureHeight(place)
+          : widget.kind === "text" || type === "share"
+            ? "min-h-0"
+            : "min-h-86",
         tools && "border-line-2 border-dashed",
         isDragged && "rounded-md bg-accent-soft outline-2 outline-accent outline-offset-6",
       )}

@@ -8,6 +8,7 @@ from app.intelligence.analysis import analyze
 from app.intelligence.kpi.catalog import build_kpi, builtin_kpis, kpi_value
 from app.intelligence.kpi.evm import EvmResult, planned_curve
 from app.intelligence.kpi.formula import FormulaError, evaluate, parse_formula
+from app.intelligence.kpi.history import comparable_weeks
 from app.intelligence.kpi.metrics import aggregate_metrics, metric_catalog
 from app.schemas.domain import (
     BudgetRow,
@@ -364,6 +365,34 @@ class TestCatalog:
         assert result.previous == 400
         assert result.is_improving is True
         assert [v for _, v in result.series] == [400, 400, 300]
+
+    def test_the_change_only_counts_the_projects_that_were_there(self) -> None:
+        cost = builtin_kpis()["blocked"]
+        past = [("2026-W51", {"tasks_blocked": 3.0})]
+        result = kpi_value(cost, {"tasks_blocked": 9.0}, past, same={"tasks_blocked": 2.0})
+        assert (result.value, result.previous, result.delta) == (9, 3, -1)
+        assert result.is_improving is True
+
+
+@pytest.mark.parametrize(
+    ("counts", "whole"),
+    [
+        # El arranque de una cartera, proyecto a proyecto.
+        ([1, 1, 4, 5, 6, 6, 6, 6, 7, 7], "...xxxxxxx"),
+        # El día que se crean siete de golpe, y un mes después.
+        ([7, 7, 7, 7, 7, 7, 14], "xxxxxxx"),
+        ([7, 7, 7, 7, 7, 14, 14, 14, 14], "xxxxxxxxx"),
+        # Cuando ya son lo habitual, lo de antes no se compara con lo de ahora.
+        ([7, 7, 14, 14, 14, 14], "..xxxx"),
+        # Una semana después del primero se crea el segundo.
+        ([1, 2], "xx"),
+        # Una foto que se quedó a medias, y una semana sin ninguna.
+        ([7, 7, 2, 7, 0, 7], "xx.x.x"),
+        ([], ""),
+    ],
+)
+def test_weeks_are_compared_with_what_is_usual(counts: list[int], whole: str) -> None:
+    assert "".join("x" if w else "." for w in comparable_weeks(counts)) == whole
 
 
 def test_as_of_is_part_of_the_project() -> None:

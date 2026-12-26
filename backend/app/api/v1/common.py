@@ -137,8 +137,9 @@ def kpi_outputs(
     kpis: Sequence[Kpi],
     metrics: Mapping[str, float | None],
     history: Sequence[tuple[str, Mapping[str, float | None]]] = (),
+    same: Mapping[str, float | None] | None = None,
 ) -> list[KpiOut]:
-    return [KpiOut.of(kpi_value(k, metrics, history), metrics) for k in kpis]
+    return [KpiOut.of(kpi_value(k, metrics, history, same), metrics) for k in kpis]
 
 
 class AlertOut(ApiModel):

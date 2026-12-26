@@ -1,5 +1,6 @@
 import { Outlet } from "react-router";
 import { useMe } from "@/session";
+import { sectionsFor } from "@/shell/places";
 import { PageHeader } from "@/ui/page";
 import { TabLinks } from "@/ui/tabs";
 
@@ -9,21 +10,7 @@ export function Component() {
   return (
     <>
       <PageHeader title="Ajustes">
-        <TabLinks
-          label="Apartados de los ajustes"
-          items={[
-            { to: "/settings", label: "Tu cuenta", end: true },
-            { to: "/settings/connect", label: "Conectar otras aplicaciones" },
-            { to: "/settings/links", label: "Enlaces públicos" },
-            ...(is_admin
-              ? [
-                  { to: "/settings/workspace", label: "Espacio" },
-                  { to: "/settings/people", label: "Personas" },
-                  { to: "/settings/activity", label: "Actividad" },
-                ]
-              : []),
-          ]}
-        />
+        <TabLinks label="Apartados de los ajustes" items={sectionsFor(is_admin)} />
       </PageHeader>
       <Outlet />
     </>

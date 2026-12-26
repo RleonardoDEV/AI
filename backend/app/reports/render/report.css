@@ -64,8 +64,11 @@ sup a:hover { text-decoration: underline }
 .kpis dd { margin: 0 }
 .kpis .value {
   display: flex; align-items: center; gap: 0.45rem;
-  font-family: "Archivo Display", Archivo, sans-serif; font-size: 1.6rem; line-height: 1.35
+  font-family: "Archivo Display", Archivo, sans-serif; font-size: 1.6rem; line-height: 1.35;
+  white-space: nowrap
 }
+/* La misma altura de línea que las demás: 2.16rem. */
+.kpis .long { font-size: 1.2rem; line-height: 1.8 }
 .kpis .change {
   display: flex;
   align-items: center;

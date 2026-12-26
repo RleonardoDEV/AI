@@ -11,7 +11,6 @@ import {
   longDate,
   nearDate,
   number,
-  plural,
   quantity,
   relativeDay,
   weekday,
@@ -440,7 +439,7 @@ function Milestones({ data }: { data: PortfolioOut }) {
           </li>
         ))}
       </ul>
-      {!next.length && <p className="py-3 text-ink-2">{plural(0, "hito")} por delante.</p>}
+      {!next.length && <p className="py-3 text-ink-2">No hay hitos por delante.</p>}
     </Section>
   );
 }

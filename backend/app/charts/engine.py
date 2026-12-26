@@ -39,12 +39,15 @@ from app.charts.spec import (
 )
 from app.intelligence.kpi.catalog import Kpi
 from app.intelligence.kpi.formula import evaluate
+from app.intelligence.kpi.history import comparable_weeks
 from app.intelligence.kpi.metrics import aggregate_metrics
 from app.schemas.domain import ClaimType
 
 MAX_SERIES = 8
 # Unidades que no se suman: solo tiene sentido su media.
 _RATES = ("pct", "chance", "ratio")
+# Lo previsto, lo hecho y lo gastado llevan el mismo color en todos los gráficos.
+_OWN_SLOT = {"planned_amount": 0, "bac": 0, "pv": 0, "ev": 1, "actual_amount": 2, "ac": 2}
 # Filas de un mapa de calor.
 _MAX_ROWS = 24
 _MAX_BUCKETS = 60
@@ -389,6 +392,10 @@ def _group(field: FieldDef, grain: Grain | None, rows: Sequence[Row]) -> _Groupi
     return result
 
 
+def _projects_in(rows: Iterable[Row]) -> set[str]:
+    return {r["project"] for r in rows}
+
+
 def _fill_time(grouping: _Grouping) -> list[_Value]:
     """Tramos consecutivos: una semana sin datos se ve como hueco, no se omite."""
     if not grouping.values or grouping.grain is None:
@@ -402,6 +409,16 @@ def _fill_time(grouping: _Grouping) -> list[_Value]:
         result.append(value)
         cursor = _following(cursor, grouping.grain)
     return result[-_MAX_BUCKETS:]
+
+
+def _measure_slots(metrics: Sequence[_Metric]) -> list[int]:
+    """El color de cada medida. Las que no tienen uno propio usan los que quedan libres."""
+    if len(metrics) == 1:
+        return [0]
+    own = [_OWN_SLOT.get(m.key.partition(".")[0]) for m in metrics]
+    kept = [None if slot in own[:i] else slot for i, slot in enumerate(own)]
+    free = iter([i for i in range(2 * len(metrics)) if i not in kept])
+    return [next(free) if slot is None else slot for slot in kept]
 
 
 def _slots(domain: Sequence[str], shown: Collection[str]) -> dict[str, int]:
@@ -515,14 +532,7 @@ class _Runner:
         if grouping.is_time:
             values = _fill_time(grouping)
             if self.dataset.key == "history" and not self._is_split_by_project():
-                # Una semana con la mitad de los proyectos dibujaría una caída
-                # que no existió.
-                needed = 0.8 * len({r["project"] for r in self.rows})
-                values = [
-                    v
-                    for v in values
-                    if len({r["project"] for r in grouping.rows.get(v.key, ())}) >= needed
-                ]
+                return self._comparable(grouping, values)
             return values
         values = list(grouping.values.values())
         if self.spec.type is ChartType.HEATMAP and grouping.field.is_level:
@@ -543,6 +553,17 @@ class _Runner:
             return (total is None, sign * (total or 0), value.label.casefold())
 
         return sorted(values, key=rank)
+
+    def _comparable(self, grouping: _Grouping, values: Sequence[_Value]) -> list[_Value]:
+        counts = [len(_projects_in(grouping.rows.get(v.key, ()))) for v in values]
+        whole = comparable_weeks(counts)
+        kept = [(v, n) for v, n, is_whole in zip(values, counts, whole, strict=True) if is_whole]
+        if kept and kept[0][1] != kept[-1][1] and self.spec.type is not ChartType.STAT:
+            first, last = kept[0][1], kept[-1][1]
+            self.notes.append(
+                f"No siempre son los mismos proyectos: {first} al principio y {last} al final."
+            )
+        return [value for value, _ in kept]
 
     def _limit(self) -> int:
         limit = self.spec.limit or _DEFAULT_LIMIT.get(self.spec.type, _MAX_BUCKETS)
@@ -674,10 +695,10 @@ class _Runner:
                 Series(
                     key=m.key,
                     label=m.label,
-                    slot=i,
+                    slot=slot,
                     values=self._row_values(m, [x.rows.get(v.key, []) for v in values]),
                 )
-                for i, m in enumerate(self.metrics)
+                for m, slot in zip(self.metrics, _measure_slots(self.metrics), strict=True)
             ]
         )
         single = len(series) == 1 and spec.series is None
@@ -840,14 +861,19 @@ class _Runner:
             if v.key in weeks.rows
         ]
         value = trend[-1].value if trend else None
-        previous = next((p.value for p in reversed(trend[:-1]) if p.value is not None), None)
+        last = next((i for i in range(len(trend) - 2, -1, -1) if trend[i].value is not None), None)
+        previous = trend[last].value if last is not None else None
+        same = value
+        if last is not None:
+            # Solo los que ya estaban: crear un proyecto no es que los demás vayan a peor.
+            before, today = (weeks.rows[v.key] for v in (values[last], values[-1]))
+            known = _projects_in(before)
+            same = self._compute(metric, [r for r in today if r["project"] in known])
         kpi = metric.kpi
         stat = Stat(
             value=value,
             previous=previous,
-            delta=(
-                round(value - previous, 4) if value is not None and previous is not None else None
-            ),
+            delta=round(same - previous, 4) if same is not None and previous is not None else None,
             direction=kpi.direction if kpi else None,
             status=kpi.status(value) if kpi else None,
             trend=trend,

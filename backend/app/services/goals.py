@@ -29,7 +29,7 @@ from app.models import AppUser, Goal, NoticeKind, Project, Tenant, utcnow
 from app.schemas.goals import CheckIn, GoalIn, GoalPatch, ResultIn, check_period
 from app.services import audit
 from app.services.inbox import Notice, notify
-from app.services.kpis import MetricHistory, current_metrics, workspace_kpis
+from app.services.kpis import Figures, current_metrics, workspace_kpis
 from app.services.workspace import WorkspaceSettings
 
 MAX_GOALS = 200
@@ -138,15 +138,15 @@ class _Metrics:
 
     def __init__(self, context: AppContext, db: AsyncSession, tenant: Tenant) -> None:
         self._context, self._db, self._tenant = context, db, tenant
-        self._known: dict[tuple[uuid.UUID, ...], tuple[Any, MetricHistory]] = {}
+        self._known: dict[tuple[uuid.UUID, ...], Figures] = {}
 
-    async def of(self, projects: Sequence[Project]) -> tuple[Any, MetricHistory]:
+    async def of(self, projects: Sequence[Project]) -> Figures:
         key = tuple(p.id for p in projects)
         if key not in self._known:
             self._known[key] = (
                 await current_metrics(self._context, self._db, self._tenant, projects)
                 if projects
-                else ({}, [])
+                else Figures({}, [], {})
             )
         return self._known[key]
 
@@ -163,12 +163,12 @@ async def view_goals(
     source, views = _Metrics(context, db, tenant), []
     for goal in goals:
         projects = await _projects_of(db, tenant, goal)
-        metrics, history = await source.of(projects)
+        figures = await source.of(projects)
         standing = assess(
             read_results(goal),
             kpis,
-            metrics,
-            history,
+            figures.now,
+            figures.past,
             starts_on=goal.starts_on,
             ends_on=goal.ends_on,
             today=context.today(),
@@ -246,7 +246,7 @@ async def _build(
     kpis = await workspace_kpis(db, principal.tenant.id)
     before = {r.id: r for r in read_results(goal)}
     projects = await _projects_of(db, principal.tenant, goal)
-    metrics, history = await _Metrics(context, db, principal.tenant).of(projects)
+    figures = await _Metrics(context, db, principal.tenant).of(projects)
 
     def begin(kpi: Kpi, old: KeyResult | None) -> float | None:
         if old is not None and keep_start:
@@ -254,7 +254,7 @@ async def _build(
         if goal.starts_on > context.today():
             # Se sabrá el día que empiece: hasta entonces puede cambiar.
             return None
-        return value_at_start(kpi, metrics, history, goal.starts_on)
+        return value_at_start(kpi, figures.now, figures.past, goal.starts_on)
 
     write_results(goal, [_result(r, before.get(r.id or ""), kpis, begin) for r in results])
 

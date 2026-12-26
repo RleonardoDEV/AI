@@ -94,6 +94,23 @@ async def test_history_is_complete_and_trends_work(demo: Api) -> None:
     assert values[-1] > values[0] + 20
 
 
+async def test_new_projects_leave_the_history_of_the_portfolio_alone(demo: Api) -> None:
+    async def measured() -> dict[str, Any]:
+        return {k["key"]: k for k in await demo.get("/kpis/values")}
+
+    trend = "¿Cómo ha evolucionado el coste final de la cartera?"
+    before = await measured()
+    for number in range(8):
+        await demo.project(f"Nuevo {number}")
+    after = await measured()
+    assert len(before["eac"]["series"]) > 8
+    for key in ("eac", "progress", "blocked", "allocation"):
+        assert after[key]["series"][:-1] == before[key]["series"][:-1]
+        assert after[key]["delta"] == before[key]["delta"]
+    answer = await demo.post("/assistant/ask", {"question": trend})
+    assert "y ahora 15." in answer.text
+
+
 async def test_every_visit_gets_its_own_copy(anon: Api) -> None:
     first, second = await visit(anon), await visit(anon)
     [project, *_] = await first.get("/projects")
