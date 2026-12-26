@@ -2,6 +2,17 @@
 
 > Fase 0. Ningún apartado de este documento asume APIs, permisos o capacidades que no estén
 > verificados contra documentación oficial. Lo no verificado está marcado como `[VERIFICAR]`.
+>
+> **Cómo leerlo hoy.** Es el análisis de partida, de antes de escribir código, y se conserva como se
+> escribió.
+>
+> - P4 (Excel sin orden), P5 (fotos semanales), P8 (escenarios) y P12 (registro de proyectos) se
+>   resolvieron como aquí se propone. P6 espera a que haya con qué aprender.
+> - P1, P2, P3, P7, P9, P10 y P11 son de leer Microsoft 365, y la aplicación todavía no lo hace: los
+>   ficheros se suben, se busca por palabras y no con un índice vectorial, y el permiso se da por
+>   proyecto. Volverán a contar el día que se conecte.
+> - Lo que hay construido está en [docs/02](02-ARQUITECTURA.md) y [docs/04](04-SEGURIDAD-Y-PERMISOS.md);
+>   lo que falta, en [docs/06](06-MVP-Y-ROADMAP.md).
 
 ---
 

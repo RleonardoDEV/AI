@@ -3,6 +3,19 @@
 Solo está aquí lo que **realmente cambia el trabajo**. Todo lo demás lo resuelvo con
 decisiones razonables por defecto y lo documento.
 
+> **Cómo está hoy.** Los apartados A, B, C y E se conservan como se escribieron, antes de empezar.
+>
+> | Pregunta | Situación |
+> | --- | --- |
+> | A1 · Qué Copilot · A4 · Qué permisos · B2 · Qué sitio | **Abiertas.** Solo hacen falta para leer SharePoint |
+> | A2 · Dónde corre | Cerrada: en un portátil o en cualquier servidor con Docker |
+> | A3 · Proveedor de IA | **Abierta, y ya no bloquea.** Funciona sin ninguno; admite Anthropic, OpenAI, Azure OpenAI y los compatibles |
+> | B1 · Vuestros Excel | **Abierta.** Se importan con el contrato de §G; con un fichero real se añadirían los nombres que falten |
+> | B3 · Cuántos proyectos | Cerrada: los que se quieran |
+> | C1 · Proyectos cerrados | **Abierta.** Decide cuándo se puede pasar de simular a aprender (docs/05 §3) |
+> | C2 · Qué es «retraso» | **Por confirmar.** De fábrica, pasarse más de cinco días laborables. Se cambia en Ajustes › Espacio |
+> | C3 · Umbrales de salud | **Por confirmar.** Los de fábrica están en `backend/app/intelligence/health/rules.yaml` |
+
 ---
 
 ## A · Bloqueantes (necesarias antes de escribir código)
@@ -114,19 +127,19 @@ documentados y ajustables, y los calibramos con tu juicio durante las primeras s
 
 ## D · Decisiones que tomo yo salvo que digas lo contrario
 
-Para no bloquear el arranque, asumo estas por defecto:
+Para no bloquear el arranque, asumo estas por defecto. Son las vigentes:
 
-| Decisión | Por defecto | Cámbialo si… |
+| Decisión | Por defecto | Dónde se cambia |
 | --- | --- | --- |
-| Idioma de la interfaz | Español, con términos técnicos en inglés (`Health`, `Early Warning`) | Prefieres todo en inglés |
-| Idioma de la documentación técnica | Español | El equipo o IT trabajan en inglés |
-| Idioma de las respuestas del asistente | El mismo de la pregunta | — |
-| Nombre del repositorio y del paquete | `ai-project-manager-assistant` | — |
-| Tamaño de chunk | 800–1000 tokens, 15 % de solape | — |
-| Embeddings | `text-embedding-3-large` reducido a 1536 dimensiones | Prefieres 3072 (mejor calidad, más almacenamiento) |
-| Periodicidad del snapshot | Semanal, lunes | — |
-| Retención de chunks | 180 días | La política corporativa diga otra cosa |
-| Zona horaria y calendario laboral | Europa/Madrid, lunes a viernes | El equipo esté en otra zona o haya festivos que respetar |
+| Nombre de la aplicación | Atalaya, provisional | [SETUP §10](SETUP.md#10--desarrollar) dice en qué ficheros está |
+| Idioma de la interfaz y de la documentación | Español | — |
+| Idioma de las respuestas del asistente | Español | — |
+| Búsqueda en documentos | Por palabras, sin embeddings (ADR-014) | — |
+| Periodicidad de la foto del proyecto | Semanal: se actualiza durante la semana y queda cerrada al acabar | — |
+| Retención del texto de los documentos | 180 días | `CHUNK_RETENTION_DAYS` |
+| Zona horaria | Europa/Madrid | `TIMEZONE` |
+| Calendario laboral | Lunes a viernes, sin festivos | Los festivos, en Ajustes › Espacio |
+| Moneda | Euro | Ajustes › Espacio, y en cada proyecto |
 
 ---
 
@@ -176,61 +189,91 @@ App Registration. Todo lo demás se puede construir ya.
 Formato que el sistema espera por defecto. Los ficheros reales se adaptan **modificando el YAML
 de mapeo**, nunca el código: `backend/app/ingestion/excel/mappings/*.yaml`.
 
-### `Project Plan.xlsx` · hoja `Tasks`
+Puede venir todo en un libro, con una hoja por tema, o en un fichero para cada cosa. Las hojas y
+las columnas se reconocen en inglés y en español, sin distinguir mayúsculas ni acentos, y la
+cabecera se busca en las treinta primeras filas. Hay una plantilla vacía en **Importar de Excel ›
+Descargar la plantilla**, y «Descargar en Excel» da un libro con este mismo formato. Ese libro trae
+además la hoja `Registro`, con incidencias, decisiones y cambios, que no se vuelve a importar.
 
-| Columna | Tipo | Obligatoria | Notas |
+| Tema | Nombres de hoja que se reconocen |
+| --- | --- |
+| Plan | `Tasks`, `Task List`, `Plan`, `Project Plan`, `Tareas`, `Planificación` |
+| Riesgos | `Risks`, `Risk Register`, `Riesgos`, `Registro de Riesgos` |
+| Equipo | `Resources`, `Team`, `Allocation`, `Recursos`, `Equipo` |
+| Presupuesto | `Budget`, `Costs`, `Financials`, `Presupuesto`, `Costes` |
+
+### `Project Plan.xlsx` · hoja `Tasks` o `Tareas`
+
+| Columna | En español | Tipo | Obligatoria | Notas |
+| --- | --- | --- | --- | --- |
+| `Task ID` | `Id Tarea`, `ID` | texto | Sí | Único dentro del proyecto |
+| `Task` | `Tarea` | texto | Sí | Descripción |
+| `Phase` | `Fase` | texto | No | Agrupa el plan |
+| `Owner` | `Responsable` | texto | No | |
+| `Status` | `Estado` | estado | Sí | Ver tabla de estados |
+| `Priority` | `Prioridad` | nivel | No | |
+| `Progress` | `Avance (%)` | número 0–100 | No | |
+| `Planned Start` | `Inicio Planificado` | fecha | No | |
+| `Planned End` | `Fin Planificado` | fecha | Sí | Base del cálculo de retraso |
+| `Actual Start` | `Inicio Real` | fecha | No | |
+| `Actual End` | `Fin Real` | fecha | No | Vacío = no terminada |
+| `Estimated Hours` | `Horas Estimadas` | número | No | |
+| `Actual Hours` | `Horas Reales` | número | No | |
+| `Milestone` | `Hito` | sí/no | No | |
+| `Depends On` | `Depende De` | texto | No | `Task ID` separados por coma |
+| `Critical` | `Crítica` | sí/no | No | |
+| `Blocked Since` | `Bloqueada Desde` | fecha | No | |
+| `Blocked Reason` | `Motivo del Bloqueo` | texto | No | |
+
+### `Risks.xlsx` · hoja `Risks` o `Riesgos`
+
+| Columna | En español | Tipo | Obligatoria |
 | --- | --- | --- | --- |
-| `Task ID` | texto | Sí | Único dentro del proyecto |
-| `Task` | texto | Sí | Descripción |
-| `Owner` | texto | No | Responsable |
-| `Planned Start` | fecha | No | |
-| `Planned End` | fecha | Sí | Base del cálculo de retraso |
-| `Actual Start` | fecha | No | |
-| `Actual End` | fecha | No | Vacío = no terminada |
-| `Status` | enum | Sí | Ver tabla de estados |
-| `Estimated Hours` | número | No | |
-| `Actual Hours` | número | No | |
-| `Milestone` | sí/no | No | Marca hito |
-| `Depends On` | texto | No | `Task ID` separados por coma |
-| `Critical` | sí/no | No | Ruta crítica |
+| `Risk ID` · `Description` · `Status` | `Id Riesgo` · `Descripción` · `Estado` | texto / texto / estado | Sí |
+| `Category` · `Owner` · `Mitigation` | `Categoría` · `Responsable` · `Mitigación` | texto | No |
+| `Probability` · `Impact` | `Probabilidad` · `Impacto` | nivel | No |
+| `Identified On` · `Due Date` | `Fecha Identificación` · `Fecha Límite` | fecha | No |
 
-### `Risks.xlsx` · hoja `Risks`
+### `Resources.xlsx` · hoja `Resources` o `Equipo`
 
-| Columna | Tipo | Obligatoria |
-| --- | --- | --- |
-| `Risk ID` · `Description` · `Status` | texto / texto / enum | Sí |
-| `Category` · `Owner` · `Mitigation` | texto | No |
-| `Probability` · `Impact` | enum `Low/Medium/High` | No |
-| `Identified On` · `Due Date` | fecha | No |
+| Columna | En español | Tipo | Obligatoria |
+| --- | --- | --- | --- |
+| `Resource` · `Role` | `Nombre` · `Rol` | texto | La primera, sí |
+| `Allocation %` | `Dedicación` | número 0–100 | No |
+| `Available From` · `Available To` | `Disponible Desde` · `Disponible Hasta` | fecha | No |
+| `Absence Days` | `Días Ausencia` | número | No |
+| `Key Resource` | `Recurso Clave` | sí/no | No |
 
-### `Resources.xlsx` · hoja `Resources`
+### `Budget.xlsx` · hoja `Budget` o `Presupuesto`
 
-| Columna | Tipo | Obligatoria |
-| --- | --- | --- |
-| `Resource` · `Role` | texto | `Resource` sí |
-| `Allocation %` | número 0–100 | No |
-| `Available From` · `Available To` | fecha | No |
-| `Absence Days` | número | No |
-| `Key Resource` | sí/no | No |
-
-### `Budget.xlsx` · hoja `Budget`
-
-| Columna | Tipo | Obligatoria |
-| --- | --- | --- |
-| `Item` | texto | Sí |
-| `Category` · `Currency` · `Period` | texto | No |
-| `Planned Amount` · `Actual Amount` | número | No |
-| `Planned Hours` · `Actual Hours` | número | No |
+| Columna | En español | Tipo | Obligatoria |
+| --- | --- | --- | --- |
+| `Item` | `Concepto` | texto | Sí |
+| `Category` · `Currency` · `Period` | `Categoría` · `Moneda` · `Periodo` | texto | No |
+| `Planned Amount` · `Actual Amount` | `Importe Planificado` · `Importe Real` | número | No |
+| `Planned Hours` · `Actual Hours` | `Horas Planificadas` · `Horas Reales` | número | No |
 
 ### Estados canónicos y sinónimos aceptados
 
 | Canónico | Sinónimos reconocidos (sin distinguir mayúsculas) |
 | --- | --- |
-| `NOT_STARTED` | `not started`, `pending`, `to do`, `todo`, `new`, `pendiente`, `no iniciada`, `sin empezar` |
-| `IN_PROGRESS` | `in progress`, `wip`, `ongoing`, `started`, `en curso`, `en progreso`, `iniciada` |
+| `NOT_STARTED` | `not started`, `pending`, `to do`, `todo`, `new`, `open`, `pendiente`, `no iniciada`, `no iniciado`, `sin empezar` |
+| `IN_PROGRESS` | `in progress`, `wip`, `ongoing`, `started`, `active`, `en curso`, `en progreso`, `iniciada` |
 | `BLOCKED` | `blocked`, `on hold`, `waiting`, `impediment`, `bloqueada`, `bloqueado`, `en espera` |
-| `DONE` | `done`, `completed`, `complete`, `closed`, `finished`, `completada`, `cerrada`, `finalizada` |
+| `DONE` | `done`, `completed`, `complete`, `closed`, `finished`, `completada`, `completado`, `cerrada`, `finalizada`, `terminada` |
 | `CANCELLED` | `cancelled`, `canceled`, `dropped`, `descartada`, `cancelada` |
+
+En los riesgos:
+
+| Canónico | Sinónimos reconocidos |
+| --- | --- |
+| `OPEN` | `open`, `new`, `identified`, `abierto`, `abierta` |
+| `MITIGATING` | `mitigating`, `in progress`, `monitoring`, `mitigando`, `en mitigación` |
+| `CLOSED` | `closed`, `resolved`, `cerrado`, `cerrada` |
+| `ACCEPTED` | `accepted`, `aceptado`, `aceptada` |
+
+Los niveles (prioridad, probabilidad, impacto) se escriben `Low/Medium/High`, `baja/media/alta` o
+`1/2/3`; y sí o no, `yes/no`, `sí/no`, `1/0` o una `x`.
 
 Un valor no reconocido **no se convierte en `NOT_STARTED`**: la fila va a cuarentena con el
 motivo `unknown_status`, y aparece en el informe de calidad de datos.
@@ -238,5 +281,6 @@ motivo `unknown_status`, y aparece en el informe de calidad de datos.
 ### Fechas
 
 Se aceptan, en este orden: fecha nativa de Excel, número de serie de Excel, `dd/mm/aaaa`,
-`d/m/aaaa`, `aaaa-mm-dd`, `dd-mm-aaaa`, `dd.mm.aaaa`. Cualquier otro formato manda la fila a
-cuarentena con el motivo `unparseable_date`, **nunca se adivina**.
+`dd/mm/aa`, `aaaa-mm-dd`, `dd-mm-aaaa`, `dd.mm.aaaa` y `aaaa/mm/dd`, con o sin ceros delante.
+Cualquier otro formato manda la fila a cuarentena con el motivo `unparseable_date`, **nunca se
+adivina**.

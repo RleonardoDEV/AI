@@ -36,7 +36,7 @@ export function Component() {
                 isLine
                 isRequired
                 maxLength={160}
-                className="leading-[1.15]!"
+                className="wide -mx-2 leading-[1.15]!"
                 onSave={(title) => rename.mutate(title ?? talk.title)}
               />
             ) : (

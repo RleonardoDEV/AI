@@ -1,51 +1,43 @@
 # 02 — Arquitectura
 
+Cómo está hecha la aplicación. Describe lo construido; lo previsto y sin hacer se dice en cada
+sitio y está reunido en [docs/06](06-MVP-Y-ROADMAP.md).
+
 ---
 
 ## 1. Vista general
 
 ```
-┌──────────────────────────────────────────────────────────────────────────────┐
-│  NAVEGADOR                                                                   │
-│  Next.js + MSAL.js (Authorization Code + PKCE)                               │
-│  Dashboard · Chat · Detalle de proyecto · What-If                            │
-└───────────────────────────────┬──────────────────────────────────────────────┘
-                                │ 1. login  ┌─────────────────────────────────┐
-                                ├──────────►│  MICROSOFT ENTRA ID             │
-                                │           │  App SPA + App API (2 registros)│
-                                │◄──────────┤  access_token (scope: api://…)  │
-                                │           └─────────────────────────────────┘
-                                │ 2. Bearer token
-┌───────────────────────────────▼──────────────────────────────────────────────┐
-│  BACKEND — FastAPI (Python 3.12)                                             │
-│                                                                              │
-│  ┌────────────────────────────────────────────────────────────────────────┐  │
-│  │  CAPA 0 · SEGURIDAD  (todo pasa por aquí, sin excepción)                │  │
-│  │  · Validación JWT (firma, aud, iss, exp, scp)                           │  │
-│  │  · UserPrincipal (oid, tid, upn)                                        │  │
-│  │  · Authorization: ¿este usuario puede ver este project_id?              │  │
-│  │  · Audit log de toda consulta y de todo documento devuelto              │  │
-│  └────────────────────────────────────────────────────────────────────────┘  │
-│           │                          │                        │              │
-│  ┌────────▼────────┐   ┌─────────────▼──────────┐   ┌─────────▼───────────┐  │
-│  │ INGESTA         │   │ INTELIGENCIA           │   │ API REST            │  │
-│  │ · delta sync    │   │ · Health engine (reglas)│   │ /projects           │  │
-│  │ · descarga      │   │ · Early Warning (series)│   │ /health             │  │
-│  │ · parseo Excel  │   │ · Predictor (baseline→ML)│  │ /prediction         │  │
-│  │ · parseo docs   │   │ · What-If (simulación)  │   │ /warnings           │  │
-│  │ · validación    │   │ · RAG orchestrator      │   │ /ask                │  │
-│  │ · chunk+embed   │   │ · Evidence Ledger       │   │ /ingest             │  │
-│  └────────┬────────┘   └─────────────┬──────────┘   └─────────────────────┘  │
-└───────────┼──────────────────────────┼───────────────────────────────────────┘
-            │ OBO token                │
-┌───────────▼────────────┐   ┌─────────▼──────────────┐   ┌───────────────────┐
-│  MICROSOFT GRAPH       │   │  PostgreSQL + pgvector │   │  LLM (OpenAI /    │
-│  /sites /drives /items │   │  · datos de proyecto   │   │  Azure OpenAI)    │
-│  /copilot/retrieval    │   │  · snapshots           │   │  Responses API    │
-│  (si hay licencia)     │   │  · chunks + embeddings │   │  Structured Output│
-└────────────────────────┘   │  · evidencias, audit   │   └───────────────────┘
-                             └────────────────────────┘
+┌─────────────────────────────────────────────────────────────────────────────┐
+│  CLIENTE · React y TypeScript, la misma interfaz en todas partes            │
+│  navegador · instalada desde el navegador · escritorio y móvil (Tauri 2)    │
+│  copia de lectura en el dispositivo · gráficos en SVG                       │
+└──────────────┬──────────────────────────────────────────▲───────────────────┘
+               │ /api/v1, JSON                            │ avisos en directo
+┌──────────────▼──────────────────────────────────────────┴───────────────────┐
+│  SERVIDOR · FastAPI, un solo proceso que también sirve la interfaz          │
+│                                                                             │
+│  SEGURIDAD   sesión ► persona ► proyectos que puede ver. Sin excepciones    │
+│  ·········································································  │
+│  API         recibe, comprueba el permiso y delega                          │
+│  SERVICIOS   leen y escriben; cada cambio queda en la auditoría y avisa     │
+│  MOTORES     calendario · salud · KPI · previsión · alertas · escenarios    │
+│              sin base de datos ni red: mismos datos, mismo resultado        │
+│  COPILOTO    herramientas que solo leen o proponen · motor incluido o       │
+│              modelo de lenguaje · comprobación de cada frase                │
+│  SALIDAS     gráficos · informes en PDF, PowerPoint, Word, Excel, HTML      │
+│  SOLO        foto semanal, alertas, rutinas y borrado de lo que caduca      │
+└───────┬───────────────────────┬───────────────────────────┬─────────────────┘
+        │                       │ si se configura           │ si se configura
+┌───────▼───────────┐  ┌────────▼───────────────┐  ┌────────▼────────────────┐
+│ SQLite o          │  │ Proveedor de IA        │  │ Microsoft Entra ID      │
+│ PostgreSQL        │  │ Anthropic · OpenAI ·   │  │ quién es la persona,    │
+│                   │  │ Azure OpenAI · propio  │  │ nada más                │
+└───────────────────┘  └────────────────────────┘  └─────────────────────────┘
 ```
+
+Hay tres puertas más, cada una con su propia llave y solo para leer: `/mcp` para asistentes de IA
+de otros programas, `/api/v1/calendar/….ics` para calendarios y `/s/…` para informes compartidos.
 
 ---
 
@@ -54,256 +46,275 @@
 ### 2.1 · La autorización ocurre antes del LLM, siempre
 
 ```
-Petición ──► Validar JWT ──► Resolver proyectos autorizados ──► Filtrar ──► Recuperar ──► LLM
-                                        ▲
-                            aquí termina la seguridad;
-                            el LLM ya solo ve datos permitidos
+Petición ──► Sesión ──► Proyectos que puede ver ──► Leer ──► Calcular ──► LLM
+                                 ▲
+                     aquí termina la seguridad;
+                     el LLM ya solo ve datos permitidos
 ```
 
-El modelo **nunca** recibe un identificador de proyecto que no haya sido validado, y **nunca**
-tiene una herramienta capaz de ampliar su propio alcance. Aunque alucine un `project_id`,
-la herramienta lo rechaza con 403 antes de tocar la base de datos.
+El modelo **nunca** recibe un proyecto que la persona no pueda ver, y **nunca** tiene una
+herramienta capaz de ampliar su propio alcance. Si inventa un código de proyecto, la herramienta
+contesta lo mismo que si no existiera.
+
+Todo acceso pasa por dos funciones, `choose_projects` y `require_project`
+(`app/authz/projects.py`). «No existe» y «no es tuyo» dan el mismo error, para no revelar cuál de
+las dos cosas pasa.
 
 ### 2.2 · Herramientas tipadas y con alcance fijado (tool calling)
 
-El LLM no consulta la base de datos ni escribe SQL. Dispone de un catálogo cerrado de
-funciones, todas con el `user` inyectado por el backend (no por el modelo):
+El LLM no consulta la base de datos ni escribe SQL. Dispone de un catálogo cerrado de funciones,
+todas con la persona inyectada por el servidor (no por el modelo):
 
 | Herramienta | Devuelve | Tipo de dato |
 | --- | --- | --- |
-| `get_portfolio` | Estado de todos los proyectos visibles | `FACT` |
-| `get_project_health` | Health por dimensión + razones | `FACT` |
-| `get_attention` | Lo más urgente, con el siguiente paso | `FACT`, `RECOMMENDATION` |
-| `list_early_warnings` | Señales tempranas activas | `FACT` |
+| `get_portfolio` | Estado de todos los proyectos visibles | `FACT`, `PREDICTION` |
+| `get_project_health` | Salud por dimensión y sus razones | `FACT` |
+| `get_attention` | Lo más urgente, con el siguiente paso | `FACT`, `PREDICTION`, `RECOMMENDATION` |
+| `list_early_warnings` | Alertas activas | `FACT` |
 | `get_recent_changes` | Qué se ha movido en los últimos días | `FACT` |
 | `list_tasks`, `list_milestones` | Tareas e hitos según su situación | `FACT`, `PREDICTION` |
+| `get_my_work` | Lo que quien pregunta tiene a su nombre | `FACT`, `RECOMMENDATION` |
+| `compare_with_baseline` | Qué ha cambiado desde una línea base | `FACT` |
 | `get_delay_prediction` | Probabilidad, fechas P50 y P80, factores | `PREDICTION` |
-| `simulate_changes` | Resultado de un What-If, sin tocar los datos | `PREDICTION` |
+| `simulate_changes` | Resultado de un escenario, sin tocar los datos | `PREDICTION` |
 | `list_risks`, `list_register` | Riesgos, incidencias, cambios y decisiones | `FACT` |
-| `get_kpis`, `get_metric_trend` | KPIs y su evolución semanal | `FACT`, `PREDICTION` |
-| `get_finance`, `get_team_load` | Presupuesto (EVM) y carga por persona | `FACT` |
+| `get_kpis`, `get_metric_trend` | KPI y su evolución semanal | `FACT`, `INFERENCE` |
+| `get_finance`, `get_team_load` | Presupuesto con valor ganado y carga por persona | `FACT`, `INFERENCE`, `PREDICTION` |
+| `get_goals` | Objetivos y si van al ritmo que hace falta | `FACT`, `INFERENCE`, `PREDICTION` |
 | `search_documents` | Extractos con cita, o la lista de documentos | `FACT` (cita) |
 | `find_similar_projects` | Proyectos parecidos | `INFERENCE` |
 | `create_chart` | Gráfico de la capa semántica (`app/charts`) | el de sus datos |
-| `propose_changes` | **Propuesta** de alta o cambio, para confirmar | `RECOMMENDATION` |
+| `propose_changes`, `propose_report`, `propose_routine`, `propose_baseline`, `propose_replan` | **Propuesta** para confirmar | `RECOMMENDATION` |
 
-Ninguna herramienta escribe. Ninguna herramienta accede a la red exterior. Esto elimina la
-vía principal de exfiltración por inyección de prompt.
+Ninguna herramienta escribe. Ninguna herramienta accede a la red exterior. Esto elimina la vía
+principal de exfiltración por inyección de prompt.
 
-`propose_changes` no es una excepción: guarda junto al mensaje un cambio **descrito**, no
-hecho. Lo aplica la persona pulsando un botón, con sus permisos de ese momento, por los mismos
-endpoints que usa la interfaz y una sola vez.
+Las propuestas no son una excepción: guardan junto al mensaje un cambio **descrito**, no hecho. Lo
+aplica la persona pulsando un botón, con sus permisos de ese momento, por los mismos caminos que
+usa la interfaz y una sola vez.
 
 Cada herramienta devuelve sus conclusiones **ya redactadas y con evidencia**. Por eso hay dos
 motores intercambiables sobre el mismo catálogo y el mismo validador:
 
 | Motor | Cuándo | Qué hace |
 | --- | --- | --- |
-| Incluido (`app/assistant/local.py`) | Sin proveedor configurado, o si el proveedor falla | Reconoce de qué se pregunta, consulta y muestra las conclusiones tal cual. No sale nada del servidor. |
-| Modelo de lenguaje (`app/assistant/engine.py`) | `LLM_PROVIDER` ≠ `local` | El modelo elige qué consultar (máx. 24 consultas y 4 minutos), combina y redacta. Cada frase se comprueba antes de mostrarse. |
+| Incluido (`app/assistant/local.py`) | Sin proveedor configurado, o si el proveedor falla antes de haber dicho nada | Reconoce de qué se pregunta, consulta y muestra las conclusiones tal cual. No sale nada del servidor. |
+| Modelo de lenguaje (`app/assistant/engine.py`) | `LLM_PROVIDER` distinto de `local` | El modelo elige qué consultar (como mucho 8 rondas, 24 consultas y 4 minutos), combina y redacta. Cada frase se comprueba antes de mostrarse. |
 
-### 2.3 · Evidence Ledger — el mecanismo de trazabilidad
+Veinte de estas herramientas, las que no proponen ni dibujan, son también las que ofrece el
+conector MCP (`app/mcp/server.py`). La lista es cerrada y explícita: una herramienta nueva no se
+publica por descuido.
 
-Cada dato que el sistema muestra se registra como una evidencia con identificador propio:
+### 2.3 · Evidence Ledger: el mecanismo de trazabilidad
+
+Cada dato que se muestra se registra como una evidencia con identificador propio:
 
 ```json
 {
-  "evidence_id": "ev_01J8X...",
+  "evidence_id": "ev_0007",
   "claim_type": "FACT",
-  "source_system": "sharepoint",
-  "source_kind": "excel",
-  "document": "Project Plan.xlsx",
-  "locator": "Tasks!A15:H15",
-  "document_path": "/sites/Projects/Client A/Project X/Project Plan.xlsx",
+  "source_system": "app",
+  "source_kind": "record",
+  "summary": "Hay 3 tareas críticas con retraso.",
+  "locator": "PORTAL · Plan",
+  "document_path": "/projects/…/plan",
   "modified_at": "2026-08-21T09:14:00Z",
-  "author": "…",
-  "extracted_at": "2026-08-27T22:03:11Z",
-  "value": {"task": "Integration test", "planned_end": "2026-08-18", "status": "Blocked"}
+  "extracted_at": "2026-08-27T22:03:11Z"
 }
 ```
 
-Para predicciones, `source_system` es `ml_model` y se guardan `model_id`, `model_version`,
-`features_hash` y las contribuciones SHAP. Para conclusiones del LLM, `INFERENCE`, con la
-lista de `evidence_id` de las que se derivó.
+- Un dato importado cita su fichero, su hoja y su fila; uno escrito en la aplicación, la pantalla
+  en la que está. Un fichero que nunca existió no se cita.
+- Una previsión lleva además el modelo y su versión (`model_id`, `model_version`).
+- Un extracto de un documento, el documento y la página o el apartado.
 
-**Validación de salida (el control anti-alucinación).** El LLM responde con *structured
+El registro vive lo que dura una respuesta: solo se pueden citar evidencias emitidas en ella.
+
+**Validación de salida (el control contra las invenciones).** El LLM responde con *structured
 output* obligatorio:
 
 ```json
 {
   "statements": [
-    {"text": "7 tareas críticas están retrasadas",
-     "claim_type": "FACT", "evidence_ids": ["ev_01J8X..."]},
-    {"text": "La probabilidad de retraso es del 68 %",
-     "claim_type": "PREDICTION", "evidence_ids": ["ev_ml_0042"]},
-    {"text": "El retraso parece concentrarse en la integración",
-     "claim_type": "INFERENCE", "evidence_ids": ["ev_01J8X...", "ev_01J9A..."]}
+    {"text": "3 tareas críticas van con retraso",
+     "claim_type": "FACT", "evidence_ids": ["ev_0007"]},
+    {"text": "La probabilidad de llegar tarde es del 68 %",
+     "claim_type": "PREDICTION", "evidence_ids": ["ev_0012"]},
+    {"text": "El retraso se concentra en la integración",
+     "claim_type": "INFERENCE", "evidence_ids": ["ev_0007", "ev_0009"]}
   ]
 }
 ```
 
-El backend **verifica cada afirmación antes de mostrarla**:
-1. ¿Todos los `evidence_ids` existen en el ledger de esta conversación? Si no → se descarta.
-2. ¿Un `FACT` sin evidencia? → se descarta.
-3. ¿Un número en el texto que no aparece en ninguna evidencia citada? → se marca para revisión.
+El servidor **comprueba cada frase antes de mostrarla** (`app/assistant/answer.py`):
 
-Una afirmación descartada no se muestra. Si no queda nada, el sistema responde
-**"no dispongo de información suficiente"**, que es la respuesta correcta.
+1. ¿Cita algo que no existe en esta respuesta? Se descarta.
+2. ¿No cita nada y no es una recomendación? Se descarta.
+3. ¿Dice que es un dato, y lo que cita es una previsión? Manda lo que cita.
+4. ¿Tiene una cifra que no está en lo que cita? Se muestra con esa cifra señalada: «Sin contrastar».
+
+Las frases aparecen según se van comprobando, nunca a medias. Si no queda ninguna, se dice que no
+hay datos para contestar, que es la respuesta correcta.
 
 ### 2.4 · Los números no los produce el LLM
 
 | Salida | Origen | ¿Reproducible? |
 | --- | --- | --- |
-| Overall Health: ORANGE | Motor de reglas (Python puro) | Sí, determinista |
-| Schedule: RED — 7 tareas retrasadas | Consulta SQL sobre `task` | Sí |
-| Delay probability: 68 % | Modelo (reglas calibradas → ML) | Sí, con `model_version` |
-| Estimated delay: 7–12 días | Intervalo del modelo | Sí |
-| "El riesgo subió por bloqueos" | LLM, a partir de lo anterior | No, pero es solo redacción |
+| Salud del proyecto | Reglas en Python y umbrales en YAML con versión | Sí |
+| «3 tareas críticas con retraso» | Recuento sobre el plan | Sí |
+| Probabilidad de llegar tarde: 68 % | Simulación del plan, con semilla fija por proyecto | Sí, con `model_version` |
+| Coste final previsto | Valor ganado | Sí |
+| «El riesgo ha subido por los bloqueos» | Las reglas o el LLM, a partir de lo anterior | Las reglas, sí. El LLM solo redacta |
+
+### 2.5 · Los motores son funciones puras
+
+`analyze(datos)` (`app/intelligence/analysis.py`) recibe los datos de un proyecto y una fecha, y
+devuelve de una vez el calendario, el valor ganado, la previsión, la salud y las métricas. No lee
+la base de datos ni el reloj. De ahí salen tres cosas:
+
+- se prueba sin montar nada;
+- la pantalla, el copiloto, el informe y la foto semanal enseñan la misma cifra porque es el mismo
+  cálculo;
+- se guarda en memoria con la **revisión** del proyecto en la clave. Cada cambio estrena revisión,
+  así que no hay nada que invalidar.
 
 ---
 
-## 3. Flujo completo: "Analiza el proyecto Project X"
+## 3. Qué pasa cuando…
+
+### …se pregunta «¿cómo va el portal?»
 
 ```
- 1. POST /ask                          Bearer <token de usuario>
- 2. Validar JWT ..................... oid, tid, scp
- 3. Resolver "Project X" ............ project registry → project_id (o error si no autorizado)
- 4. Comprobar autorización .......... ¿este oid tiene acceso a este project_id? → si no, 403
- 5. ¿Datos frescos? ................. si el último ingest > N horas → lanzar ingesta incremental
- 6. Cargar datos duros .............. task, risk, resource, budget, milestone, dependency
- 7. Health engine ................... 8 dimensiones + razones     → evidencias FACT
- 8. Predictor ....................... prob. retraso + rango + SHAP → evidencia PREDICTION
- 9. Early Warning ................... tendencias sobre snapshots   → evidencias FACT
-10. RetrievalProvider.search() ...... extractos de documentos      → evidencias FACT (citas)
-11. Verificar acceso de cada cita ... Graph GET item con token del usuario → descartar 403/404
-12. Construir prompt ............... system (política) + tools + evidencias delimitadas
-13. LLM (Responses API) ............ structured output obligatorio
-14. Validar afirmaciones ........... descartar lo no fundamentado
-15. Audit log ...................... quién, qué, qué documentos, qué modelo, qué versión
-16. Respuesta ...................... texto + fuentes + etiquetas de tipo de dato
+ 1. POST /api/v1/assistant/ask ...... sesión en una cookie que no puede leer ningún script
+ 2. Persona y espacio ............... la sesión se busca por su huella; caducada, 401
+ 3. Límite .......................... 60 preguntas por hora, si contesta un proveedor de IA
+ 4. Caja de herramientas ............ solo con los proyectos que esa persona puede ver
+ 5. Motor ........................... el modelo elige qué consultar, o lo hacen las reglas
+ 6. Herramienta ..................... lee, calcula y deja sus frases con evidencia
+ 7. Comprobación .................... cada frase contra el registro de evidencias
+ 8. Envío ........................... pasos, frases, gráficos y propuestas según salen (SSE)
+ 9. Guardado ........................ la conversación, y en la auditoría solo que se preguntó
 ```
+
+### …alguien mueve una tarea
+
+```
+ 1. PATCH /projects/{id}/tasks/{id}   permiso de edición en ese proyecto
+ 2. Reglas del plan ................. fechas en orden, sin dependencias en círculo
+ 3. Una transacción ................. la tarea, la revisión nueva y la línea de auditoría
+ 4. Aviso en directo ................ «ha cambiado este proyecto», sin decir qué
+ 5. Cada pantalla abierta ........... vuelve a pedirlo, con los permisos de cada cual
+```
+
+El aviso no lleva datos a propósito: quien no puede ver el proyecto no se entera de nada, y no hay
+una segunda vía de autorización que mantener.
+
+### …no mira nadie
+
+Cada hora se toma la foto semanal si falta, se evalúan las alertas, se cierran los objetivos
+vencidos y se borra lo que ha caducado. Las rutinas se miran cada minuto. Todo corre dentro del
+mismo proceso (ADR-020).
 
 ---
 
-## 4. Pipeline de ingesta
+## 4. Datos que entran
 
 ```
-        ┌── Excel (.xlsx) ────────────────────────────────────────────────┐
-        │                                                                 │
-Graph   │  GET /drives/{id}/root/delta          (qué cambió)              │
-delta ──┤  GET /drives/{id}/items/{id}/content  (descarga, solo lectura)  │
-        │  openpyxl read_only                   (parseo)                  │
-        │  schema mapping YAML                  (fichero → campos canónicos)│
-        │  Pydantic                             (validación fila a fila)  │
-        │  → tablas: task, risk, resource, budget_entry, milestone        │
-        │  → filas inválidas: tabla de cuarentena con motivo              │
-        │  → informe de calidad de datos                                  │
-        └─────────────────────────────────────────────────────────────────┘
+Excel (.xlsx) ──► cabeceras reconocidas por alias (YAML) ──► fila a fila con Pydantic
+                  │                                          │
+                  │                                          ├─► válidas: vista previa ► guardar
+                  │                                          └─► dudosas: apartadas, con el motivo
+                  └─ cada dato recuerda de qué fichero y de qué hoja vino
 
-        ┌── Documentos (.docx / .pdf / .pptx / .md) ──────────────────────┐
-        │  descarga → extracción de texto (python-docx / pypdf)           │
-        │  chunking 800–1000 tokens, solape 15 %, respetando encabezados  │
-        │  metadata por chunk (ver abajo)                                 │
-        │  hash SHA-256 → si no cambió, no se vuelve a embeber            │
-        │  embeddings → pgvector                                          │
-        └─────────────────────────────────────────────────────────────────┘
+Documentos ─────► texto por página o apartado ──► fragmentos ──► búsqueda por palabras (BM25)
+(PDF, Word,       │
+ PowerPoint,      └─ texto oculto o con instrucciones: se marca, se avisa y pesa menos
+ texto)
 
-        ┌── Snapshot semanal ─────────────────────────────────────────────┐
-        │  ~30 métricas agregadas por proyecto, inmutable, idempotente    │
-        │  clave: (project_id, iso_week) — base de Early Warning y de ML  │
-        └─────────────────────────────────────────────────────────────────┘
+Acta pegada ────► tareas, riesgos, decisiones y avances propuestos ──► la persona elige ► guardar
+
+Una frase ──────► tarea con responsable, fecha y duración («mañana», «3 días», «@Lucía»)
 ```
 
-### Metadata obligatoria de cada chunk
+- **Nada se adivina.** Una fecha o un estado que no se entiende aparta la fila y lo dice. Si se
+  apartan demasiadas (`QUARANTINE_RATIO_UNKNOWN`), lo que dependía de esa hoja pasa a UNKNOWN.
+- **Importar dos veces no duplica.** Las filas se casan por su clave, y antes de guardar se enseña
+  qué entra, qué cambia y qué se quita.
+- **Sin embeddings.** La búsqueda es por palabras y no manda nada fuera (ADR-014).
 
-```yaml
-tenant_id:        # aislamiento multi-tenant desde el día 1
-project_id:       # filtro primario de acceso
-client_id:
-site_id:          # SharePoint site
-drive_id:
-item_id:          # driveItem — permite reverificar acceso vía Graph
-document_name:
-document_path:
-page_or_section:  # para citar con precisión
-modified_at:      # detección de obsolescencia
-author:
-source_system:    sharepoint | onedrive
-sensitivity_label:# etiqueta de Purview, si existe
-content_hash:     # SHA-256, evita reprocesar
-ingested_at:
-injection_flag:   # true si el detector encontró patrones de inyección
-```
-
-`item_id` es el campo que hace posible la reverificación de acceso de P1. Sin él, el índice
-no se puede auditar.
+Leer SharePoint y OneDrive está previsto y sin hacer. Lo único que hay es la comprobación, al
+arrancar, de que no se piden permisos contradictorios (`app/config.py`). Cuando se haga, cada
+fragmento tendrá que guardar además su `driveItem`, para volver a comprobar el acceso antes de
+enseñarlo ([docs/04 §2](04-SEGURIDAD-Y-PERMISOS.md)).
 
 ---
 
-## 5. Modelo de datos (resumen)
+## 5. Modelo de datos
 
-| Tabla | Propósito | Nota |
-| --- | --- | --- |
-| `tenant` | Aislamiento | Presente desde el día 1 aunque haya uno solo |
-| `app_user` | Usuario (oid de Entra) | Nunca se guarda contraseña ni token en claro |
-| `project` | Registro canónico de proyecto | Cliente, tecnología, PM, sitio, carpeta |
-| `project_access` | Qué usuario ve qué proyecto | Derivado de Graph, con caducidad |
-| `project_source` | driveItem vigilado | `delta_link`, `content_hash` |
-| `task` | Plan de proyecto | Origen: `Project Plan.xlsx` |
-| `risk` | Registro de riesgos | Origen: `Risks.xlsx` |
-| `resource_allocation` | Asignación y disponibilidad | Origen: `Resources.xlsx` |
-| `budget_entry` | Presupuesto y consumo | Origen: `Budget.xlsx` |
-| `milestone`, `dependency`, `incident`, `scope_change` | Señales de Health y EW | |
-| `quarantined_row` | Filas que no validaron | Con motivo. Alimenta el informe de calidad |
-| `document`, `document_chunk` | RAG | `chunk.embedding vector(1536)` |
-| `project_snapshot` | **Foto semanal inmutable** | Base de Early Warning y del dataset de ML |
-| `health_result` | Health calculado, con versión de reglas | Auditable |
-| `prediction` | Predicción con `model_version` y SHAP | Auditable |
-| `evidence` | Evidence Ledger | Corazón de la trazabilidad |
-| `alert`, `alert_history` | Early Warning enviado | Dedup y cooldown |
-| `audit_log` | Quién preguntó qué y qué se devolvió | **Sin contenido de documentos** |
-| `ingestion_run` | Trazabilidad de cada ingesta | Métricas de calidad |
+Todas las tablas llevan `tenant_id`, el espacio al que pertenece cada fila, y todas las consultas
+filtran por él.
+
+| Tabla | Qué guarda |
+| --- | --- |
+| **Personas** | |
+| `tenant` | El espacio de un equipo: nombre, moneda, festivos y ajustes |
+| `app_user` | Cuenta, función y, si entra con Microsoft, el identificador de su cuenta |
+| `user_session` | Sesiones abiertas. De la llave, solo la huella |
+| `invitation`, `one_time_key` | Invitaciones, códigos para otro dispositivo y entradas a medias |
+| `project_access` | Qué puede hacer cada persona en cada proyecto |
+| `audit_log` | Quién hizo qué y cuándo. **Sin contenido** |
+| **Proyecto** | |
+| `project` | La ficha, con su revisión y de dónde vino cada bloque de datos |
+| `task` | El plan: fechas previstas y reales, horas, avance, dependencias, hitos y bloqueos |
+| `risk`, `register_item` | Riesgos; incidencias, cambios de alcance y decisiones |
+| `resource`, `budget_entry` | Equipo con sus ausencias; presupuesto por partida y periodo |
+| `ingestion_run` | Qué se importó, cuántas filas valieron y por qué se apartó el resto |
+| `baseline` | Una copia del plan para comparar después |
+| **Lo que se calcula y se guarda** | |
+| `project_snapshot` | **Foto semanal inmutable**, con la versión de cada motor |
+| `alert`, `alert_mute` | Alertas emitidas, su historia y las reglas silenciadas |
+| **Lo que crea cada cual** | |
+| `kpi_definition`, `dashboard`, `report` | KPI propios, paneles e informes con los datos con que se hicieron |
+| `goal`, `routine`, `routine_run` | Objetivos, rutinas y lo que hizo cada una |
+| `comment`, `notification` | Comentarios y bandeja |
+| `conversation`, `chat_message` | Conversaciones con el copiloto, con sus evidencias |
+| `document`, `document_chunk` | Documentos troceados. El fichero original no se guarda |
+| `personal_token`, `report_share` | Claves para otras aplicaciones y enlaces públicos. Solo la huella |
+
+La salud y la previsión no tienen tabla: se calculan al momento y lo que queda es la foto semanal.
+El esquema lo crea y lo actualiza Alembic al arrancar, y es el mismo en SQLite y en PostgreSQL.
 
 ---
 
 ## 6. Despliegue
 
-### PoC (1 usuario) — todo local
+| Dónde | Cómo |
+| --- | --- |
+| En tu ordenador | Un proceso y un fichero SQLite, con Docker o sin él |
+| En un servidor | `compose.yaml` (aplicación y PostgreSQL) y `compose.https.yaml` (Caddy con certificado) |
 
 ```
-docker compose up
-  ├── postgres:16 + pgvector          localhost:5432
-  ├── api        (FastAPI, uvicorn)   localhost:8000
-  └── web        (Next.js)            localhost:3000   ← redirect URI de Entra
+internet ──► Caddy :443 ──► aplicación :8000 ──► PostgreSQL
+             certificado    sin puerto público    sin puerto público
 ```
 
-Sin Azure. Sin datos en reposo fuera del portátil corporativo (cifrado por BitLocker/FileVault
-según la política de la empresa). Es la configuración más fácil de aprobar por Security para
-una prueba.
+La imagen lleva la interfaz ya compilada, corre sin privilegios y dice en `/healthz` si está
+sana. Los pasos, en [SETUP](SETUP.md).
 
-### Producción (Fase 3) — Azure
-
-```
-Azure Container Apps        api + web (identidad administrada)
-Azure Database for PostgreSQL Flexible Server + pgvector (+ pg_diskann si crece)
-Azure Key Vault             secretos y claves
-Azure Monitor / App Insights logs y métricas (sin contenido de documentos)
-Azure OpenAI (DataZone EU)  o OpenAI Platform empresarial
-```
-
-`pg_diskann` está disponible en Azure Database for PostgreSQL Flexible Server y soporta
-vectores de hasta 16.000 dimensiones con cuantización activada
-([doc](https://learn.microsoft.com/azure/postgresql/extensions/how-to-use-pgdiskann)),
-lo cual deja abierta la puerta a `text-embedding-3-large` a 3072 dimensiones sin cambiar de
-motor. Para el PoC, HNSW de pgvector es más que suficiente.
+Un proceso por instalación es una decisión, no un descuido (ADR-020). Si algún día hicieran falta
+varios, habría que llevar los avisos en directo a `LISTEN/NOTIFY` de PostgreSQL y elegir quién corre
+las rutinas. La opción gestionada en Azure (Container Apps, PostgreSQL Flexible Server, Key Vault)
+sigue siendo válida con una sola réplica y no está preparada.
 
 ---
 
 ## 7. Observabilidad
 
-- **Logs estructurados** (JSON, `structlog`) con `request_id`, `user_oid`, `project_id`,
-  `tool`, `latency_ms`, `token_usage`. **Nunca** contenido de documentos ni prompts completos.
-- **Audit log** en base de datos, separado de los logs de aplicación, con retención propia.
-- **Métricas**: latencia p95 por endpoint, tasa de 429 de Graph, coste de LLM por consulta,
-  % de filas en cuarentena por ingesta, tasa de afirmaciones descartadas por el validador
-  (indicador directo de alucinación).
+- **Registro** con `structlog`, en JSON fuera de local: ruta sin parámetros, código, milisegundos
+  y un `request_id` que también va en la respuesta. **Nunca** contenido de documentos, preguntas,
+  comentarios ni llaves; hay una lista de campos que se tapan aunque alguien los escriba.
+- **Auditoría** en la base de datos, separada del registro y con su propia retención. Se consulta
+  en Ajustes › Actividad.
+- **El copiloto** anota qué motor contestó, cuántas frases dio y cuántas descartó el validador, que
+  es el indicador directo de invenciones.
+- `/healthz` comprueba también la base de datos.

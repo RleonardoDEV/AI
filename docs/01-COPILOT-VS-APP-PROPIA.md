@@ -2,6 +2,12 @@
 
 > Objetivo: no duplicar lo que Microsoft ya resuelve bien, y no delegar en Microsoft lo que
 > Microsoft no puede hacer.
+>
+> **Cómo leerlo hoy.** Es la comparación de partida y el reparto del apartado 3 sigue valiendo. Han
+> cambiado dos cosas: de las dos formas de buscar del apartado 4 solo está hecha la propia, y por
+> palabras ([ADR-014](03-STACK-Y-DECISIONES.md#adr-014--buscar-en-los-documentos-por-palabras-sin-embeddings));
+> y la vía para preguntar desde otros asistentes, el apartado 5, es un conector MCP de solo lectura
+> ([ADR-017](03-STACK-Y-DECISIONES.md#adr-017--conector-mcp-de-solo-lectura-y-sin-sesiones)).
 
 ---
 

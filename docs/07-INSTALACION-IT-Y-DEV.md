@@ -1,172 +1,229 @@
-# 07 — Qué necesita IT y qué necesito yo
+# 07 — Qué hay que pedir a IT y qué hace falta instalar
 
-Respuesta directa a las preguntas del apartado 20 del encargo.
+Para usar Atalaya no hace falta pedir nada: arranca en cualquier ordenador y tiene sus propias
+cuentas. Este documento es para los dos casos en los que sí interviene IT: entrar con las cuentas de
+Microsoft de la organización y ponerla en un servidor corporativo.
+
+Los comandos de instalación están en [SETUP.md](SETUP.md).
 
 ---
 
 ## 1. Respuestas rápidas
 
-| Pregunta | Respuesta para el PoC |
+| Pregunta | Respuesta |
 | --- | --- |
-| ¿Necesito Azure? | **No.** El PoC funciona entero en tu portátil. Azure es necesario en Fase 3 (multiusuario) |
-| ¿Necesito una App Registration? | **Sí. Dos**: una para el frontend (SPA) y otra para el backend (API) |
-| ¿Necesito permisos de administrador? | **Tú no. IT sí**, para dar consentimiento a los permisos de Graph y conceder el sitio |
-| ¿Necesito base de datos? | **Sí**: PostgreSQL con pgvector, en Docker, en tu máquina |
-| ¿Dónde se almacenan los embeddings? | En esa misma base de datos (extensión `pgvector`). Si se usa la Retrieval API, **no se almacena nada** |
-| ¿Dónde se ejecuta el backend? | `localhost:8000` (contenedor Docker en tu portátil) |
-| ¿Dónde se ejecuta el frontend? | `localhost:3000` (contenedor Docker en tu portátil) |
-| ¿Salen datos corporativos de mi equipo? | Solo los **extractos** enviados al modelo de lenguaje. Nada más. Los ficheros no se copian a ningún sitio externo |
+| ¿Hace falta Azure? | **No.** Vale cualquier servidor con Docker; para probarla, un portátil |
+| ¿Hace falta un registro en Entra ID? | Solo para entrar con cuentas de Microsoft. **Uno**, de tipo web (§2.1) |
+| ¿Qué lee de Microsoft 365? | **Nada.** Solo pregunta a Microsoft quién es la persona que entra |
+| ¿Hace falta una base de datos? | Para probarla, no: un fichero SQLite. En un servidor, PostgreSQL, que ya viene en `compose.yaml` |
+| ¿Dónde se guardan los embeddings? | No hay. En los documentos se busca por palabras ([ADR-014](03-STACK-Y-DECISIONES.md#adr-014--buscar-en-los-documentos-por-palabras-sin-embeddings)) |
+| ¿Salen datos de la organización? | Con el motor incluido, **ninguno**. Con un proveedor de IA, lo que hace falta para cada respuesta ([docs/04 §4](04-SEGURIDAD-Y-PERMISOS.md#qué-sale-del-servidor)) |
+| ¿Hay que instalar algo en los puestos? | No: se usa en el navegador. La aplicación de escritorio es opcional |
+| ¿Qué puertos abre? | En un servidor, 80 y 443. En un ordenador, el 8000, solo para esa máquina |
 
 ---
 
-## 2. Lo que necesito pedir a IT
+## 2. Lo que hay que pedir a IT
 
-Lista lista para enviar por correo o abrir como ticket.
+Preparado para copiarlo en un ticket.
 
-### 2.1 · App Registrations en Microsoft Entra ID
+### 2.1 · Registro en Microsoft Entra ID
 
-**Registro A — `AI PM Assistant – Web` (frontend)**
-- Tipo: **Single-page application (SPA)**
-- Redirect URI: `http://localhost:3000` *(en producción, la URL real)*
-- Sin secreto de cliente (un SPA no debe tenerlo)
-- Cuentas admitidas: **solo este directorio organizativo** (single tenant)
+Cualquier persona de la organización puede crear el registro, salvo que IT lo haya limitado; en ese
+caso hace falta el rol *Application Developer*. Dar el consentimiento de la organización y asignar
+personas le corresponde a quien tenga, al menos, *Cloud Application Administrator*.
 
-**Registro B — `AI PM Assistant – API` (backend)**
-- Tipo: **Web / API** (cliente confidencial)
-- *Expose an API*: URI `api://<client-id-de-B>`, con el scope `access_as_user`
-- *Authorized client applications*: añadir el **client-id del Registro A** para el scope
-  `access_as_user` (esto es lo que permite el consentimiento combinado del flujo OBO)
-- Credencial: **certificado preferido**; secreto de cliente aceptable para el PoC, con
-  caducidad ≤ 6 meses
-- Cuentas admitidas: **solo este directorio organizativo**
+Los nombres son los del [centro de administración](https://entra.microsoft.com) en inglés.
 
-### 2.2 · Permisos de Microsoft Graph y consentimiento de administrador
+**1. Crear el registro.** *Entra ID › App registrations › New registration*.
 
-Elegir **una** de las dos opciones (son excluyentes, ver `docs/04` §2):
+- *Name*: `Atalaya`. Lo verá quien entre.
+- *Supported account types*: **Single tenant only**. La aplicación no admite cuentas de otras
+  organizaciones, y no arranca si se le pide.
 
-**Opción 1 — recomendada para empezar**
+**2. Decir adónde vuelve.** *Authentication › Add Redirect URI › Web*, con esta dirección exacta,
+mayúsculas incluidas:
 
-| Permiso | Tipo | ¿Consentimiento admin? |
-| --- | --- | --- |
-| `User.Read` | Delegado | No |
-| `offline_access` | Delegado | No |
-| `Sites.Selected` | Delegado | **Sí** |
-
-Y además, la concesión explícita del sitio del PoC:
-
-```http
-POST https://graph.microsoft.com/v1.0/sites/{siteId}/permissions
-{ "roles": ["read"],
-  "grantedToIdentities": [{ "application": { "id": "<client-id-de-B>",
-                                             "displayName": "AI PM Assistant – API" } }] }
+```
+https://proyectos.ejemplo.com/api/v1/auth/entra/callback
 ```
 
-**Opción 2 — solo si se va a usar la Retrieval API de Copilot**
+Para probar en un ordenador, `http://localhost:8000/api/v1/auth/entra/callback`: Microsoft solo
+admite `http` con `localhost`. No hay que marcar ninguna casilla de *implicit grant*.
 
-| Permiso | Tipo | ¿Consentimiento admin? |
-| --- | --- | --- |
-| `User.Read`, `offline_access` | Delegado | No |
-| `Files.Read.All` | Delegado | **Sí** |
-| `Sites.Read.All` | Delegado | **Sí** |
-
-> ⚠️ **No pedir las dos opciones a la vez.** `Files.Read.All` anula el efecto restrictivo de
-> `Sites.Selected`.
-
-**Nunca se solicitan** permisos de aplicación, ni `*.ReadWrite*`, ni `Sites.FullControl.All`.
-
-### 2.3 · Confirmaciones que necesito de IT
-
-1. **Licenciamiento de Copilot**: ¿Microsoft 365 Copilot (de pago) o solo Copilot Chat?
-   Determina si podemos usar la Retrieval API.
-2. **Acceso Condicional**: ¿hay políticas que exijan dispositivo conforme o MFA para
-   SharePoint? Determina si hay que implementar `claims challenge` (P11).
-3. **OpenAI empresarial**: organización y proyecto asignados, clave gestionada por IT,
-   condiciones de retención (¿ZDR?) y región. O bien, si se prefiere **Azure OpenAI**, un
-   recurso en la región adecuada.
-4. **Etiquetas de sensibilidad**: nivel máximo que el sistema puede procesar.
-5. **Sitio de SharePoint del PoC**: URL exacta y confirmación de que puedo usar sus datos.
-6. **Registro de la aplicación** en el inventario corporativo, con propietario asignado.
-7. **DPIA/EIPD**: ¿es necesaria? El sistema procesa nombres de empleados y asignaciones.
-
-### 2.4 · Lo que IT NO tiene que hacer para el PoC
-
-- No hace falta suscripción de Azure.
-- No hace falta abrir puertos ni publicar nada en Internet.
-- No hace falta modificar permisos de SharePoint existentes.
-- No hace falta instalar nada en el servidor: todo corre en local.
-- No hace falta conceder permisos administrativos a mi cuenta.
-
----
-
-## 3. Lo que instalo yo, en mi portátil
-
-| Software | Versión | Para qué |
-| --- | --- | --- |
-| **Python** | 3.12+ | Backend y ML |
-| **uv** o **pip + venv** | reciente | Gestión de dependencias |
-| **Node.js** | 20 LTS o 22 | Frontend Next.js |
-| **Docker Desktop** | reciente | PostgreSQL + pgvector, y empaquetado de la app |
-| **Git** | 2.40+ | Control de versiones |
-| **VS Code** | reciente | Editor (extensiones Python, Pylance, ESLint) |
-| **Azure CLI** *(opcional)* | reciente | Cómodo para consultar Entra ID |
-| **Microsoft Graph Explorer** | web | Probar llamadas a Graph antes de programarlas |
-
-Nada de esto requiere permisos de administrador si la empresa permite Docker Desktop. Si
-Docker Desktop no está permitido, alternativas: PostgreSQL instalado nativamente con la
-extensión `pgvector`, o Podman.
-
-### Puesta en marcha (cuando exista el código)
+**3. Ponerle una credencial.** Es con lo que el servidor demuestra a Microsoft quién es. Con un
+certificado, la clave no sale nunca del servidor:
 
 ```bash
-git clone <repo> && cd ai-project-manager-assistant
-cp .env.example .env          # rellenar con los IDs que dé IT — nunca se sube a Git
-docker compose up -d db       # PostgreSQL 16 + pgvector
-cd backend && uv sync && alembic upgrade head && uvicorn app.main:app --reload
-cd frontend && npm install && npm run dev
-# abrir http://localhost:3000
+openssl req -x509 -newkey rsa:2048 -sha256 -nodes -days 365 -subj "/CN=atalaya" \
+  -keyout clave.pem -out certificado.pem
+cat clave.pem certificado.pem > entra.pem
+# 10001 es la cuenta con la que corre la aplicación dentro del contenedor.
+sudo install -D -o 10001 -m 400 entra.pem /etc/atalaya/entra.pem
+rm clave.pem entra.pem
 ```
+
+En *Certificates & secrets › Certificates › Upload certificate* se sube **solo `certificado.pem`**.
+Este ejemplo es autofirmado, que basta para probar. Para producción, Microsoft pide uno firmado por
+una autoridad reconocida; se usa igual, y también vale en formato `.pfx`.
+
+La alternativa rápida es un secreto (*Client secrets › New client secret*). Microsoft desaconseja
+usarlo en producción y no deja que dure más de 24 meses. Su valor solo se ve una vez, al crearlo.
+
+**4. Dejar los permisos en lo justo.** En *API permissions*:
+
+- quitar `User.Read`, que Microsoft añade a todos los registros y aquí no se usa;
+- añadir `openid` y `profile`, de *Microsoft Graph › Delegated permissions*;
+- pulsar *Grant admin consent*. Ninguno de los dos lo exige, pero así nadie ve la pantalla que pide
+  permiso. Es obligatorio si se sigue el paso 6 o si la organización no deja que cada persona
+  consienta por su cuenta.
+
+**5. Decidir quién entra** (opcional). Sin más, se entra con una invitación hecha desde la
+aplicación. Para que lo decida Entra ID, en *App roles › Create app role* se crean estos tres, con
+*Allowed member types* en *Users/Groups*:
+
+| *Value* | Qué puede hacer |
+| --- | --- |
+| `Admin` | Todo: personas, ajustes y todos los proyectos |
+| `Member` | Crear proyectos y trabajar en los que tenga asignados |
+| `Viewer` | Consultar los que tenga asignados |
+
+Y se asignan en *Enterprise apps › Atalaya › Users and groups › Add user/group*. La cuenta se crea
+sola la primera vez que la persona entra. Asignar un grupo entero exige Entra ID P1 o P2 y no
+alcanza a los grupos que haya dentro.
+
+**6. Cerrar la puerta en Microsoft** (opcional). *Enterprise apps › Atalaya › Properties ›
+Assignment required* en *Yes*: quien no esté asignado no pasa de la página de Microsoft. Sin esto
+llega hasta la aplicación, que le dice que no tiene acceso.
+
+**7. Devolver los datos.** Van en el fichero `.env` del servidor ([SETUP §4](SETUP.md#con-cuentas-de-microsoft)):
+
+| Dato, en *Overview* | Variable |
+| --- | --- |
+| *Directory (tenant) ID* | `AZURE_TENANT_ID` |
+| *Application (client) ID* | `AZURE_API_CLIENT_ID` |
+| La ruta del certificado en el servidor, o el valor del secreto | `AZURE_API_CERTIFICATE` o `AZURE_API_CLIENT_SECRET` |
+
+El segundo factor y el resto de condiciones que la organización exija para entrar se aplican en la
+página de Microsoft: aquí no hay que configurar nada.
+
+**Cuando caduque.** Con certificado, la aplicación avisa a quienes la administran un mes antes, una
+semana antes y el último día. De un secreto no puede saberlo: hay que apuntarlo. Para cambiarlo sin
+cortes, sube el certificado nuevo a Entra ID, que admite varios a la vez, cambia el fichero y
+reinicia con `docker compose restart app`.
+
+### 2.2 · Permisos de Microsoft Graph
+
+Hoy, ninguno. Cuando la aplicación lea SharePoint hará falta uno, y habrá que elegir entre dos formas
+de darlo que son incompatibles. Está explicado en
+[docs/04 §2](04-SEGURIDAD-Y-PERMISOS.md#2-permisos-de-microsoft-graph-para-cuando-se-lea-sharepoint).
+No tiene sentido pedirlo antes.
+
+### 2.3 · Lo que conviene acordar antes de meter datos reales
+
+1. **Proveedor de IA.** Ninguno, o cuál, con qué contrato, en qué región y cuánto tiempo guarda las
+   peticiones ([docs/03 §3](03-STACK-Y-DECISIONES.md#3-modelos-de-lenguaje-qué-elegir-y-qué-comprobar)).
+   Con el motor incluido no hay nada que decidir.
+2. **Qué documentos se pueden subir**: el nivel máximo de las etiquetas de sensibilidad.
+3. **Dónde corre** y quién hace las copias de seguridad.
+4. **Protección de datos.** La aplicación guarda nombres de personas, sus tareas, su carga de trabajo
+   y sus ausencias. Quien lleve la protección de datos dirá si hace falta una evaluación de impacto.
+5. **Inventario corporativo**: darla de alta con alguien que responda de ella.
+
+La lista completa para Security, con lo que ya está decidido y lo que no, está en
+[docs/04 §6](04-SEGURIDAD-Y-PERMISOS.md#6-puntos-que-it--security-deben-validar).
+
+### 2.4 · Lo que IT no tiene que hacer
+
+- Contratar una suscripción de Azure.
+- Tocar los permisos de SharePoint, del correo o de Teams.
+- Publicarla en Internet: funciona en la red interna. El certificado HTTPS automático sí necesita que
+  se llegue al dominio desde fuera; si no, se pone delante el proxy de la organización
+  ([SETUP §2](SETUP.md#con-otro-proxy-delante)).
+- Instalar nada en los puestos ni dar permisos de administrador a nadie.
+
+---
+
+## 3. Qué hay que instalar
+
+| Para | Hace falta |
+| --- | --- |
+| Usarla en un ordenador o en un servidor | Docker, con Compose 2.24.4 o posterior |
+| Usarla sin Docker | Python 3.11 y Node 22.12, o posteriores. PostgreSQL es opcional |
+| Desarrollarla | Lo anterior y Git |
+| Generar la aplicación de escritorio o de Android | Además, Rust y lo que pide cada sistema ([SETUP §6](SETUP.md#6--como-aplicación)) |
+
+Si la organización no permite Docker Desktop, la opción sin Docker no necesita permisos de
+administrador.
 
 ---
 
 ## 4. Dónde vive cada cosa
 
-### PoC (ahora)
+**En un ordenador**
 
 ```
-Tu portátil corporativo (cifrado)
-├── Docker
-│   ├── PostgreSQL + pgvector   ← datos de proyecto, chunks, embeddings, audit
-│   ├── Backend FastAPI         ← :8000
-│   └── Frontend Next.js        ← :3000
-└── .env                        ← IDs de cliente y claves (fuera de Git)
+Navegador ──► http://localhost:8000
+                    │
+          ┌─────────▼─────────┐      ┌─────────────────┐
+          │ app               │ ───► │ db              │
+          │ interfaz, API,    │      │ PostgreSQL,     │
+          │ cálculo, informes │      │ volumen pgdata  │
+          └───────────────────┘      └─────────────────┘
 
-Fuera de tu portátil salen únicamente:
-  · Llamadas a Microsoft Graph  (datos corporativos, dentro del tenant)
-  · Llamadas al proveedor LLM   (SOLO los extractos necesarios para la respuesta)
+Sin Docker: un solo proceso y un fichero, backend/data/atalaya.db
 ```
 
-### Producción (Fase 3, cuando haya varios usuarios)
+**En un servidor**
 
 ```
-Azure Container Apps            ← backend + frontend, con identidad administrada
-Azure Database for PostgreSQL   ← Flexible Server, con pgvector
-Azure Key Vault                 ← secretos y claves
-Azure Monitor / App Insights    ← logs y métricas (sin contenido de documentos)
-Azure OpenAI (DataZone EU) o OpenAI Platform empresarial
+Navegadores y aplicaciones
+          │ 443
+┌─────────▼─────────┐      ┌───────────────────┐      ┌─────────────────┐
+│ proxy (Caddy)     │ ───► │ app               │ ───► │ db (PostgreSQL) │
+│ certificado HTTPS │      │ sin puerto        │      │ sin puerto      │
+└───────────────────┘      │ público           │      │ público         │
+                           └─────────┬─────────┘      └─────────────────┘
+                                     │ solo lo que se haya configurado
+                                     ├──► login.microsoftonline.com
+                                     └──► el proveedor de IA
 ```
+
+**Si la salida a Internet está filtrada**, estos son todos los destinos:
+
+| Destino | Cuándo |
+| --- | --- |
+| `login.microsoftonline.com` | Entrar con Microsoft |
+| `api.anthropic.com`, `api.openai.com` o el recurso de Azure OpenAI | Solo con ese proveedor de IA |
+| Let's Encrypt | Pedir y renovar el certificado HTTPS automático |
+| Docker Hub, npm y PyPI | Construir la imagen; la aplicación en marcha no los usa |
+
+La aplicación no envía estadísticas de uso ni busca versiones nuevas por su cuenta.
 
 ---
 
-## 5. Coste estimado del PoC
+## 5. Coste
 
 | Concepto | Coste |
 | --- | --- |
-| Infraestructura | **0 €** (todo local) |
-| App Registration en Entra ID | **0 €** (incluido en M365) |
-| Microsoft Graph | **0 €** (incluido; sujeto a límites de throttling) |
-| Retrieval API de Copilot | Requiere licencia Copilot ya existente, **o** PAYG (consumo) |
-| LLM (embeddings + generación) | **Decenas de euros/mes** con un usuario y unos pocos proyectos |
-| Mi tiempo | 6 semanas a dedicación parcial |
+| La aplicación | Sin licencias por persona ni servicios de pago obligatorios |
+| Servidor | Uno pequeño. En las pruebas, la aplicación ocupa unos 250 MB de memoria con tres espacios de ejemplo abiertos y exportando informes; falta sumar PostgreSQL y el proxy |
+| Registro en Entra ID | Sin coste. Asignar roles a grupos exige P1 o P2 |
+| Proveedor de IA | Cero con el motor incluido. Con uno externo, lo que cobre por uso; cada persona tiene un límite de 60 peticiones por hora |
 
-El coste dominante del PoC es el tiempo, no la infraestructura. Ese es precisamente el motivo
-de hacerlo local: para poder equivocarse barato antes de pedir presupuesto.
+---
+
+## Fuentes
+
+Consultadas en diciembre de 2026.
+
+- [Registrar una aplicación](https://learn.microsoft.com/entra/identity-platform/quickstart-register-app)
+  y [quién puede hacerlo](https://learn.microsoft.com/entra/identity-platform/how-applications-are-added#who-has-permission-to-add-applications-to-my-microsoft-entra-instance)
+- [Añadir la dirección de vuelta](https://learn.microsoft.com/entra/identity-platform/how-to-add-redirect-uri)
+  y [qué direcciones se admiten](https://learn.microsoft.com/entra/identity-platform/reply-url)
+- [Certificados y secretos](https://learn.microsoft.com/entra/identity-platform/how-to-add-credentials)
+- [Qué piden `openid` y `profile`](https://learn.microsoft.com/entra/identity-platform/scopes-oidc#openid-connect-scopes)
+  y [dar el consentimiento de la organización](https://learn.microsoft.com/entra/identity/enterprise-apps/grant-admin-consent)
+- [Roles de aplicación](https://learn.microsoft.com/entra/identity-platform/howto-add-app-roles-in-apps),
+  [asignarlos](https://learn.microsoft.com/entra/identity/enterprise-apps/assign-user-or-group-access-portal)
+  y [exigir asignación](https://learn.microsoft.com/entra/identity/enterprise-apps/what-is-access-management#requiring-user-assignment-for-an-app)
