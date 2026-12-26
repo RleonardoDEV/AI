@@ -108,6 +108,24 @@ async def test_says_so_when_it_does_not_understand(admin: Api) -> None:
     assert result["follow_ups"]
 
 
+@pytest.mark.parametrize(
+    ("question", "label"),
+    [
+        ("¿El portal está en riesgo?", "Comprobando el estado"),
+        ("¿Por qué está el portal en rojo?", "Comprobando el estado"),
+        ("¿Qué riesgo de retraso tiene el portal?", "Calculando el pronóstico"),
+        ("¿Hay riesgo de llegar tarde?", "Calculando el pronóstico"),
+        ("¿Qué tareas están en riesgo?", "Consultando el plan"),
+        ("¿Qué riesgos altos tiene el portal?", "Revisando los riesgos"),
+    ],
+)
+async def test_risk_means_three_things(admin: Api, question: str, label: str) -> None:
+    """Un estado, un pronóstico o el registro de riesgos."""
+    project = await sample(admin)
+    steps = final(await ask(admin, question, project_id=project))["steps"]
+    assert steps[0]["label"] == label
+
+
 async def test_draws_a_chart(admin: Api) -> None:
     project = await sample(admin)
     events = await ask(admin, "Gráfico de tareas por estado", project_id=project)
@@ -376,7 +394,7 @@ async def test_instructions_inside_documents_are_flagged(admin: Api) -> None:
 
 
 # ── Propuestas ──────────────────────────────────────────────────────────────
-async def propose(api: Api, project: str, question: str) -> tuple[dict[str, Any], str]:
+async def propose(api: Api, project: str | None, question: str) -> tuple[dict[str, Any], str]:
     events = await ask(api, question, project_id=project)
     [proposal] = only(events, "proposal")
     start = events[0][1]

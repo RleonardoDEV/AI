@@ -105,6 +105,15 @@ _LEVELS = (
     ("YELLOW", r"amarillo|a vigilar"),
     ("ORANGE", r"naranja|en riesgo|empeor\w+|mal"),
 )
+# «El portal pase a rojo», «se ponga en riesgo», «vaya mal»: el nivel, dicho de un proyecto.
+_BECOMES = r"(?:pas|cambi|baj|lleg)\w* a(?: estar)?|este|esta|se pon\w+|va|vaya|entr\w+"
+_WORSENS = (
+    ("YELLOW", r"(?:deje|deja) de (?:ir|estar) (?:bien|en verde)|no (?:va|vaya|este|esta) bien"),
+    ("ORANGE", r"empeor\w+"),
+)
+_NOT_THE_PROJECT = (
+    r"tareas?|hitos?|riesgos|(?:un|el|algun) riesgo|incidencias?|decision\w*|objetivos?"
+)
 _BELOW = r"baj\w+|cai\w+|cae\w*|por debajo|menor|inferior|menos de"
 _ABOVE = r"sub\w+|super\w+|pas\w+|por encima|mayor|exced\w+|mas de|lleg\w+|rebas\w+"
 
@@ -121,7 +130,22 @@ def _days(text: str, default: int) -> int:
     return min(90, days + (1 if _has(r"mas de", text) else 0))
 
 
-def _condition(text: str, find_kpi: Callable[[str], str | None]) -> dict[str, Any] | None:
+def _level(text: str) -> str | None:
+    """A qué estado llega el proyecto del que se habla."""
+    if _has(_NOT_THE_PROJECT, text):
+        return None
+    for level, pattern in _WORSENS:
+        if _has(pattern, text):
+            return level
+    for level, pattern in _LEVELS:
+        if _has(rf"(?:{_BECOMES})(?: en)? (?:{pattern})", text):
+            return level
+    return None
+
+
+def _condition(
+    text: str, find_kpi: Callable[[str], str | None], *, has_project: bool
+) -> dict[str, Any] | None:
     # «Una tarea lleva más de 5 días» habla de esa tarea, no de cuántas hay.
     is_single = _has(r"(?:una|alguna|cualquier|la|mi|su) (?:tarea|decision)|algo", text)
     if not is_single and (kpi := find_kpi(text)):
@@ -144,6 +168,8 @@ def _condition(text: str, find_kpi: Callable[[str], str | None]) -> dict[str, An
         for level, pattern in _LEVELS:
             if _has(pattern, text):
                 return {"kind": "health", "level": level}
+    if has_project and (reached := _level(text)):
+        return {"kind": "health", "level": reached}
     return None
 
 
@@ -212,9 +238,16 @@ def _plain(raw: str) -> str:
 
 
 def read_routine(
-    question: str, *, find_kpi: Callable[[str], str | None], template: Callable[[str], str]
+    question: str,
+    *,
+    find_kpi: Callable[[str], str | None],
+    template: Callable[[str], str],
+    has_project: bool = False,
 ) -> tuple[dict[str, Any], dict[str, Any]] | None:
-    """(cuándo, qué), o None si no pide nada que se repita."""
+    """(cuándo, qué), o None si no pide nada que se repita.
+
+    `has_project`: se habla de un proyecto, porque se nombra o porque está abierto.
+    """
     raw = " ".join(question.split())
     text = _plain(raw)
     notify, report, task = (p.search(text) for p in (_NOTIFY, _REPORT, _TASK))
@@ -224,9 +257,11 @@ def read_routine(
         trigger, rest = by_calendar
     else:
         start = _WHEN.search(text)
-        condition = _condition(text[start.start() :], find_kpi) if start else None
+        condition = (
+            _condition(text[start.start() :], find_kpi, has_project=has_project) if start else None
+        )
         if condition is None and notify and _has(r"antes de", text):
-            condition = _condition(text, find_kpi)
+            condition = _condition(text, find_kpi, has_project=has_project)
         if condition is None:
             return None
         trigger, rest = condition, text

@@ -195,11 +195,13 @@ def test_every_template_is_valid_and_reads_well() -> None:
 
 
 # ── De una frase a una rutina ───────────────────────────────────────────────
-def _said(question: str) -> str | None:
+def _said(question: str, *, has_project: bool = False) -> str | None:
     def kpi(text: str) -> str | None:
         return next((w for w in text.split() if w in KPIS), None)
 
-    found = read_routine(question, find_kpi=kpi, template=lambda _: "weekly")
+    found = read_routine(
+        question, find_kpi=kpi, template=lambda _: "weekly", has_project=has_project
+    )
     if found is None:
         return None
     body = RoutineIn(trigger=found[0], action=found[1], project_id=uuid.uuid4())
@@ -277,6 +279,33 @@ def _said(question: str) -> str | None:
 )
 def test_phrases(question: str, expected: str | None) -> None:
     assert _said(question) == expected
+
+
+@pytest.mark.parametrize(
+    ("question", "level"),
+    [
+        ("Avísame cuando el portal pase a rojo", "RED"),
+        ("Avísame si se pone en rojo", "RED"),
+        ("Dime cuando el portal esté muy mal", "RED"),
+        ("Avísame cuando el portal pase a estar en riesgo", "ORANGE"),
+        ("Avísame si el portal empeora", "ORANGE"),
+        ("Avísame si va mal", "ORANGE"),
+        ("Avísame en cuanto deje de ir bien", "YELLOW"),
+        # Se habla de otra cosa, aunque sea del mismo proyecto.
+        ("Avísame cuando haya un riesgo crítico", None),
+        ("Avísame cuando la tarea C4 esté en riesgo", None),
+        ("Avísame si el objetivo va mal", None),
+    ],
+)
+def test_the_state_of_a_named_project(question: str, level: str | None) -> None:
+    said = _said(question, has_project=True)
+    if level is None:
+        assert said is None
+    else:
+        name = {"RED": "crítico", "ORANGE": "en riesgo", "YELLOW": "a vigilar"}[level]
+        assert said is not None and f"«{name}»" in said and said.endswith("te avisa")
+    # Sin saber de qué proyecto se habla no se adivina.
+    assert _said(question) is None
 
 
 def test_unsupported_rhythms_are_recognized() -> None:
@@ -666,6 +695,21 @@ async def test_copilot_prepares_a_routine(admin: Api) -> None:
     [routine] = await admin.get("/routines")
     assert applied["result"] == routine["id"] and routine["project"]["id"] == pid
     assert routine["trigger"] == {"kind": "blocked", "days": 5}
+
+
+async def test_copilot_watches_the_state_of_a_project(admin: Api) -> None:
+    pid = await sample(admin)
+    name = (await admin.get(f"/projects/{pid}"))["name"]
+    await admin.project("Otro proyecto")
+    proposal, path = await propose(admin, None, f"Avísame cuando {name} pase a rojo")
+    assert proposal["details"][:2] == [
+        ["Cuándo", "Cuando un proyecto llega a «crítico»"],
+        ["Qué hace", "Te avisa"],
+    ]
+    await admin.post(path)
+    [routine] = await admin.get("/routines")
+    assert routine["trigger"] == {"kind": "health", "level": "RED"}
+    assert routine["project"]["id"] == pid
 
 
 async def test_copilot_asks_which_project(admin: Api) -> None:

@@ -538,7 +538,12 @@ def routine(r: Reading) -> Plan | None:
         found = kpi_in(replace(r, text=text))
         return found.key if found else None
 
-    found = read_routine(r.raw, find_kpi=kpi_named, template=lambda _: _template(r))
+    found = read_routine(
+        r.raw,
+        find_kpi=kpi_named,
+        template=lambda _: _template(r),
+        has_project=r.item is not None,
+    )
     if found is None:
         return None
     trigger, action = found

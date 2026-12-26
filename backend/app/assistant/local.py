@@ -16,7 +16,7 @@ from typing import Any
 from app.assistant import spanish
 from app.assistant.about import about_alert, about_chart, about_goal, about_kpi, draw_chart
 from app.assistant.orders import propose, report, routine, take_baseline
-from app.assistant.reading import Plan, Reading, Step, ask_project, kpi_in
+from app.assistant.reading import Plan, Reading, Step, ask_project, has, kpi_in
 from app.assistant.tools.plan import MAX_CHANGES
 from app.intelligence.rag.search import normalize, terms
 from app.schemas.domain import TaskStatus
@@ -314,7 +314,7 @@ def _forecast(r: Reading) -> Plan | None:
     if not r.has(
         r"cuando (?:\w+ ){0,2}(?:acab|termin|entreg|fin|lanz|sal[ed]|lleg|complet|estar|cerr)\w*|"
         r"fecha de fin|terminara\w*|acabara\w*|llegare\w*|llegamos|a tiempo|pronostico|"
-        r"prediccion|prevision|retrasos?|retrasara\w*|plazos?"
+        r"prediccion|prevision|retrasos?|retrasara\w*|llega\w* tarde|plazos?"
     ):
         return None
     if r.item is None:
@@ -407,8 +407,13 @@ def _team(r: Reading) -> Plan | None:
     return Plan(tuple(steps), ("¿Qué tareas no tienen responsable?", "¿Qué es lo más urgente?"))
 
 
+# «En riesgo» es cómo está el proyecto y «riesgo de retraso», su pronóstico: ninguno habla del
+# registro de riesgos.
+_OTHER_RISK = re.compile(r"\ben riesgo\b|\briesgo de (?:retras\w+|(?:no )?llegar\b|pasar\w*)")
+
+
 def _risks(r: Reading) -> Plan | None:
-    if not r.has(r"riesgos?|amenazas?"):
+    if not has(r"riesgos?|amenazas?", _OTHER_RISK.sub(" ", r.text)):
         return None
     args = {
         **r.scope,
@@ -501,6 +506,7 @@ def _attention(r: Reading) -> Plan | None:
 
 def _status(r: Reading) -> Plan | None:
     if not r.has(
+        r"en (?:riesgo|rojo|naranja|ambar|amarillo|verde)|a vigilar|critic[oa]s?|"
         r"como (?:va|van|esta|estan|vamos|marcha)|estado|situacion|resumen|resume\w*|salud|"
         r"que tal|proyectos?|cartera|compara\w*|peor\w*|mejor\w*|va|van|informe"
     ) and not (r.is_named and len(r.text.split()) <= 5):
