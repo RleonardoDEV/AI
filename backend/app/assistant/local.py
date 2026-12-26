@@ -16,7 +16,7 @@ from typing import Any
 from app.assistant import spanish
 from app.assistant.about import about_alert, about_chart, about_goal, about_kpi, draw_chart
 from app.assistant.orders import propose, report, routine, take_baseline
-from app.assistant.reading import Plan, Reading, Step, ask_project, has, kpi_in
+from app.assistant.reading import Plan, Reading, Step, ask_project, has, kpi_in, kpi_quoted
 from app.assistant.tools.plan import MAX_CHANGES
 from app.intelligence.rag.search import normalize, terms
 from app.schemas.domain import TaskStatus
@@ -349,6 +349,11 @@ def _trend(r: Reading) -> Plan | None:
     )
 
 
+def _named_trend(r: Reading) -> Plan | None:
+    """Con el KPI entre comillas no hay duda, aunque su nombre hable del plan o del alcance."""
+    return _trend(r) if kpi_quoted(r) else None
+
+
 def _kpis(r: Reading) -> Plan | None:
     kpi = kpi_in(r)
     general = r.has(r"kpis?|indicador\w*|metricas?")
@@ -549,6 +554,7 @@ _RULES: tuple[Callable[[Reading], Plan | None], ...] = (
     take_baseline,
     propose,
     report,
+    _named_trend,
     _simulate,
     _replan,
     _baseline,

@@ -28,17 +28,22 @@ import type {
   Measure,
 } from "@/api/schema";
 import { cx } from "@/lib/cx";
+import { listed } from "@/lib/format";
 import { Button, IconButton } from "@/ui/button";
 import { inputClass, parseNumber, Switch, writeNumber } from "@/ui/form";
 import { Popover } from "@/ui/menu";
 import {
+  asPart,
   COUNT,
   fieldsFor,
   filterOn,
+  isAdditive,
   isNumber,
+  isPossible,
   isRate,
   measureKey,
   measureOf,
+  nextMeasure,
   OP_NAMES,
   OPS,
   SHAPES,
@@ -79,7 +84,8 @@ export function Builder({
   const shape = SHAPES[spec.type];
   const set = (patch: Partial<ChartSpec>) => onChange({ ...spec, ...patch });
   const measures = spec.measures ?? [];
-  const canAddMeasure = measures.length < shape.measures[1] && !spec.series;
+  const other =
+    measures.length < shape.measures[1] && !spec.series ? nextMeasure(spec, data, catalog.kpis) : null;
   const xField = data.fields.find((field) => field.key === spec.x?.field);
   const isTime = xField?.kind === "date";
 
@@ -106,8 +112,9 @@ export function Builder({
       <Group label="Tipo">
         <Types
           catalog={catalog}
+          data={data}
           value={spec.type}
-          onChange={(type) => onChange(withType(spec, type, data))}
+          onChange={(type) => onChange(withType(spec, type, data, catalog.kpis))}
         />
       </Group>
 
@@ -147,6 +154,7 @@ export function Builder({
               catalog={catalog}
               data={data}
               value={measure}
+              isPart={spec.type === "share"}
               onChange={(next) => set({ measures: measures.map((one, at) => (at === index ? next : one)) })}
               onRemove={
                 measures.length > shape.measures[0]
@@ -155,13 +163,13 @@ export function Builder({
               }
             />
           ))}
-          {canAddMeasure && (
+          {other && (
             <Button
               size="sm"
               variant="quiet"
               icon={Plus}
               className="-ms-2 justify-self-start"
-              onClick={() => set({ measures: [...measures, nextMeasure(data, measures)] })}
+              onClick={() => set({ measures: [...measures, other] })}
             >
               Otra medida
             </Button>
@@ -270,7 +278,7 @@ export function Builder({
         )}
         {isTime &&
           ["bar", "line", "area"].includes(spec.type) &&
-          !measures.some((measure) => measure.kpi) && (
+          measures.every((measure) => isAdditive(measure, data)) && (
             <Switch
               label="Acumular con el tiempo"
               checked={spec.cumulative ?? false}
@@ -280,18 +288,6 @@ export function Builder({
       </Group>
     </div>
   );
-}
-
-function nextMeasure(data: DatasetOut, used: readonly Measure[]): Measure {
-  const taken = new Set(used.map(measureKey));
-  if (data.has_metrics) {
-    const kpi = ["spi", "cpi", "progress", "delay_probability", "risk_exposure"].find(
-      (key) => !taken.has(`kpi:${key}`),
-    );
-    if (kpi) return { kpi };
-  }
-  const field = data.fields.find((one) => isNumber(one) && !taken.has(`field:${one.key}`));
-  return field ? { field: field.key } : COUNT;
 }
 
 // ── Piezas ──────────────────────────────────────────────────────────────
@@ -353,28 +349,32 @@ function NumberBox({
 
 function Types({
   catalog,
+  data,
   value,
   onChange,
 }: {
   catalog: CatalogOut;
+  data: DatasetOut;
   value: ChartType;
   onChange: (type: ChartType) => void;
 }) {
   const name = useId();
   const chosen = catalog.types.find((type) => type.key === value);
+  const missing = catalog.types.filter((type) => !isPossible(type.key as ChartType, data));
   return (
     <>
       <div className="grid grid-cols-5 gap-1.5">
         {catalog.types.map((type) => (
           <label
             key={type.key}
-            className="grid cursor-pointer justify-items-center gap-1 rounded-md border border-line px-0.5 py-2 text-center text-ink-2 text-xs hover:bg-hover has-checked:border-accent has-checked:bg-accent-soft has-checked:text-ink has-focus-visible:outline-2 has-focus-visible:outline-accent"
+            className="grid cursor-pointer justify-items-center gap-1 rounded-md border border-line px-0.5 py-2 text-center text-ink-2 text-xs hover:bg-hover has-checked:border-accent has-checked:bg-accent-soft has-disabled:cursor-default has-checked:text-ink has-disabled:opacity-45 has-disabled:hover:bg-transparent has-focus-visible:outline-2 has-focus-visible:outline-accent"
           >
             <input
               type="radio"
               name={name}
               className="sr-only"
               checked={type.key === value}
+              disabled={missing.includes(type)}
               onChange={() => onChange(type.key as ChartType)}
             />
             <TypeIcon type={type.key as ChartType} />
@@ -382,7 +382,11 @@ function Types({
           </label>
         ))}
       </div>
-      <p className="text-ink-2 text-sm">{chosen?.description}</p>
+      <p className="text-ink-2 text-sm">
+        {chosen?.description}
+        {missing.length > 0 &&
+          ` ${listed(missing.map((type) => type.label))}: necesitan fechas, y estos datos no las tienen.`}
+      </p>
     </>
   );
 }
@@ -447,16 +451,20 @@ function MeasurePick({
   catalog,
   data,
   value,
+  isPart,
   onChange,
   onRemove,
 }: {
   catalog: CatalogOut;
   data: DatasetOut;
   value: Measure;
+  /** Se va a repartir en partes: solo sirve lo que se puede sumar. */
+  isPart: boolean;
   onChange: (value: Measure) => void;
   onRemove: (() => void) | undefined;
 }) {
-  const numbers = data.fields.filter(isNumber);
+  const fits = (measure: Measure) => (isPart ? asPart(measure, data) : measure);
+  const numbers = data.fields.filter((one) => isNumber(one) && fits({ field: one.key }));
   const field = value.kpi ? undefined : numbers.find((one) => one.key === value.field);
   const categories = [...new Set(catalog.kpis.map((kpi) => kpi.category))];
   const aggs = catalog.aggregations.filter(
@@ -464,17 +472,18 @@ function MeasurePick({
       ["sum", "mean", "min", "max"].includes(agg.key) && !(agg.key === "sum" && field && isRate(field)),
   );
   // Las métricas de proyecto ya saben cómo se combinan: no se pregunta.
-  const hasAgg = field && !field.is_metric;
+  const hasAgg = field && !field.is_metric && !isPart;
   return (
     <div className="flex items-center gap-1.5">
       <div className={cx("grid min-w-0 flex-1 gap-2", hasAgg && "grid-cols-[1fr_7rem]")}>
         <Pick
           aria-label="Medida"
           value={measureKey(value)}
-          onChange={(event) => onChange(measureOf(event.target.value))}
+          onChange={(event) => onChange(fits(measureOf(event.target.value)) ?? COUNT)}
         >
           <option value="count">Número de {data.noun}</option>
           {data.has_metrics &&
+            !isPart &&
             categories.map((category) => (
               <optgroup key={category} label={`KPI · ${category}`}>
                 {catalog.kpis

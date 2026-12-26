@@ -183,9 +183,14 @@ _KPI_WORDS = {
 }
 
 
+def kpi_quoted(r: Reading) -> Kpi | None:
+    """El KPI escrito entre comillas, con su nombre exacto."""
+    return _kpi_called(r.kpis, name) if (name := quoted(r.raw)) else None
+
+
 def kpi_in(r: Reading) -> Kpi | None:
     """El KPI del que se habla, por su nombre, su clave o como se le suele llamar."""
-    if (name := quoted(r.raw)) and (exact := _kpi_called(r.kpis, name)):
+    if exact := kpi_quoted(r):
         return exact
     for key, pattern in _KPI_WORDS.items():
         if key in r.kpis and r.has(pattern):

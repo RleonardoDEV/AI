@@ -126,6 +126,17 @@ async def test_risk_means_three_things(admin: Api, question: str, label: str) ->
     assert steps[0]["label"] == label
 
 
+async def test_a_quoted_kpi_leaves_no_doubt(demo: Api) -> None:
+    """«Avance frente al plan» habla de un KPI, no de comparar con la línea base."""
+    portal = next(p["id"] for p in await demo.get("/projects") if p["code"] == "PORTAL")
+    for kpi in await demo.get("/kpis/catalog"):
+        question = f"¿Cómo ha evolucionado «{kpi['name']}»?"
+        result = final(await ask(demo, question, project_id=portal))
+        [chart] = result["charts"]
+        assert chart["spec"]["measures"][0]["kpi"] == kpi["key"], question
+        assert kpi["name"].lower() in result["statements"][0]["text"].lower(), question
+
+
 async def test_draws_a_chart(admin: Api) -> None:
     project = await sample(admin)
     events = await ask(admin, "Gráfico de tareas por estado", project_id=project)
