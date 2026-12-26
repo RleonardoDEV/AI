@@ -1,6 +1,7 @@
 import type { UseQueryResult } from "@tanstack/react-query";
 import { type ReactNode, useEffect } from "react";
 import { ApiError, errorText } from "@/api/client";
+import { APP_NAME } from "@/lib/brand";
 import { cx } from "@/lib/cx";
 import { useParam } from "@/lib/params";
 import { Button } from "./button";
@@ -22,7 +23,7 @@ export function PageHeader({
 }) {
   const name = tabTitle ?? (typeof title === "string" ? title : undefined);
   useEffect(() => {
-    if (name) document.title = `${name} · Atalaya`;
+    if (name) document.title = `${name} · ${APP_NAME}`;
   }, [name]);
   return (
     <header className="mb-6">

@@ -291,6 +291,8 @@ export const q = {
   people: () =>
     queryOptions({ queryKey: ["people"], queryFn: () => api.get("/people"), staleTime: 5 * MINUTE }),
   users: () => queryOptions({ queryKey: ["users"], queryFn: () => api.get("/users") }),
+  signIn: () =>
+    queryOptions({ queryKey: ["config", "sign-in"], queryFn: () => api.get("/workspace/sign-in") }),
   tokens: () => queryOptions({ queryKey: ["tokens"], queryFn: () => api.get("/me/tokens") }),
   activity: (limit = 100) =>
     queryOptions({

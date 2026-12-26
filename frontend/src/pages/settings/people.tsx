@@ -4,6 +4,7 @@ import { useState } from "react";
 import { api } from "@/api/client";
 import { q, useAction } from "@/api/queries";
 import type { InvitedOut, UserOut, UserRole } from "@/api/schema";
+import { daysBetween, today } from "@/lib/dates";
 import { ago, localDate, NBSP, plural, shortDate } from "@/lib/format";
 import { USER_ROLE } from "@/lib/labels";
 import { publicUrl } from "@/lib/platform";
@@ -16,7 +17,7 @@ import { Menu, MenuDivider, MenuItem } from "@/ui/menu";
 import { Loaded, Section } from "@/ui/page";
 import { Avatar, Tag } from "@/ui/status";
 import { type Column, DataTable } from "@/ui/table";
-import { AdminOnly } from "./parts";
+import { AdminOnly, State } from "./parts";
 
 const ROLES: readonly { value: UserRole; label: string; hint: string }[] = [
   {
@@ -35,8 +36,33 @@ const ROLES: readonly { value: UserRole; label: string; hint: string }[] = [
 export function Component() {
   return (
     <AdminOnly>
-      <People />
+      <div className="grid gap-12">
+        <People />
+        {useMicrosoft() && <Certificate />}
+      </div>
     </AdminOnly>
+  );
+}
+
+/** Si caduca, nadie puede entrar: tampoco quien tendría que venir aquí a mirarlo. */
+function Certificate() {
+  const expires = useQuery(q.signIn()).data?.certificate_expires;
+  if (!expires) return null;
+  const left = daysBetween(today(), expires);
+  return (
+    <Section title="Entrar con Microsoft">
+      {left < 0 ? (
+        <State status="RED" label="Caducado:">
+          El certificado de este servidor caducó el {shortDate(expires)}: nadie puede volver a entrar hasta
+          que se cambie.
+        </State>
+      ) : (
+        <State status={left > 30 ? "GREEN" : "YELLOW"} label={left > 30 ? "En orden:" : "Caduca pronto:"}>
+          El certificado de este servidor vale hasta el {shortDate(expires)}. Quienes administran el espacio
+          reciben un aviso un mes antes de que caduque.
+        </State>
+      )}
+    </Section>
   );
 }
 

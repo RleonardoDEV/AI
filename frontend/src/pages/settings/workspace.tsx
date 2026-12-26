@@ -1,9 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
 import { ClipboardList, Plus, X } from "lucide-react";
-import { type ReactNode, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { api } from "@/api/client";
 import { q, touched, useAction } from "@/api/queries";
 import type { WorkspaceIn } from "@/api/schema";
+import { APP_NAME } from "@/lib/brand";
 import { today, weekdayOf } from "@/lib/dates";
 import { capital, dayMonth, listed, NBSP, plural, shortDate, WEEKDAYS } from "@/lib/format";
 import { useMe } from "@/session";
@@ -18,10 +19,9 @@ import {
   TextArea,
   TextField,
 } from "@/ui/form";
-import { StatusIcon } from "@/ui/icons";
 import { Loaded, Section } from "@/ui/page";
 import { daysIn } from "./holidays";
-import { AdminOnly } from "./parts";
+import { AdminOnly, State } from "./parts";
 
 export function Component() {
   return (
@@ -255,17 +255,17 @@ function Engine() {
       <Loaded query={status}>
         {({ is_ai, model, problem }) =>
           problem ? (
-            <State icon={<StatusIcon status="RED" size={18} label="No funciona:" />}>
+            <State status="RED" label="No funciona:">
               {provider} no responde: {problem} Mientras tanto contesta el motor incluido.
             </State>
           ) : is_ai ? (
-            <State icon={<StatusIcon status="GREEN" size={18} label="Conectado:" />}>
+            <State status="GREEN" label="Conectado:">
               Conectado a {provider}
               {model && `, modelo ${model}`}. Para responder, las preguntas y los datos que hacen falta salen
               de este servidor hacia ese proveedor.
             </State>
           ) : (
-            <State icon={<StatusIcon status="GREEN" size={18} label="Activo:" />}>
+            <State status="GREEN" label="Activo:">
               Funciona con el motor incluido: contesta con tus datos y nada sale de este servidor. Para que
               también converse y redacte, configura un proveedor de IA en el servidor con
               {NBSP}
@@ -274,14 +274,7 @@ function Engine() {
           )
         }
       </Loaded>
-      {config && <p className="mt-4 text-ink-2 text-sm">Atalaya {config.version}</p>}
+      {config && <p className="mt-4 text-ink-2 text-sm">{`${APP_NAME} ${config.version}`}</p>}
     </Section>
   );
 }
-
-const State = ({ icon, children }: { icon: ReactNode; children: ReactNode }) => (
-  <p className="flex max-w-[70ch] items-start gap-2 text-pretty">
-    <span className="mt-0.5 shrink-0">{icon}</span>
-    <span>{children}</span>
-  </p>
-);

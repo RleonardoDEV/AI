@@ -5,6 +5,7 @@ import { useNavigate, useParams } from "react-router";
 import { ApiError, api } from "@/api/client";
 import { q } from "@/api/queries";
 import type { AppConfigOut } from "@/api/schema";
+import { APP_NAME } from "@/lib/brand";
 import { isNative, publicUrl, serverUrl, setServerUrl } from "@/lib/platform";
 import { goToMicrosoft, signInProblem } from "@/lib/signin";
 import { useEnter, useMicrosoft } from "@/session";
@@ -28,14 +29,14 @@ function Frame({
   children: ReactNode;
 }) {
   useEffect(() => {
-    document.title = `${title} · Atalaya`;
+    document.title = `${title} · ${APP_NAME}`;
   }, [title]);
   return (
     <div className="grid min-h-dvh bg-surface lg:grid-cols-[minmax(26rem,1fr)_minmax(0,1.15fr)]">
       <main className="mx-auto flex w-full max-w-md flex-col justify-center px-6 py-10 lg:px-10">
         <div className="mb-10 flex items-center gap-2.5">
           <BrandMark size={28} />
-          <span className="font-[660] text-xl [font-stretch:118%]">Atalaya</span>
+          <span className="font-[660] text-xl [font-stretch:118%]">{APP_NAME}</span>
         </div>
         <h1 className="text-xl">{title}</h1>
         {intro && <div className="mt-1.5 text-ink-2">{intro}</div>}
@@ -52,7 +53,7 @@ function Tower() {
   return (
     <div aria-hidden="true" className="relative hidden overflow-clip bg-[#0d5c75] lg:block dark:bg-[#0b2f3c]">
       <svg viewBox="0 0 600 800" preserveAspectRatio="xMidYMax slice" className="absolute inset-0 size-full">
-        <title>Atalaya</title>
+        <title>{APP_NAME}</title>
         <circle cx="300" cy="196" r="58" fill="#fbb315" />
         <g fill="#fff">
           <rect x="205" y="300" width="190" height="86" rx="43" opacity=".96" />
@@ -114,7 +115,10 @@ interface ScreenProps {
 function Server({ onDone }: { onDone: () => void }) {
   const client = useQueryClient();
   return (
-    <Frame title="¿Dónde está tu Atalaya?" intro="Escribe la dirección del servidor de tu organización.">
+    <Frame
+      title={`¿Dónde está tu ${APP_NAME}?`}
+      intro="Escribe la dirección del servidor de tu organización."
+    >
       <Form
         className="grid gap-4"
         onSubmit={async (values) => {
@@ -128,7 +132,7 @@ function Server({ onDone }: { onDone: () => void }) {
             // Contesta algo que no es esta aplicación: el error del servidor no ayudaría.
             throw error instanceof ApiError && error.isOffline
               ? error
-              : new ApiError("En esa dirección no hay un servidor de Atalaya.", 404, "not_found");
+              : new ApiError(`En esa dirección no hay un servidor de ${APP_NAME}.`, 404, "not_found");
           }
           onDone();
         }}

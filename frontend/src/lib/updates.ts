@@ -1,12 +1,14 @@
 // Que la aplicación abra sin conexión, y que se entere de que hay una versión nueva.
+
 import { toast } from "@/ui/toast";
+import { APP_NAME } from "./brand";
 import { isNative } from "./platform";
 
 const HOUR = 3_600_000;
 const RELOADED = "atalaya.reloaded";
 
 function offer(worker: ServiceWorker) {
-  toast("Hay una versión nueva de Atalaya.", {
+  toast(`Hay una versión nueva de ${APP_NAME}.`, {
     isSticky: true,
     action: {
       label: "Actualizar",

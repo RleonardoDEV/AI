@@ -5,6 +5,7 @@ import { NavLink, Outlet, ScrollRestoration, useLocation, useNavigate, useNaviga
 import { isReachable } from "@/api/client";
 import { q } from "@/api/queries";
 import type { HealthStatus } from "@/api/schema";
+import { APP_NAME } from "@/lib/brand";
 import { cx } from "@/lib/cx";
 import { HEALTH, HEALTH_ORDER } from "@/lib/labels";
 import { isApple, showBadge } from "@/lib/platform";
@@ -139,7 +140,7 @@ function Sidebar() {
     <aside aria-label="Menú" className="sticky top-0 hidden h-dvh flex-col bg-page sm:flex">
       <div className="flex items-center gap-2.5 px-4.5 pt-5 pb-3 max-lg:justify-center max-lg:px-0">
         <BrandMark size={24} />
-        <span className="font-[660] text-lg [font-stretch:118%] max-lg:hidden">Atalaya</span>
+        <span className="font-[660] text-lg [font-stretch:118%] max-lg:hidden">{APP_NAME}</span>
       </div>
       <div className="grid gap-1 px-3 pb-3 max-lg:justify-items-center max-lg:px-2">
         <SideButton

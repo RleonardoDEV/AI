@@ -2274,6 +2274,23 @@ export interface paths {
         patch: operations["update_workspace_api_v1_workspace_patch"];
         trace?: never;
     };
+    "/api/v1/workspace/sign-in": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Sign In State */
+        get: operations["sign_in_state_api_v1_workspace_sign_in_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -6186,6 +6203,19 @@ export interface components {
             /** Views */
             views: number;
         };
+        /**
+         * SignInOut
+         * @description Cómo se entra, para quien administra.
+         */
+        SignInOut: {
+            /** Certificate Expires */
+            certificate_expires: string | null;
+            /**
+             * Provider
+             * @enum {string}
+             */
+            provider: "local" | "entra";
+        };
         /** SimilarOut */
         SimilarOut: {
             /** Key */
@@ -7170,6 +7200,7 @@ export type SessionOut = components['schemas']['SessionOut'];
 export type SetupIn = components['schemas']['SetupIn'];
 export type ShareIn = components['schemas']['ShareIn'];
 export type ShareOut = components['schemas']['ShareOut'];
+export type SignInOut = components['schemas']['SignInOut'];
 export type SimilarOut = components['schemas']['SimilarOut'];
 export type Sort = components['schemas']['Sort'];
 export type SourcePreviewOut = components['schemas']['SourcePreviewOut'];
@@ -12223,6 +12254,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    sign_in_state_api_v1_workspace_sign_in_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SignInOut"];
                 };
             };
         };

@@ -64,8 +64,11 @@ class Settings(BaseSettings):
     # ── Microsoft Entra ID ────────────────────────────────────────────
     azure_tenant_id: str = ""
     azure_api_client_id: str = ""
+    # Con qué demuestra este servidor quién es. Microsoft pide un certificado en producción:
+    # fichero .pem con la clave privada y el certificado, o .pfx. Con los dos, manda él.
+    azure_api_certificate: str = ""
+    azure_api_certificate_password: str = ""
     azure_api_client_secret: str = ""
-    azure_spa_client_id: str = ""
     graph_scopes: str = "https://graph.microsoft.com/Sites.Selected"
 
     # ── Recuperación y modelo ─────────────────────────────────────────
@@ -75,13 +78,9 @@ class Settings(BaseSettings):
     llm_provider: Literal["local", "fake", "anthropic", "openai", "azure_openai"] = "local"
     llm_api_key: str = ""
     llm_base_url: str = ""
-    # Los identificadores de modelo son configuración, nunca literales en el
+    # El identificador del modelo es configuración, nunca un literal en el
     # código (ADR-010). Vacío = se elige de la lista que publica el proveedor.
     llm_model_synthesis: str = ""
-    llm_model_extraction: str = ""
-    llm_model_analysis: str = ""
-    embedding_model: str = ""
-    embedding_dimensions: int = 1536
 
     # ── Base de datos ─────────────────────────────────────────────────
     # SQLite permite arrancar sin Docker. En servidor, PostgreSQL (compose.yaml).
@@ -209,8 +208,10 @@ class Settings(BaseSettings):
                 "AZURE_TENANT_ID tiene que ser el de tu organización: con "
                 f"«{self.azure_tenant_id}» podría entrar gente de cualquier otra."
             )
-        if not self.azure_api_client_secret:
-            raise ValueError("AUTH_PROVIDER=entra exige AZURE_API_CLIENT_SECRET.")
+        if not (self.azure_api_certificate or self.azure_api_client_secret):
+            raise ValueError(
+                "AUTH_PROVIDER=entra exige AZURE_API_CERTIFICATE, o AZURE_API_CLIENT_SECRET."
+            )
         if not self.public_url:
             raise ValueError(
                 "AUTH_PROVIDER=entra exige PUBLIC_URL: es la dirección a la que Microsoft "

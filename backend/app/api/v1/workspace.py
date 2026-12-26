@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import datetime as dt
 import uuid
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Query
 from pydantic import EmailStr, Field, StringConstraints
@@ -55,6 +55,15 @@ class UserOut(ApiModel):
             is_pending=user.password_hash is None and user.external_id is None,
             last_login_at=user.last_login_at,
         )
+
+
+class SignInOut(ApiModel):
+    """Cómo se entra, para quien administra."""
+
+    provider: Literal["local", "entra"]
+    # Último día que vale el certificado con el que este servidor se identifica en Microsoft.
+    # Vacío si no usa certificado.
+    certificate_expires: dt.date | None
 
 
 class PersonOut(ApiModel):
@@ -117,6 +126,14 @@ async def update_workspace(
     await db.commit()
     context.events.publish(tenant.id, Event("workspace"))
     return WorkspaceOut.of(tenant)
+
+
+@router.get("/workspace/sign-in")
+async def sign_in_state(_: Admin, context: Ctx) -> SignInOut:
+    return SignInOut(
+        provider=context.settings.effective_auth_provider,
+        certificate_expires=context.entra.certificate_expires if context.entra else None,
+    )
 
 
 @router.get("/people")

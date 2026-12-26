@@ -1,4 +1,4 @@
-"""Gobierno de alertas: deduplicación, enfriamiento y silenciado (docs/05 §3).
+"""Gobierno de alertas: deduplicación, enfriamiento y silenciado (docs/05 §2).
 
 El motor dice si hay señal. Aquí se decide si merece interrumpir a alguien.
 """

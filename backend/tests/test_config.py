@@ -9,7 +9,7 @@ from typing import ClassVar
 import pytest
 from pydantic import ValidationError
 
-from app.brand import APP_VERSION
+from app.brand import APP_NAME, APP_VERSION
 from app.config import AppEnv, Settings
 
 ROOT = Path(__file__).parents[2]
@@ -101,13 +101,16 @@ class TestEntra:
         "public_url": "https://proyectos.example.com",
     }
 
-    def test_complete_is_accepted(self) -> None:
-        _settings(**self.GOOD).validate_runtime()
+    @pytest.mark.parametrize(
+        "change", [{}, {"azure_api_client_secret": "", "azure_api_certificate": "entra.pem"}]
+    )
+    def test_complete_is_accepted(self, change: dict[str, object]) -> None:
+        _settings(**{**self.GOOD, **change}).validate_runtime()
 
     @pytest.mark.parametrize(
         ("change", "message"),
         [
-            ({"azure_api_client_secret": ""}, "AZURE_API_CLIENT_SECRET"),
+            ({"azure_api_client_secret": ""}, "AZURE_API_CERTIFICATE"),
             ({"public_url": ""}, "PUBLIC_URL"),
             ({"azure_tenant_id": "common"}, "cualquier otra"),
             ({"azure_tenant_id": "Organizations"}, "cualquier otra"),
@@ -121,14 +124,9 @@ class TestEntra:
 class TestExampleFile:
     """Copiar .env.example es el primer paso de cualquiera que instala esto."""
 
-    # Reservados para la conexión con SharePoint, que todavía no existe (docs/07).
-    FUTURE: ClassVar[set[str]] = {
-        "AZURE_SPA_CLIENT_ID",
-        "EMBEDDING_DIMENSIONS",
-        "EMBEDDING_MODEL",
-        "GRAPH_SCOPES",
-        "RETRIEVAL_PROVIDER",
-    }
+    # Hoy no cambian nada: solo impiden una configuración peligrosa cuando exista la conexión
+    # con SharePoint, o si alguien quisiera registrar el contenido de los documentos.
+    GUARDS: ClassVar[set[str]] = {"GRAPH_SCOPES", "LOG_DOCUMENT_CONTENT", "RETRIEVAL_PROVIDER"}
 
     def test_it_works_untouched(self, monkeypatch: pytest.MonkeyPatch) -> None:
         for name in Settings.model_fields:
@@ -140,7 +138,7 @@ class TestExampleFile:
     def test_it_mentions_every_setting(self) -> None:
         text = (ROOT / ".env.example").read_text(encoding="utf-8")
         named = set(re.findall(r"^(?:# )?([A-Z_]+)=", text, re.MULTILINE))
-        assert {name.upper() for name in Settings.model_fields} - named == self.FUTURE
+        assert {name.upper() for name in Settings.model_fields} - named == self.GUARDS
 
     def test_empty_variables_count_as_not_set(self, monkeypatch: pytest.MonkeyPatch) -> None:
         """Compose pasa «AUTH_PROVIDER=» como una variable vacía, no como una que falta."""
@@ -155,6 +153,22 @@ def test_the_version_is_the_same_everywhere() -> None:
     package = json.loads((ROOT / "frontend/package.json").read_text(encoding="utf-8"))
     cargo = tomllib.loads((ROOT / "frontend/src-tauri/Cargo.toml").read_text(encoding="utf-8"))
     assert package["version"] == cargo["package"]["version"] == APP_VERSION
+
+
+def test_the_name_is_the_same_everywhere() -> None:
+    """Los sitios que hay que tocar para cambiarlo son estos, y docs/SETUP.md los enumera."""
+    frontend = ROOT / "frontend"
+    written = {
+        "src/lib/brand.ts": f'APP_NAME = "{APP_NAME}"',
+        "index.html": f"<title>{APP_NAME}</title>",
+        "public/manifest.webmanifest": f'"name": "{APP_NAME}"',
+        "src-tauri/tauri.conf.json": f'"productName": "{APP_NAME}"',
+        "src-tauri/gen/android/app/src/main/res/values/strings.xml": f'"{APP_NAME}"',
+    }
+    guide = (ROOT / "docs/SETUP.md").read_text(encoding="utf-8")
+    for path, text in written.items():
+        assert text in (frontend / path).read_text(encoding="utf-8"), path
+        assert f"frontend/{path}" in guide, path
 
 
 def test_what_is_not_built_yet_is_refused() -> None:

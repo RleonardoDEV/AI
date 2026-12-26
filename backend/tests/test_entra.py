@@ -9,6 +9,7 @@ from __future__ import annotations
 import datetime as dt
 import time
 from collections.abc import AsyncIterator, Iterator
+from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, urlsplit
 
@@ -16,7 +17,16 @@ import httpx
 import jwt
 import pytest
 import respx
+from cryptography import x509
+from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.asymmetric import rsa
+from cryptography.hazmat.primitives.serialization import (
+    BestAvailableEncryption,
+    Encoding,
+    NoEncryption,
+    PrivateFormat,
+    pkcs12,
+)
 from sqlalchemy import func, select, update
 
 from app.auth.entra import EntraClient
@@ -33,6 +43,7 @@ from app.models import (
     UserSession,
     utcnow,
 )
+from app.services.maintenance import run_maintenance
 from tests.api import PASSWORD, Api
 from tests.conftest import _client
 from tests.factories import TODAY
@@ -101,9 +112,7 @@ def microsoft() -> Iterator[Microsoft]:
         yield Microsoft(router)
 
 
-@pytest.fixture
-async def corp(database: Database, microsoft: Microsoft) -> AsyncIterator[Api]:
-    """Un navegador ante una instalación que usa cuentas de Microsoft."""
+def corporate(**changes: Any) -> Settings:
     settings = Settings(
         _env_file=None,
         app_env="local",
@@ -111,15 +120,26 @@ async def corp(database: Database, microsoft: Microsoft) -> AsyncIterator[Api]:
         auth_provider="entra",
         azure_tenant_id=TENANT,
         azure_api_client_id=CLIENT,
-        azure_api_client_secret="secreto-de-la-app",
         public_url=HOME,
+        **({"azure_api_client_secret": "secreto-de-la-app"} | changes),
     )
     settings.validate_runtime()
+    return settings
+
+
+def browser(settings: Settings, database: Database) -> Api:
+    """Un navegador ante una instalación que usa cuentas de Microsoft."""
     context = AppContext(
         settings=settings, db=database, fixed_today=TODAY, entra=EntraClient(settings)
     )
     api = _client(context)
     api.http.headers["x-atalaya-client"] = "web"
+    return api
+
+
+@pytest.fixture
+async def corp(database: Database, microsoft: Microsoft) -> AsyncIterator[Api]:
+    api = browser(corporate(), database)
     yield api
     await api.http.aclose()
 
@@ -450,6 +470,130 @@ async def test_nothing_from_microsoft_is_kept(corp: Api, microsoft: Microsoft) -
     assert not list(cached.search(cached.CredentialType.ID_TOKEN))
     async with corp.context.db.sessions() as db:
         assert await db.scalar(select(func.count()).select_from(OneTimeKey)) == 0
+
+
+def _certificate(key: rsa.RSAPrivateKey, days: int = 365) -> x509.Certificate:
+    name = x509.Name([x509.NameAttribute(x509.NameOID.COMMON_NAME, "atalaya")])
+    today = dt.datetime.combine(TODAY, dt.time(12), dt.UTC)
+    return (
+        x509.CertificateBuilder(name, name, key.public_key(), x509.random_serial_number())
+        .not_valid_before(today - dt.timedelta(days=400))
+        .not_valid_after(today + dt.timedelta(days=days))
+        .sign(key, hashes.SHA256())
+    )
+
+
+def _pem(key: rsa.RSAPrivateKey, password: str = "") -> bytes:
+    lock = BestAvailableEncryption(password.encode()) if password else NoEncryption()
+    return key.private_bytes(Encoding.PEM, PrivateFormat.PKCS8, lock)
+
+
+@pytest.mark.parametrize("kind", ["pem", "certificado primero", "con contraseña", "pfx"])
+async def test_with_a_certificate_no_secret_travels(
+    kind: str, microsoft: Microsoft, database: Database, tmp_path: Path
+) -> None:
+    key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    certificate = _certificate(key)
+    public = certificate.public_bytes(Encoding.PEM)
+    password = "abretesesamo" if kind in ("con contraseña", "pfx") else ""
+    path = tmp_path / ("entra.pfx" if kind == "pfx" else "entra.pem")
+    path.write_bytes(
+        {
+            "pem": lambda: _pem(key) + public,
+            "certificado primero": lambda: public + _pem(key),
+            "con contraseña": lambda: _pem(key, password) + public,
+            "pfx": lambda: pkcs12.serialize_key_and_certificates(
+                b"atalaya", key, certificate, None, BestAvailableEncryption(password.encode())
+            ),
+        }[kind]()
+    )
+    corp = browser(
+        corporate(
+            azure_api_client_secret="",
+            azure_api_certificate=str(path),
+            azure_api_certificate_password=password,
+        ),
+        database,
+    )
+    await found(corp, microsoft)
+    sent = parse_qs(microsoft.token.calls.last.request.content.decode())
+    assert "client_secret" not in sent
+    claims = jwt.decode(
+        sent["client_assertion"][0],
+        key.public_key(),
+        algorithms=["PS256"],
+        audience=ABOUT["token_endpoint"],
+        issuer=CLIENT,
+    )
+    assert claims["exp"] - time.time() < 15 * 60
+    await corp.http.aclose()
+
+
+def test_a_certificate_that_is_no_use_is_said_when_starting(tmp_path: Path) -> None:
+    mine, other = (rsa.generate_private_key(public_exponent=65537, key_size=2048) for _ in "ab")
+    public = _certificate(mine).public_bytes(Encoding.PEM)
+    path = tmp_path / "entra.pem"
+    for content, message in (
+        (None, "No se puede leer"),
+        (public, "clave privada y el certificado"),
+        (_pem(mine), "clave privada y el certificado"),
+        (_pem(mine, "otra") + public, "AZURE_API_CERTIFICATE_PASSWORD"),
+        (_pem(other) + public, "no es la de su certificado"),
+    ):
+        if content is not None:
+            path.write_bytes(content)
+        with pytest.raises(ValueError, match=message):
+            EntraClient(corporate(azure_api_certificate=str(path)))
+
+
+async def test_admins_are_told_before_the_certificate_expires(
+    corp: Api, microsoft: Microsoft, tmp_path: Path
+) -> None:
+    await found(corp, microsoft)
+    key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    path = tmp_path / "entra.pem"
+    seen: dict[int, list[str]] = {}
+    for left in (31, 30, 12, 7, 1, 0, -3):
+        path.write_bytes(_pem(key) + _certificate(key, left).public_bytes(Encoding.PEM))
+        corp.context.entra = EntraClient(corporate(azure_api_certificate=str(path)))
+        for _ in range(2):
+            await run_maintenance(corp.context)
+        notices = (await corp.get("/inbox", params={"tab": "priority"}))["items"]
+        seen[left] = [
+            n["title"].removeprefix("El certificado para entrar con Microsoft ") for n in notices
+        ]
+        await corp.post("/inbox", {"action": "archive"})
+    assert seen == {
+        31: [],
+        30: ["caduca en 30 días"],
+        12: ["caduca en 12 días"],
+        7: ["caduca en 7 días"],
+        1: ["caduca en 1 día"],
+        0: ["caduca hoy"],
+        -3: ["ha caducado"],
+    }
+    state = await corp.get("/workspace/sign-in")
+    assert state == {"provider": "entra", "certificate_expires": "2026-12-21"}
+
+
+async def test_the_same_certificate_is_not_announced_every_day(
+    corp: Api, microsoft: Microsoft, tmp_path: Path
+) -> None:
+    await found(corp, microsoft)
+    key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    path = tmp_path / "entra.pem"
+    path.write_bytes(_pem(key) + _certificate(key, 20).public_bytes(Encoding.PEM))
+    corp.context.entra = EntraClient(corporate(azure_api_certificate=str(path)))
+    said = []
+    for day in range(25):
+        corp.context.fixed_today = TODAY + dt.timedelta(days=day)
+        await run_maintenance(corp.context)
+        notices = (await corp.get("/inbox", params={"tab": "priority"}))["items"]
+        if notices:
+            said.append(day)
+        # Leído y archivado: aun así no se repite.
+        await corp.post("/inbox", {"action": "archive"})
+    assert said == [0, 13, 20, 21]
 
 
 async def test_without_entra_there_is_nothing_to_start(anon: Api) -> None:

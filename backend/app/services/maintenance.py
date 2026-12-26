@@ -1,20 +1,25 @@
-"""Trabajo periódico: foto semanal, alertas y borrado por retención."""
+"""Trabajo periódico: foto semanal, alertas, avisos y borrado por retención."""
 
 from __future__ import annotations
 
 import asyncio
 import datetime as dt
+import uuid
 
 import structlog
 from sqlalchemy import delete, select
 
 from app.context import AppContext
 from app.dev.demo.seed import purge_demos
+from app.formatting import long_date
+from app.intelligence.grading import plural
 from app.models import (
+    AppUser,
     AuditLog,
     Conversation,
     Document,
     Invitation,
+    NoticeKind,
     Notification,
     OneTimeKey,
     PersonalToken,
@@ -23,21 +28,74 @@ from app.models import (
     ReportShare,
     RoutineRun,
     Tenant,
+    UserRole,
     UserSession,
     utcnow,
 )
 from app.services.alerts import evaluate_alerts
 from app.services.events import Event
 from app.services.goals import settle_goals
-from app.services.inbox import announce_alerts, flush_notices
+from app.services.inbox import Notice, announce_alerts, flush_notices, notify
 from app.services.projects import analyze_projects
 from app.services.snapshots import ensure_snapshot, load_history
 
 _INTERVAL_SECONDS = 3600.0
+# Días que faltan cuando se avisa de que caduca el certificado para entrar con Microsoft. El
+# primer aviso da tiempo a pedir otro.
+_CERTIFICATE_NOTICES = (-1, 0, 7, 30)
 log = structlog.get_logger(__name__)
 
 
-async def _refresh_tenant(context: AppContext, tenant_id: object) -> None:
+async def _warn_certificate(context: AppContext, tenant_id: uuid.UUID) -> None:
+    """Cuando caduca no puede entrar nadie, tampoco quien tendría que cambiarlo aquí."""
+    expires = context.entra.certificate_expires if context.entra else None
+    if expires is None:
+        return
+    left = (expires - context.today()).days
+    stage = next((days for days in _CERTIFICATE_NOTICES if left <= days), None)
+    if stage is None:
+        return
+    group = f"certificate:{expires}:{stage}"
+    async with context.db.sessions() as db:
+        said = select(Notification.id).where(
+            Notification.tenant_id == tenant_id, Notification.group_key == group
+        )
+        if await db.scalar(said.limit(1)):
+            return
+        admins = await db.scalars(
+            select(AppUser.id).where(
+                AppUser.tenant_id == tenant_id,
+                AppUser.role == UserRole.ADMIN,
+                AppUser.is_active.is_(True),
+            )
+        )
+        if left < 0:
+            state = "ha caducado"
+            body = (
+                "Las sesiones abiertas siguen, pero nadie puede volver a entrar hasta que se "
+                "cambie en el servidor."
+            )
+        else:
+            state = f"caduca en {plural(left, 'día', 'días')}" if left else "caduca hoy"
+            body = f"Si no se cambia antes, nadie podrá entrar después del {long_date(expires)}."
+        await notify(
+            db,
+            tenant_id,
+            admins,
+            Notice(
+                kind=NoticeKind.ACCESS,
+                title=f"El certificado para entrar con Microsoft {state}",
+                body=body,
+                link="/settings/people",
+                is_priority=True,
+                group=group,
+            ),
+        )
+        await db.commit()
+        flush_notices(context, db, tenant_id)
+
+
+async def _refresh_tenant(context: AppContext, tenant_id: uuid.UUID) -> None:
     today = context.today()
     async with context.db.sessions() as db:
         tenant = await db.get(Tenant, tenant_id)
@@ -97,11 +155,12 @@ async def run_maintenance(context: AppContext) -> None:
         # Las copias de demostración viven un día: ni acumulan histórico ni avisan.
         tenants = (await db.scalars(select(Tenant.id).where(Tenant.is_demo.is_(False)))).all()
     for tenant_id in tenants:
-        try:
-            await _refresh_tenant(context, tenant_id)
-        except Exception:
-            # Un espacio con problemas no puede dejar sin alertas a los demás.
-            log.exception("maintenance.tenant_failed", tenant_id=str(tenant_id))
+        for step in (_warn_certificate, _refresh_tenant):
+            try:
+                await step(context, tenant_id)
+            except Exception:
+                # Un espacio con problemas no puede dejar sin alertas a los demás.
+                log.exception("maintenance.tenant_failed", tenant_id=str(tenant_id))
     await _purge(context)
 
 
