@@ -99,7 +99,7 @@ function Detail({
           value={task.title}
           maxLength={240}
           isLocked={isLocked}
-          className="wide -mx-2 font-[640] text-lg"
+          className="wide -mx-2 font-[640] text-lg leading-6!"
           onSave={(title) => title && save({ title })}
         />
         {plan && today && <Outlook task={task} plan={plan} today={today} />}

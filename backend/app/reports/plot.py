@@ -188,7 +188,11 @@ def _numbers(series: Sequence[Series]) -> list[float]:
 def _with_references(values: list[float], data: ChartData) -> list[float]:
     """La línea de objetivo debe verse, salvo que aplaste los datos."""
     top = max((abs(v) for v in values), default=0)
-    wanted = [r.value for r in data.references if r.axis == "y" and abs(r.value) <= 2.5 * top]
+    wanted = [
+        r.value
+        for r in data.references
+        if r.axis == "y" and (r.is_key or abs(r.value) <= 2.5 * top)
+    ]
     return values + wanted
 
 

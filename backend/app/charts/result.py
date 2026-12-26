@@ -80,6 +80,8 @@ class Reference(BaseModel):
     value: float
     label: str
     axis: Literal["x", "y"] = "y"
+    # Se enseña aunque los datos queden lejos: lo que importa es cuánto falta para llegar.
+    is_key: bool = False
 
 
 class ChartData(BaseModel):

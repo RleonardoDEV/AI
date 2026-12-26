@@ -5,6 +5,7 @@ import { api } from "@/api/client";
 import { q, useAction } from "@/api/queries";
 import type { ChartItemOut, ChartSpec } from "@/api/schema";
 import { newId } from "@/lib/id";
+import { useProjects } from "@/project/picker";
 import { FormDialog, SelectField, TextField } from "@/ui/form";
 import { toast } from "@/ui/toast";
 
@@ -24,8 +25,8 @@ export function KeepChart({
   const [target, setTarget] = useState("");
   const dashboards = useQuery({ ...q.dashboards(), enabled: where === "dashboard" }).data ?? [];
   const reports = useQuery({ ...q.reports(), enabled: where === "report" }).data ?? [];
-  const projects = useQuery(q.projects(false)).data ?? [];
   const [only, ...others] = item.project_ids;
+  const projects = useProjects(only);
   const project = others.length ? undefined : projects.find((one) => one.id === only);
   const title = item.data.title;
 

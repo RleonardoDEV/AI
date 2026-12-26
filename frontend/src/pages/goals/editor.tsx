@@ -193,8 +193,6 @@ export function GoalDialog({
             {...(isCustom ? {} : { hint: `Hasta el ${shortDate(dates.ends_on)}` })}
           />
           <SelectField
-            // Las personas llegan un instante después: sin esto, la elegida no aparecería marcada.
-            key={people.length}
             name="owner_id"
             label="Responsable"
             defaultValue={goal?.owner?.id ?? me.id}

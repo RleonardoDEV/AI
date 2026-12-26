@@ -188,7 +188,7 @@ function Risks({
       {
         key: "risk",
         label: "Riesgo",
-        className: "min-w-56",
+        className: "min-w-56 wrap-anywhere",
         sort: (risk) => risk.description,
         cell: (risk) => (
           <span className="flex items-start gap-2">
@@ -226,6 +226,7 @@ function Risks({
         key: "owner",
         label: "Responsable",
         from: "md",
+        className: "max-w-44",
         sort: (risk) => risk.owner,
         cell: (risk) => <Person name={risk.owner} />,
       },
@@ -422,7 +423,7 @@ function Entries({
     const first: Column<RegisterOut> = {
       key: "title",
       label: NAME[kind],
-      className: "min-w-52",
+      className: "min-w-52 wrap-anywhere",
       sort: (entry) => entry.title,
       cell: (entry) => (
         <span className="flex items-start gap-2">
@@ -447,6 +448,7 @@ function Entries({
       key: "owner",
       label: "Responsable",
       from: "md",
+      className: "max-w-44",
       sort: (entry) => entry.owner,
       cell: (entry) => <Person name={entry.owner} />,
     };

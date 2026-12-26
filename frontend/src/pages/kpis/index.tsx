@@ -8,6 +8,7 @@ import { cx } from "@/lib/cx";
 import { fold, quantity } from "@/lib/format";
 import { HEALTH } from "@/lib/labels";
 import { useParam } from "@/lib/params";
+import { projectOption, useProjects } from "@/project/picker";
 import { useMe } from "@/session";
 import { Button } from "@/ui/button";
 import { FilterSelect, SearchBox, Segmented } from "@/ui/form";
@@ -27,7 +28,7 @@ export function Component() {
   const [opened, setOpened] = useParam("kpi");
   const [text, setText] = useState("");
   const [adds, setAdds] = useState(false);
-  const projects = useQuery(q.projects(false)).data ?? [];
+  const projects = useProjects(project_id);
   const values = useQuery(q.kpiValues(project_id || undefined));
   const project = projects.find((one) => one.id === project_id);
   const currency = project?.currency ?? me.workspace.currency;
@@ -44,7 +45,7 @@ export function Component() {
               label="Toda la cartera"
               value={project_id}
               onChange={setProject}
-              options={projects.map((one) => ({ value: one.id, label: one.name }))}
+              options={projects.map(projectOption)}
             />
             {me.can_write && (
               <Button variant="primary" icon={Plus} onClick={() => setAdds(true)}>
@@ -170,7 +171,7 @@ function Values({
                 .filter((kpi) => kpi.category === category)
                 .map((kpi) => (
                   <tr key={kpi.key}>
-                    <td className="min-w-40">
+                    <td className="wrap-anywhere min-w-40">
                       <button
                         type="button"
                         className="row-link text-start font-[560]"

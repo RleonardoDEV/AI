@@ -79,3 +79,23 @@ test("el reajuste enseña lo que cambiaría antes de tocar nada", async ({ page 
   await dialog.getByRole("button", { name: "Cancelar" }).click();
   await expect(dialog).toHaveCount(0);
 });
+
+test("se menciona a alguien en un comentario, sin quitar las manos del teclado", async ({ page }) => {
+  await open(page, await projectPath(page, "PORTAL", "/plan?view=table"));
+  await page.locator("main table tbody .row-link").nth(2).click();
+  const box = page.getByLabel("Escribir un comentario");
+  const text = `antes del viernes, vuelta ${test.info().retry + 1}`;
+  await box.click();
+  await box.pressSequentially("¿Lo miras tú, @mar");
+  const first = page.getByRole("listbox", { name: "Personas" }).getByRole("option").first();
+  const person = (await first.innerText()).trim().split("\n").at(-1) ?? "";
+  expect(person).toMatch(/^Mar/);
+  await page.keyboard.press("Enter");
+  await box.pressSequentially(`${text}?`);
+  await page.keyboard.press("ControlOrMeta+Enter");
+  const comment = page.getByRole("dialog").getByRole("listitem").filter({ hasText: text });
+  await expect(comment).toContainText(person);
+  await expect(box).toHaveValue("");
+  // La ficha sigue abierta: Intro y Escape eran de la lista, no suyos.
+  await expect(page.getByRole("dialog")).toHaveCount(1);
+});

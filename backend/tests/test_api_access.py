@@ -200,6 +200,18 @@ async def test_nobody_reads_a_project_that_is_not_theirs(admin: Api, path: str) 
     assert denied == missing
 
 
+@pytest.mark.parametrize("path", ["/kpis/values", "/goals", "/reports", "/routines"])
+async def test_filtering_by_a_project_out_of_reach_is_not_an_empty_list(
+    admin: Api, path: str
+) -> None:
+    """Una lista vacía daría a entender que no hay nada, y lo que no hay es acceso."""
+    project = await admin.project()
+    member = await admin.invite("Leo")
+    await admin.get(path, params={"project_id": project})
+    denied = await member.get(path, params={"project_id": project}, expect=403)
+    assert denied["code"] == "project_denied"
+
+
 async def test_lists_only_contain_visible_projects(admin: Api) -> None:
     await admin.project("Secreto")
     bruno = await admin.invite("Bruno")

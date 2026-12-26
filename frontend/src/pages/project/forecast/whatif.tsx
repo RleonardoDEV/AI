@@ -162,7 +162,12 @@ export function WhatIf({ project }: { project: ProjectOut }) {
         )}
         {drafts.length === 0 &&
           ideas.map((idea) => (
-            <Button key={idea.text} variant="quiet" className="text-ink-2" onClick={idea.run}>
+            <Button
+              key={idea.text}
+              variant="quiet"
+              className="max-w-full shrink! whitespace-normal! py-1 text-start text-ink-2"
+              onClick={idea.run}
+            >
               {idea.text}
             </Button>
           ))}

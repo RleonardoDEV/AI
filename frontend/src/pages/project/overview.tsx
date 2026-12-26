@@ -177,7 +177,7 @@ function Attention({ items }: { items: readonly AttentionOut[] }) {
                     <p className="mt-0.5">{item.action}.</p>
                   </div>
                   {item.owner && (
-                    <span className="max-sm:hidden">
+                    <span className="max-w-44 max-sm:hidden">
                       <Person name={item.owner} />
                     </span>
                   )}

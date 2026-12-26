@@ -53,3 +53,15 @@ test("un panel nuevo, con su gráfico", async ({ page }) => {
   await expect(page).toHaveURL(/\/dashboards\/[0-9a-f-]{36}/);
   await expect(page.getByRole("heading", { level: 1, name: "Panel de prueba" })).toBeVisible();
 });
+
+test("un enlace filtrado por un proyecto que ya no está lo dice, y deja ver los demás", async ({ page }) => {
+  await open(page, "/dashboards");
+  const panel = await page.locator("main a[href^='/dashboards/']").first().getAttribute("href");
+  for (const path of [panel, "/kpis", "/goals", "/reports", "/routines", "/alerts"]) {
+    await open(page, `${path}?project=11111111-1111-4111-8111-111111111111`);
+    await expect(page.getByText("Esto no está disponible")).toBeVisible();
+    await page.getByRole("button", { name: "Ver todos los proyectos" }).click();
+    await expect(page.getByText("Esto no está disponible")).toHaveCount(0);
+    expect(new URL(page.url()).search).toBe("");
+  }
+});

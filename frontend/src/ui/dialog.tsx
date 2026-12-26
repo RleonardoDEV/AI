@@ -38,6 +38,8 @@ export interface DialogProps {
   actions?: ReactNode;
   /** El contenido llega hasta el borde. */
   flush?: boolean;
+  /** Tan alta como se pueda, aunque sobre sitio: el contenido se reparte la altura. */
+  tall?: boolean;
   /** Al abrir, el foco va al primer campo; si no, al título, para que se lea de qué va esto. */
   startsInField?: boolean;
 }
@@ -46,8 +48,8 @@ const FIELD =
   ":is(input:not([type=hidden], [type=checkbox], [type=radio], [type=file]), textarea, select):enabled";
 
 export function Dialog(props: DialogProps) {
-  const { title, children, onClose, footer, description, sheet, width, isDirty, actions, flush } = props;
-  const { startsInField } = props;
+  const { title, children, onClose, footer, description, sheet, width, isDirty, actions } = props;
+  const { flush, tall, startsInField } = props;
   const dialog = useRef<HTMLDialogElement>(null);
   const pressedOutside = useRef(false);
   const [asks, setAsks] = useState(false);
@@ -88,7 +90,7 @@ export function Dialog(props: DialogProps) {
     <CloseContext value={close}>
       <dialog
         ref={dialog}
-        className={cx("overlay dialog", sheet && "sheet")}
+        className={cx("overlay dialog", sheet && "sheet", tall && "tall")}
         style={width ? ({ "--dialog": width } as object) : undefined}
         aria-labelledby={id}
         closedby={isDirty ? "closerequest" : "any"}

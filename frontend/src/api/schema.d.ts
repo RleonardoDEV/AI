@@ -5252,6 +5252,11 @@ export interface components {
              * @enum {string}
              */
             axis?: "x" | "y";
+            /**
+             * Is Key
+             * @default false
+             */
+            is_key?: boolean;
             /** Label */
             label: string;
             /** Value */

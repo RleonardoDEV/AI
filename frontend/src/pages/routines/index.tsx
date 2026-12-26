@@ -7,6 +7,7 @@ import { q, useAction } from "@/api/queries";
 import type { RoutineOut, RoutineTemplateOut, RunOut } from "@/api/schema";
 import { capital, dayAndTime, listed, plural } from "@/lib/format";
 import { useParam } from "@/lib/params";
+import { projectOption, useProjects } from "@/project/picker";
 import { useMe } from "@/session";
 import { Button, IconButton } from "@/ui/button";
 import { confirm, Dialog } from "@/ui/dialog";
@@ -27,7 +28,7 @@ interface Editing {
 /** Lo que Atalaya hace por su cuenta: cuándo mira y qué hace cuando se cumple. */
 export function Component() {
   const [project_id, setProject] = useParam("project");
-  const projects = useQuery(q.projects(false)).data ?? [];
+  const projects = useProjects(project_id);
   const routines = useQuery(q.routines(project_id || undefined));
   const templates = useQuery(q.routineTemplates()).data ?? [];
   const [editing, setEditing] = useState<Editing | null>(null);
@@ -64,7 +65,7 @@ export function Component() {
               label="Todos los proyectos"
               value={project_id}
               onChange={setProject}
-              options={projects.map((project) => ({ value: project.id, label: project.name }))}
+              options={projects.map(projectOption)}
             />
             {add}
           </>

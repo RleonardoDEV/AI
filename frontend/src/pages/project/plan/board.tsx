@@ -59,7 +59,7 @@ export function Board({
                   {TASK_STATUS[status]}
                   <span className="tnum font-normal text-ink-2">{own.length}</span>
                 </h2>
-                <ul className="grid content-start gap-2">
+                <ul className="grid grid-cols-1 content-start gap-2">
                   {shown.map((item) => (
                     <Card
                       key={item.task.id}

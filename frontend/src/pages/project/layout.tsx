@@ -39,19 +39,30 @@ function Project({ project }: { project: ProjectOut }) {
       <PageHeader
         tabTitle={project.name}
         title={
-          <span className="flex items-center gap-3">
-            {summary && <StatusIcon status={summary.health} size={22} label={HEALTH[summary.health]} />}
-            {project.name}
+          <span className="flex items-start gap-3">
+            {summary && (
+              // A la altura de la primera línea: un nombre largo ocupa varias.
+              <span className="flex h-[1lh] shrink-0 items-center">
+                <StatusIcon status={summary.health} size={22} label={HEALTH[summary.health]} />
+              </span>
+            )}
+            <span className="min-w-0">{project.name}</span>
           </span>
         }
         meta={
-          <ul className="flex flex-wrap gap-x-2">
-            {[project.code, ...facts].map((fact) => (
-              <li key={fact} className="not-last:after:ms-2 not-last:after:content-['·'] first:font-[560]">
-                {fact}
-              </li>
-            ))}
-          </ul>
+          // El punto de lo que empieza línea cae fuera de la caja, y no se ve.
+          <div className="overflow-x-clip">
+            <ul className="-ms-4 flex flex-wrap">
+              {[project.code, ...facts].map((fact) => (
+                <li
+                  key={fact}
+                  className="relative ps-4 before:absolute before:start-0 before:w-4 before:text-center before:content-['·'] first:font-[560]"
+                >
+                  {fact}
+                </li>
+              ))}
+            </ul>
+          </div>
         }
         actions={
           <>

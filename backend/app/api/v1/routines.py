@@ -11,6 +11,7 @@ from sqlalchemy import func, select
 
 from app.api.v1.common import ApiModel, Message
 from app.auth.deps import CurrentUser, Principal
+from app.authz.projects import require_project
 from app.context import Ctx, Db
 from app.intelligence.kpi.catalog import Kpi
 from app.intelligence.routines import describe_action, describe_trigger
@@ -161,6 +162,7 @@ async def get_routines(
 ) -> list[RoutineOut]:
     routines = await list_routines(db, principal)
     if project_id is not None:
+        await require_project(db, principal, project_id)
         # Las que miran toda la cartera también actúan sobre este proyecto.
         routines = [r for r in routines if r.project_id in (None, project_id)]
     return await _present(db, principal, routines)

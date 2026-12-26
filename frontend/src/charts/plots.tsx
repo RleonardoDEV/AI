@@ -217,11 +217,19 @@ function XLabels({
       </Text>
     ));
   }
-  const step = band ? Math.max(1, Math.ceil((widest + 14 * u) / band)) : 1;
+  const last = categories.length - 1;
+  // El último se mete hacia dentro para no salirse, y el anterior tiene que dejarle sitio.
+  const shift = Math.max(0, widest / 2 - (width - (centers[last] ?? 0)));
+  const step = isTime && band ? Math.max(1, Math.ceil((widest + shift + 14 * u) / band)) : 1;
+  let free = 0;
   return categories.map((item, index) => {
-    // Se cuenta desde el final: lo más reciente es lo que más importa.
-    if ((categories.length - 1 - index) % step) return null;
-    const x = clamp(centers[index] ?? 0, index ? 0 : widest / 2, width - widest / 2);
+    // Las fechas, a intervalos iguales y contando desde el final: lo más reciente es lo que más importa.
+    if ((last - index) % step) return null;
+    const half = textWidth(item.label, { size }) / 2;
+    const x = clamp(centers[index] ?? 0, half, width - half);
+    // Los nombres no llevan orden que respetar: van los que quepan.
+    if (!isTime && x - half < free) return null;
+    free = x + half + 10 * u;
     return (
       <Text key={item.key} x={x} y={y} anchor="middle">
         {item.label}
@@ -334,7 +342,7 @@ function Rules({
 function withReferences(values: number[], data: ChartData): number[] {
   const top = Math.max(0, ...values.map(Math.abs));
   const wanted = (data.references ?? [])
-    .filter((item) => (item.axis ?? "y") === "y" && Math.abs(item.value) <= 2.5 * top)
+    .filter((item) => (item.axis ?? "y") === "y" && (item.is_key || Math.abs(item.value) <= 2.5 * top))
     .map((item) => item.value);
   return [...values, ...wanted];
 }
@@ -967,7 +975,9 @@ function share(data: ChartData, { width, u }: Frame): Plot {
               style={{ background: fill(part.paint) }}
             />
             <span className="truncate text-ink-2">{part.category.label}</span>
-            <span className="ms-auto font-[600]">{valueText(part.value, unit, currency)}</span>
+            <span className="ms-auto whitespace-nowrap font-[600]">
+              {valueText(part.value, unit, currency)}
+            </span>
           </li>
         ))}
       </ul>

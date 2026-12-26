@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { ChevronDown } from "lucide-react";
-import { useId, useState } from "react";
+import { useId, useMemo, useState } from "react";
 import { q } from "@/api/queries";
 import type { ProjectOut } from "@/api/schema";
 import { cx } from "@/lib/cx";
@@ -18,11 +18,28 @@ export function useProjectFilter(): [string[], (ids: readonly string[]) => void]
   return [value ? value.split(",") : [], (ids) => set(ids.join(",") || null)];
 }
 
+/**
+ * Los proyectos entre los que elegir. Si el que ya está elegido se ha archivado, también sale: no
+ * cuenta en la cartera, pero se puede leer entero y pedir su informe de cierre.
+ */
+export function useProjects(chosen?: string | null): readonly ProjectOut[] {
+  const active = useQuery(q.projects(false)).data;
+  const isAbsent = Boolean(chosen && active && !active.some((project) => project.id === chosen));
+  const archived = useQuery({ ...q.projects(true), enabled: isAbsent }).data;
+  const own = isAbsent ? archived?.find((project) => project.id === chosen) : undefined;
+  return useMemo(() => (own ? [...(active ?? []), own] : (active ?? [])), [active, own]);
+}
+
+export const projectOption = ({ id, name, is_archived }: ProjectOut) => ({
+  value: id,
+  label: is_archived ? `${name} (archivado)` : name,
+});
+
 export function usePickedNames(ids: readonly string[]): string {
-  const projects = useQuery(q.projects(false)).data ?? [];
+  const projects = useProjects(ids.length === 1 ? ids[0] : null);
   if (!ids.length) return "Todos los proyectos";
   const names = projects.filter((project) => ids.includes(project.id)).map((project) => project.name);
-  return names.length === 1 ? (names[0] ?? "") : `${ids.length} proyectos`;
+  return names.length === 1 && ids.length === 1 ? (names[0] ?? "") : plural(ids.length, "proyecto");
 }
 
 /** Filtro de proyectos sobre un panel, unos indicadores o una lista de informes. */

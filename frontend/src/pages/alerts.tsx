@@ -36,14 +36,17 @@ export function Component() {
   const [asked, setState] = useParam("state");
   const state = asked === "all" ? "all" : "open";
   const alerts = useQuery({ ...q.alerts(state), placeholderData: (before) => before });
-  const projects = useQuery(q.projects(false)).data ?? [];
+  const list = useQuery(q.projects(false)).data;
+  const projects = list ?? [];
+  // Un aviso antiguo puede llevar a un proyecto que ya no está: decir que no hay alertas despistaría.
+  const isLost = list !== undefined && ids.some((id) => !list.some((project) => project.id === id));
   const mutes = (useQuery(q.mutes()).data ?? []).filter(
     (mute) => !ids.length || ids.includes(mute.project_id),
   );
   const shown = (alerts.data ?? []).filter((alert) => !ids.length || ids.includes(alert.project_id));
   return (
     <>
-      <PageHeader title="Alertas" meta={<Headline>{alerts.data && summaryOf(shown)}</Headline>}>
+      <PageHeader title="Alertas" meta={!isLost && <Headline>{alerts.data && summaryOf(shown)}</Headline>}>
         <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
           <Segmented
             label="Qué alertas ver"
@@ -59,7 +62,14 @@ export function Component() {
       </PageHeader>
       <Loaded query={alerts} bones={<Bones rows={10} />}>
         {() =>
-          shown.length ? (
+          isLost ? (
+            <Empty
+              title="Esto no está disponible"
+              action={<Button onClick={() => setIds([])}>Ver todos los proyectos</Button>}
+            >
+              Alguno de los proyectos no existe, está archivado o no tienes acceso a él.
+            </Empty>
+          ) : shown.length ? (
             <ByProject alerts={shown} projects={projects} />
           ) : (
             <Empty

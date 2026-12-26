@@ -8,6 +8,7 @@ import { Spark } from "@/charts/spark";
 import { listed, plural, quantity } from "@/lib/format";
 import { HEALTH } from "@/lib/labels";
 import { useParam } from "@/lib/params";
+import { projectOption, useProjects } from "@/project/picker";
 import { useMe } from "@/session";
 import { Button } from "@/ui/button";
 import { FilterSelect, Segmented } from "@/ui/form";
@@ -31,7 +32,7 @@ export function Component() {
   const [show, setShow] = useParam("show");
   const [adds, setAdds] = useState(false);
   const isClosed = show === "closed";
-  const projects = useQuery(q.projects(false)).data ?? [];
+  const projects = useProjects(project_id);
   const goals = useQuery({
     ...q.goals(project_id || undefined, isClosed),
     placeholderData: keepPreviousData,
@@ -62,7 +63,7 @@ export function Component() {
             label="Todos los proyectos"
             value={project_id}
             onChange={setProject}
-            options={projects.map((project) => ({ value: project.id, label: project.name }))}
+            options={projects.map(projectOption)}
           />
         </div>
       </PageHeader>

@@ -4,6 +4,7 @@ import {
   createContext,
   type ReactNode,
   type Ref,
+  useCallback,
   useContext,
   useId,
   useImperativeHandle,
@@ -73,8 +74,11 @@ type Control = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
 interface FormState {
   errors: Errors;
   recheck: (control: Control) => void;
+  /** El valor de partida de un campo ha llegado tarde: no es algo que haya cambiado la persona. */
+  settle: (name: string) => void;
 }
-const FormContext = createContext<FormState>({ errors: {}, recheck: () => undefined });
+const ALONE: FormState = { errors: {}, recheck: () => undefined, settle: () => undefined };
+const FormContext = createContext<FormState>(ALONE);
 
 function problemOf(control: Control): string | null {
   const { validity, value, dataset } = control;
@@ -121,21 +125,33 @@ export interface FormProps extends Omit<ComponentProps<"form">, "onSubmit" | "re
   handle?: Ref<FormHandle>;
 }
 
-function snapshot(form: HTMLFormElement | null): string {
-  return form ? JSON.stringify([...new FormData(form)].filter(([, value]) => typeof value === "string")) : "";
-}
+type Entry = [name: string, value: FormDataEntryValue];
+
+const entriesOf = (form: HTMLFormElement | null): Entry[] =>
+  form ? [...new FormData(form)].filter(([, value]) => typeof value === "string") : [];
+const isSame = (one: readonly Entry[], other: readonly Entry[]) =>
+  JSON.stringify(one) === JSON.stringify(other);
 
 export function Form({ onSubmit, check, onBusy, handle, children, ...rest }: FormProps) {
   const form = useRef<HTMLFormElement>(null);
-  const initial = useRef("");
+  const initial = useRef<Entry[]>([]);
   const busy = useRef(false);
   const [errors, setErrors] = useState<Errors>({});
   const [failure, setFailure] = useState<string | null>(null);
 
   useLayoutEffect(() => {
-    initial.current = snapshot(form.current);
+    initial.current = entriesOf(form.current);
   }, []);
-  useImperativeHandle(handle, () => ({ isDirty: () => snapshot(form.current) !== initial.current }), []);
+  useImperativeHandle(
+    handle,
+    () => ({ isDirty: () => !isSame(entriesOf(form.current), initial.current) }),
+    [],
+  );
+  const settle = useCallback((name: string) => {
+    const now = entriesOf(form.current);
+    const others = (entries: readonly Entry[]) => entries.filter(([key]) => key !== name);
+    if (isSame(others(now), others(initial.current))) initial.current = now;
+  }, []);
 
   function recheck(control: Control) {
     if (!(control.name in errors)) return;
@@ -165,7 +181,7 @@ export function Form({ onSubmit, check, onBusy, handle, children, ...rest }: For
     onBusy?.(true);
     try {
       await onSubmit(values, submitter);
-      initial.current = snapshot(form.current);
+      initial.current = entriesOf(form.current);
     } catch (error) {
       setFailure(errorText(error));
     } finally {
@@ -175,7 +191,7 @@ export function Form({ onSubmit, check, onBusy, handle, children, ...rest }: For
   }
 
   return (
-    <FormContext value={{ errors, recheck }}>
+    <FormContext value={{ errors, recheck, settle }}>
       <form
         ref={form}
         noValidate
@@ -464,10 +480,34 @@ export function SelectField({
   ...rest
 }: SelectProps) {
   const { id, error, control } = useField({ name, hint, missing });
+  const { settle } = useContext(FormContext);
+  const element = useRef<HTMLSelectElement>(null);
+  const isTouched = useRef(false);
+
+  // El valor de partida puede estar antes que sus opciones, y React solo lo aplica al principio: sin
+  // esto quedaría elegida la primera de la lista.
+  const first = rest.defaultValue === undefined ? null : String(rest.defaultValue);
+  const isThere = first !== null && items.some((item) => item.value === first);
+  useLayoutEffect(() => {
+    const select = element.current;
+    if (!select || !isThere || isTouched.current || select.value === first) return;
+    select.value = first ?? "";
+    settle(name);
+  }, [isThere, first, name, settle]);
+
   return (
     <Shell {...{ id, label, hint, error, quiet, className }}>
       <span className="relative flex items-center">
-        <select className={cx(INPUT, "appearance-none truncate pe-8")} {...control} {...rest}>
+        <select
+          ref={element}
+          className={cx(INPUT, "appearance-none truncate pe-8")}
+          {...control}
+          {...rest}
+          onChange={(event) => {
+            isTouched.current = true;
+            rest.onChange?.(event);
+          }}
+        >
           {empty !== undefined && <option value="">{empty}</option>}
           {[...Map.groupBy(items, (item) => item.group)].map(([group, own]) =>
             group ? (

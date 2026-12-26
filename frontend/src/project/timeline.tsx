@@ -64,7 +64,7 @@ export function ProjectTimeline({
         {months.map((month) => (
           <span
             key={month.iso}
-            className="absolute inset-y-0 border-line border-s ps-1.5 text-ink-2 text-xs"
+            className="absolute inset-y-0 whitespace-nowrap border-line border-s ps-1.5 text-ink-2 text-xs"
             style={{ insetInlineStart: `${at(month.iso)}%` }}
           >
             {/* Al final no cabe el nombre: se saldría por la derecha. */}
@@ -74,7 +74,7 @@ export function ProjectTimeline({
 
         {/* Hoy */}
         <span className="absolute inset-y-0 w-px bg-accent" style={{ insetInlineStart: `${at(today)}%` }}>
-          <span className="-translate-x-1/2 absolute top-0 rounded-sm bg-accent px-1.5 font-[560] text-on-accent text-xs">
+          <span className="-translate-x-1/2 absolute top-0 whitespace-nowrap rounded-sm bg-accent px-1.5 font-[560] text-on-accent text-xs">
             Hoy
           </span>
         </span>

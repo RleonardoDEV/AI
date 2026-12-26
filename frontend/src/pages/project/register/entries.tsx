@@ -96,7 +96,7 @@ export function RiskSheet({
           value={risk.description}
           maxLength={2000}
           isLocked={isLocked}
-          className="wide -mx-2 font-[640] text-lg"
+          className="wide -mx-2 font-[640] text-lg leading-6!"
           onSave={(description) => description && save({ description })}
         />
         <div className="grid gap-0.5">
@@ -226,7 +226,7 @@ export function EntrySheet({
             value={entry.title}
             maxLength={240}
             isLocked={isLocked}
-            className="wide -mx-2 font-[640] text-lg"
+            className="wide -mx-2 font-[640] text-lg leading-6!"
             onSave={(title) => title && save({ title })}
           />
           {entry.reopened > 0 && (

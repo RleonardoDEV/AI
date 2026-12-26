@@ -2,6 +2,7 @@ import type { UseQueryResult } from "@tanstack/react-query";
 import { type ReactNode, useEffect } from "react";
 import { ApiError, errorText } from "@/api/client";
 import { cx } from "@/lib/cx";
+import { useParam } from "@/lib/params";
 import { Button } from "./button";
 
 /** Cabecera de una pantalla: qué es, en qué estado está y qué se puede hacer. */
@@ -110,8 +111,15 @@ export function Failure({ error, retry }: { error: unknown; retry?: () => void }
       </p>
       <p className="max-w-prose text-ink-2">{errorText(error)}</p>
       {retry && !isMissing && <Button onClick={retry}>Volver a intentarlo</Button>}
+      {error instanceof ApiError && error.code === "project_denied" && <AllProjects />}
     </div>
   );
+}
+
+/** El filtro va en la dirección, y un enlace antiguo puede llevar un proyecto que ya no está. */
+function AllProjects() {
+  const [project, setProject] = useParam("project");
+  return project && <Button onClick={() => setProject(null)}>Ver todos los proyectos</Button>;
 }
 
 /** Huecos con la forma de lo que va a llegar. */

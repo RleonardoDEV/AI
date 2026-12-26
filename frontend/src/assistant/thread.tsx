@@ -6,6 +6,7 @@ import { ApiError } from "@/api/client";
 import { q } from "@/api/queries";
 import type { AskedChartIn } from "@/api/schema";
 import { cx } from "@/lib/cx";
+import { useProjects } from "@/project/picker";
 import { pendingQuestion, takeAssistantFocus } from "@/shell/ui";
 import { Button, IconButton } from "@/ui/button";
 import { Menu, MenuChoice, MenuChoices, MenuDivider } from "@/ui/menu";
@@ -252,7 +253,7 @@ function useScope(
 }
 
 function Scope({ value, onChange }: { value: string | undefined; onChange: (id: string | null) => void }) {
-  const projects = useQuery(q.projects(false)).data ?? [];
+  const projects = useProjects(value);
   const name = projects.find((project) => project.id === value)?.name ?? "Toda la cartera";
   return (
     <Menu

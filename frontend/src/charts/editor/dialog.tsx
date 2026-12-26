@@ -60,6 +60,7 @@ export function ChartDialog({
       width="68rem"
       onClose={onClose}
       flush={draft !== null}
+      tall={draft !== null}
       startsInField={!draft}
       isDirty={() => draft !== null && JSON.stringify(draft) !== JSON.stringify(initial ?? null)}
       footer={
@@ -248,7 +249,7 @@ function Adjust({
   const catalog = useQuery(q.chartCatalog());
   const data = preview.data;
   return (
-    <div className="grid min-h-0 md:h-[min(40rem,72dvh)] md:grid-cols-[24rem_1fr] md:grid-rows-[minmax(0,1fr)]">
+    <div className="grid min-h-0 md:h-full md:grid-cols-[24rem_1fr] md:grid-rows-[minmax(0,1fr)]">
       <div className="order-2 min-w-0 border-line p-5 max-md:border-t md:order-1 md:overflow-y-auto md:overscroll-contain md:border-e">
         <Loaded query={catalog}>
           {(all) => (
@@ -279,7 +280,7 @@ function Adjust({
           </p>
         )}
         <div className="mt-3 min-h-64 flex-1 overflow-auto md:min-h-0" aria-busy={preview.isFetching}>
-          {data ? <Chart data={data} isFilling /> : !preview.isError && <Bones rows={6} />}
+          {data ? <Chart data={data} isFilling={!data.stat} /> : !preview.isError && <Bones rows={6} />}
         </div>
         {data && !preview.isError && (
           <p className="mt-2 text-ink-2 text-xs">

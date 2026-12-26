@@ -1,5 +1,16 @@
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Copy, EllipsisVertical, Heading, type LucideIcon, Pencil, Plus, Trash2 } from "lucide-react";
+import {
+  ChevronDown,
+  Copy,
+  EllipsisVertical,
+  Heading,
+  type LucideIcon,
+  MoveDown,
+  MoveUp,
+  Pencil,
+  Plus,
+  Trash2,
+} from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useBeforeUnload, useBlocker, useNavigate, useParams } from "react-router";
 import { api } from "@/api/client";
@@ -20,7 +31,7 @@ import { DragHandle } from "@/ui/drag";
 import { CheckField, FormDialog, TextArea, TextField } from "@/ui/form";
 import { Linked } from "@/ui/linked";
 import { Menu, MenuChoice, MenuChoices, MenuDivider, MenuItem } from "@/ui/menu";
-import { Bones, Empty, Loaded, PageHeader } from "@/ui/page";
+import { Bones, Empty, Failure, Loaded, PageHeader } from "@/ui/page";
 import { toast } from "@/ui/toast";
 import { type Place, placesOf, WIDTHS } from "./layout";
 
@@ -145,7 +156,9 @@ function Dashboard({ item }: { item: DashboardDetailOut }) {
           )
         }
       />
-      {widgets.length ? (
+      {!draft && data.isError ? (
+        <Failure error={data.error} retry={() => void data.refetch()} />
+      ) : widgets.length ? (
         <Grid
           widgets={widgets}
           results={data.data ?? NONE}
@@ -270,6 +283,8 @@ function Grid({
             isDragged={dragged === widget.id}
             tools={
               onChange && {
+                isFirst: index === 0,
+                isLast: index === widgets.length - 1,
                 onDrag: (isOn) => {
                   setDragged(isOn ? widget.id : null);
                   if (isOn) start.current = widgets;
@@ -298,6 +313,8 @@ function Grid({
 }
 
 interface Tools {
+  isFirst: boolean;
+  isLast: boolean;
   onDrag: (isOn: boolean) => void;
   onMoveOver: (id: string) => void;
   onCancel: () => void;
@@ -385,6 +402,8 @@ function Tile({
 function TileTools({
   widget,
   title,
+  isFirst,
+  isLast,
   onDrag,
   onMoveOver,
   onCancel,
@@ -395,38 +414,57 @@ function TileTools({
 }: Tools & { widget: Widget; title: string }) {
   const width = WIDTHS.find((one) => one.value === (widget.width ?? 2))?.label;
   return (
-    <div className="mb-2 flex items-center gap-1 rounded-md bg-sunken p-1">
-      <DragHandle
-        id={widget.id}
-        label={`Mover «${title}» con las flechas`}
-        onDrag={onDrag}
-        onOver={onMoveOver}
-        onStep={onStep}
-        onCancel={onCancel}
-      />
-      <Menu
-        trigger={
-          <Button size="sm" variant="quiet" aria-label={`${width}: ancho de «${title}»`}>
-            {width}
-          </Button>
-        }
-      >
-        <MenuChoices label="Ancho">
-          {WIDTHS.map((one) => (
-            <MenuChoice
-              key={one.value}
-              checked={one.value === (widget.width ?? 2)}
-              onSelect={() => onWidth(one.value)}
-            >
-              {one.label}
-            </MenuChoice>
-          ))}
-        </MenuChoices>
-      </Menu>
-      <span className="ms-auto flex">
-        <Tool icon={Pencil} label={`Cambiar «${title}»`} hint="Cambiar" onClick={onEdit} />
-        <Tool icon={Trash2} label={`Quitar «${title}»`} hint="Quitar" onClick={onRemove} />
-      </span>
+    <div className="@container mb-2 rounded-md bg-sunken p-1">
+      <div className="flex items-center gap-1">
+        <DragHandle
+          id={widget.id}
+          label={`Mover «${title}» con las flechas`}
+          onDrag={onDrag}
+          onOver={onMoveOver}
+          onStep={onStep}
+          onCancel={onCancel}
+        />
+        <Menu
+          trigger={
+            <Button size="sm" variant="quiet" aria-label={`${width}: ancho y orden de «${title}»`}>
+              {width}
+              <ChevronDown size={14} aria-hidden="true" className="text-ink-2" />
+            </Button>
+          }
+        >
+          <MenuChoices label="Ancho">
+            {WIDTHS.map((one) => (
+              <MenuChoice
+                key={one.value}
+                checked={one.value === (widget.width ?? 2)}
+                onSelect={() => onWidth(one.value)}
+              >
+                {one.label}
+              </MenuChoice>
+            ))}
+          </MenuChoices>
+          {/* Arrastrar no puede ser la única forma de moverlo sin teclado. */}
+          <MenuDivider />
+          <MenuItem icon={MoveUp} disabled={isFirst} onSelect={() => onStep(-1)}>
+            Mover antes
+          </MenuItem>
+          <MenuItem icon={MoveDown} disabled={isLast} onSelect={() => onStep(1)}>
+            Mover después
+          </MenuItem>
+          <MenuDivider />
+          <MenuItem icon={Pencil} onSelect={onEdit}>
+            Cambiar…
+          </MenuItem>
+          <MenuItem icon={Trash2} danger onSelect={onRemove}>
+            Quitar
+          </MenuItem>
+        </Menu>
+        {/* En lo más estrecho no caben: quedan en el menú. */}
+        <span className="ms-auto flex @max-[12.5rem]:hidden">
+          <Tool icon={Pencil} label={`Cambiar «${title}»`} hint="Cambiar" onClick={onEdit} />
+          <Tool icon={Trash2} label={`Quitar «${title}»`} hint="Quitar" onClick={onRemove} />
+        </span>
+      </div>
     </div>
   );
 }

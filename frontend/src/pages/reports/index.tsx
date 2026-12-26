@@ -7,7 +7,7 @@ import { q, useAction } from "@/api/queries";
 import type { AppApiV1ReportsTemplateOut, ReportIn, ReportOut } from "@/api/schema";
 import { ago, fold, plural, shortDate } from "@/lib/format";
 import { useParam } from "@/lib/params";
-import { ProjectChecks } from "@/project/picker";
+import { ProjectChecks, projectOption, useProjects } from "@/project/picker";
 import { useMe } from "@/session";
 import { Button } from "@/ui/button";
 import { FilterSelect, FormDialog, RadioField, SearchBox, SelectField, TextField } from "@/ui/form";
@@ -28,15 +28,20 @@ export function Component() {
   const [kind, setNew] = useParam("new");
   const [text, setText] = useState("");
   const reports = useQuery(q.reports(project_id || undefined));
-  const projects = useQuery(q.projects(false)).data ?? [];
+  const projects = useProjects(project_id);
+  const archived = useQuery(q.projects(true)).data;
   const shares = useQuery(q.shares()).data;
-  const names = useMemo(() => new Map(projects.map((project) => [project.id, project.name])), [projects]);
+  const names = useMemo(
+    () => new Map([...projects, ...(archived ?? [])].map((project) => [project.id, project.name])),
+    [projects, archived],
+  );
   const shared = useMemo(() => new Set(shares?.map((share) => share.report_id)), [shares]);
 
   const columns: Column<ReportOut>[] = [
     {
       key: "title",
       label: "Informe",
+      className: "min-w-44 wrap-anywhere",
       sort: (row) => row.title,
       cell: (row) => (
         <>
@@ -55,10 +60,18 @@ export function Component() {
       key: "scope",
       label: "De qué trata",
       from: "md",
+      className: "min-w-40 wrap-anywhere",
       sort: (row) => scopeOf(row, names),
       cell: (row) => scopeOf(row, names),
     },
-    { key: "audience", label: "Para", from: "xl", sort: (row) => row.audience, cell: (row) => row.audience },
+    {
+      key: "audience",
+      label: "Para",
+      from: "xl",
+      className: "min-w-40 wrap-anywhere",
+      sort: (row) => row.audience,
+      cell: (row) => row.audience,
+    },
     {
       key: "as_of",
       label: "Datos del",
@@ -94,7 +107,7 @@ export function Component() {
           label="Todos los proyectos"
           value={project_id}
           onChange={(id) => setProject(id || null)}
-          options={projects.map((project) => ({ value: project.id, label: project.name }))}
+          options={projects.map(projectOption)}
         />
       </div>
       <Loaded query={reports} bones={<Bones rows={6} />}>
@@ -132,7 +145,7 @@ export function Component() {
 }
 
 function scopeOf(row: ReportOut, names: ReadonlyMap<string, string>): string {
-  if (row.project_id) return names.get(row.project_id) ?? "Un proyecto archivado";
+  if (row.project_id) return names.get(row.project_id) ?? "Un proyecto";
   return `Cartera, ${plural(row.project_count, "proyecto")}`;
 }
 
@@ -172,7 +185,7 @@ function NewReportForm({
   onClose: () => void;
 }) {
   const navigate = useNavigate();
-  const projects = useQuery(q.projects(false)).data ?? [];
+  const projects = useProjects(project_id);
   const [key, setKey] = useState(first);
   const template = templates.find((one) => one.key === key);
   const canBeOne = template?.scopes.includes("project") ?? true;
@@ -243,7 +256,7 @@ function NewReportForm({
               required
               empty="Elige uno"
               defaultValue={project_id}
-              options={projects.map((project) => ({ value: project.id, label: project.name }))}
+              options={projects.map(projectOption)}
             />
           )}
           {/* Lo que propone cada plantilla cambia con ella mientras nadie lo toque. */}

@@ -65,7 +65,7 @@ function cellText(cell: Cell, column: Column, data: ChartData): string {
 
 /** Los nombres llevan sitio para leerse; lo demás ocupa lo justo y la tabla se desplaza. */
 const width = (column: Column, place: number) =>
-  column.kind === "number" ? "num" : place === 0 ? "min-w-44" : "whitespace-nowrap";
+  column.kind === "number" ? "num" : place === 0 ? "wrap-anywhere min-w-44" : "whitespace-nowrap";
 
 export function ChartTable({ data, className }: { data: ChartData; className?: string | undefined }) {
   const { columns, rows } = sheetOf(data);

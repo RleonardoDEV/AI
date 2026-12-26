@@ -7,6 +7,7 @@ import { dayAndTime, WEEKDAYS } from "@/lib/format";
 import { HEALTH } from "@/lib/labels";
 import { unitMark } from "@/lib/units";
 import { usePeopleNames } from "@/project/fields";
+import { projectOption, useProjects } from "@/project/picker";
 import { useMe } from "@/session";
 import { FormDialog, TextField } from "@/ui/form";
 import { Choice, Hole } from "@/ui/hole";
@@ -331,9 +332,12 @@ function When({ draft, set }: PartProps) {
 }
 
 function Where({ draft, set, isInvalid }: PartProps & { isInvalid: boolean }) {
-  const projects = useQuery(q.projects(false)).data ?? [];
+  const projects = useProjects(draft.project_id);
   const isForOthers = draft.action !== "notify" || draft.to !== "me";
-  const shown = isForOthers ? projects.filter((project) => project.can_edit) : projects;
+  // El que ya tiene sale siempre, aunque se haya archivado: en blanco parecería que mira a todos.
+  const shown = projects.filter(
+    (project) => !isForOthers || project.can_edit || project.id === draft.project_id,
+  );
   return (
     <Choice
       name="project_id"
@@ -343,9 +347,9 @@ function Where({ draft, set, isInvalid }: PartProps & { isInvalid: boolean }) {
       onChange={(event) => set({ project_id: event.target.value })}
     >
       <option value="">{needsProject(draft) ? "Elige un proyecto" : "Todos los proyectos que veo"}</option>
-      {shown.map((project) => (
-        <option key={project.id} value={project.id}>
-          {project.name}
+      {shown.map(projectOption).map(({ value, label }) => (
+        <option key={value} value={value}>
+          {label}
         </option>
       ))}
     </Choice>

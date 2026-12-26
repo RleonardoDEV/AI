@@ -57,7 +57,6 @@ const WEEK = 7;
 /** El avance semana a semana, con lo que tocaba hasta el final del periodo. */
 export function pathOf(goal: GoalOut, today: string): ChartData {
   const days = goal.points.map((point) => point.on);
-  const total = Math.max(1, daysBetween(goal.starts_on, goal.ends_on));
   const last = days.at(-1) ?? goal.starts_on;
   if (goal.state === "active") {
     // Un último tramo de dos días se vería como una semana entera: se une al anterior.
@@ -67,8 +66,12 @@ export function pathOf(goal: GoalOut, today: string): ChartData {
     days.push(goal.ends_on);
   }
   const known = new Map(goal.points.map((point) => [point.on, point]));
+  // Lo que ya se cumple y solo hay que mantener cuenta entero desde el primer día, así que lo previsto
+  // no es solo el tiempo pasado: sigue desde donde va hoy hasta completarse el último día.
+  const reached = goal.points.at(-1)?.expected ?? 0;
+  const left = Math.max(1, daysBetween(last, goal.ends_on));
   const expected = (day: string) =>
-    known.get(day)?.expected ?? Math.min(100, (100 * daysBetween(goal.starts_on, day)) / total);
+    known.get(day)?.expected ?? Math.min(100, reached + ((100 - reached) * daysBetween(last, day)) / left);
   return {
     type: "line",
     title: "Avance del objetivo",
@@ -119,6 +122,7 @@ export function seriesOf(result: ResultOut, currency: string, today: string): Ch
         axis: "y",
         label: result.is_upkeep ? (result.direction === "down" ? "Máximo" : "Mínimo") : "Objetivo",
         value: result.target,
+        is_key: true,
       },
     ],
   };

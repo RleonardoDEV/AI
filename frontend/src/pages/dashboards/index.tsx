@@ -16,6 +16,7 @@ const COLUMNS: readonly Column<DashboardOut>[] = [
   {
     key: "name",
     label: "Panel",
+    className: "wrap-anywhere min-w-44",
     sort: (item) => item.name,
     cell: (item) => (
       <>

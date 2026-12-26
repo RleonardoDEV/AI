@@ -1,9 +1,10 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { createRef } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { ApiError } from "@/api/client";
 import { Button } from "./button";
-import { Form, NumberField, parseNumber, TextField, writeNumber } from "./form";
+import { Form, type FormHandle, NumberField, parseNumber, SelectField, TextField, writeNumber } from "./form";
 
 function Sample({ onSubmit }: { onSubmit: (name: string, hours: number | null) => unknown }) {
   return (
@@ -86,5 +87,34 @@ describe("números escritos a mano", () => {
 
   it("lo que se escribe en el campo se vuelve a leer igual", () => {
     for (const value of [0, 0.5, 1234.56, -7]) expect(parseNumber(writeNumber(value))).toBe(value);
+  });
+});
+
+describe("lista cuyo valor de partida llega antes que sus opciones", () => {
+  const ANA = { value: "ana", label: "Ana" };
+  const LEO = { value: "leo", label: "Leo" };
+  const handle = createRef<FormHandle>();
+  const list = (options: { value: string; label: string }[]) => (
+    <Form handle={handle} onSubmit={() => undefined}>
+      <TextField name="name" label="Nombre" />
+      <SelectField name="owner" label="Responsable" defaultValue="leo" options={options} />
+    </Form>
+  );
+  const owner = () => screen.getByLabelText<HTMLSelectElement>("Responsable");
+
+  it("queda elegido, y no cuenta como un cambio sin guardar", async () => {
+    const { rerender } = render(list([]));
+    rerender(list([ANA, LEO]));
+    expect(owner().value).toBe("leo");
+    expect(handle.current?.isDirty()).toBe(false);
+    await userEvent.setup().selectOptions(owner(), "Ana");
+    expect(handle.current?.isDirty()).toBe(true);
+  });
+
+  it("no pisa lo que ya se ha elegido", async () => {
+    const { rerender } = render(list([ANA]));
+    await userEvent.setup().selectOptions(owner(), "Ana");
+    rerender(list([ANA, LEO]));
+    expect(owner().value).toBe("ana");
   });
 });

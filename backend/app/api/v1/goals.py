@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.v1.common import ApiModel, Message
 from app.auth.deps import CurrentUser, Principal, Writer
 from app.authz.access import DataAccess
+from app.authz.projects import require_project
 from app.context import AppContext, Ctx, Db
 from app.intelligence.goals import GoalState, Measured, describe_result
 from app.models import AppUser, Goal
@@ -184,6 +185,8 @@ async def get_goals(
     project_id: uuid.UUID | None = None,
     closed: bool = False,
 ) -> list[GoalOut]:
+    if project_id is not None:
+        await require_project(db, principal, project_id)
     views = await list_goals(context, db, principal, project_id=project_id, include_closed=closed)
     return await _present(db, principal, views)
 

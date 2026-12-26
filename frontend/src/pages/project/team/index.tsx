@@ -117,7 +117,7 @@ function Team({
               <tr key={person.name}>
                 <th
                   scope="row"
-                  className="sticky start-0 z-1 w-64 min-w-48 bg-surface py-1 pe-4 text-start font-normal max-sm:min-w-36"
+                  className="sticky start-0 z-1 w-64 min-w-48 max-w-64 bg-surface py-1 pe-4 text-start font-normal max-sm:min-w-36"
                 >
                   <button
                     type="button"

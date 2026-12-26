@@ -193,7 +193,7 @@ function Head({ frame, px, width, schedule, at }: Layer) {
     months.push(
       <span
         key={month}
-        className="absolute top-0 h-6 overflow-clip border-line border-s ps-1.5 pt-1 font-[560] text-sm"
+        className="absolute top-0 h-6 overflow-clip whitespace-nowrap border-line border-s ps-1.5 pt-1 font-[560] text-sm"
         style={{ insetInlineStart: start, inlineSize: end - start }}
       >
         <span className="sticky start-[calc(var(--name)+.375rem)]">
@@ -212,7 +212,7 @@ function Head({ frame, px, width, schedule, at }: Layer) {
         <span
           key={day}
           className={cx(
-            "tnum absolute top-5.5 text-ink-2 text-xs",
+            "tnum absolute top-5.5 whitespace-nowrap text-ink-2 text-xs",
             step === 1 ? "text-center" : "ps-1.5",
             step === 1 && (day - frame.first) % 7 > 4 && "opacity-60",
           )}
@@ -239,7 +239,7 @@ function Head({ frame, px, width, schedule, at }: Layer) {
         {months}
         {weeks}
         <span
-          className="-translate-x-1/2 absolute bottom-0 rounded-sm bg-accent px-1.5 font-[560] text-on-accent text-xs"
+          className="-translate-x-1/2 absolute bottom-0 whitespace-nowrap rounded-sm bg-accent px-1.5 font-[560] text-on-accent text-xs"
           style={{ insetInlineStart: at(schedule.as_of) + px / 2 }}
         >
           Hoy

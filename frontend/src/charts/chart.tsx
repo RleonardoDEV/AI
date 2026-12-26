@@ -10,7 +10,7 @@ import {
 } from "react";
 import type { ChartData } from "@/api/schema";
 import { cx } from "@/lib/cx";
-import { change, quantity } from "@/lib/format";
+import { change, compact, quantity } from "@/lib/format";
 import { HEALTH } from "@/lib/labels";
 import { Arrow, StatusIcon } from "@/ui/icons";
 import { fill } from "./paint";
@@ -35,7 +35,7 @@ export function Chart({ data, isFilling, className }: ChartProps) {
       </p>
     );
   }
-  if (data.stat) return <StatFigure data={data} />;
+  if (data.stat) return <StatFigure data={data} isFilling={isFilling} />;
   if (!isDrawable(data)) return <ChartTable data={data} className={className} />;
   return <Drawing data={data} isFilling={isFilling} className={className} />;
 }
@@ -229,7 +229,7 @@ function TipBox({ stop, box }: { stop: Stop; box: RefObject<HTMLElement | null> 
   );
 }
 
-function StatFigure({ data }: { data: ChartData }) {
+function StatFigure({ data, isFilling }: ChartProps) {
   const stat = data.stat;
   if (!stat) return null;
   const unit = data.y?.unit ?? "number";
@@ -238,11 +238,21 @@ function StatFigure({ data }: { data: ChartData }) {
   const isSame = text === null || !/[1-9]/.test(text);
   const isBetter =
     !stat.direction || !stat.delta || isSame ? null : stat.delta > 0 === (stat.direction === "up");
+  const full = quantity(stat.value, unit, data.currency);
+  const brief = typeof stat.value === "number" ? compact(stat.value, unit, data.currency) : full;
   return (
-    <div className="flex h-full flex-wrap content-end items-end justify-between gap-x-6 gap-y-2 py-1">
+    // En un panel, las cifras de una misma fila comparten la línea de abajo.
+    <div
+      className={cx(
+        "@container flex flex-wrap items-end justify-between gap-x-6 gap-y-2 py-1",
+        isFilling && "h-full content-end",
+      )}
+    >
       <div>
-        <p className="wide flex items-center gap-2 font-[640] text-2xl">
-          {quantity(stat.value, unit, data.currency)}
+        <p className="wide flex items-center gap-2 whitespace-nowrap font-[640] text-2xl">
+          {/* «2.837.092 €» no cabe en medio teléfono; «2,8 M€», sí. */}
+          <span className={brief === full ? undefined : "@max-[12rem]:hidden"}>{full}</span>
+          {brief !== full && <span className="@min-[12rem]:hidden">{brief}</span>}
           {stat.status && stat.status !== "UNKNOWN" && (
             <StatusIcon status={stat.status} label={HEALTH[stat.status]} />
           )}

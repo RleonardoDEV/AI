@@ -205,6 +205,14 @@ function Projects({ data }: { data: PortfolioOut }) {
   );
 }
 
+const NAME: Column<ProjectSummaryOut> = {
+  key: "name",
+  label: "Proyecto",
+  className: "wrap-anywhere min-w-36",
+  cell: (row) => <ProjectName project={row} />,
+  sort: (row) => row.name,
+};
+
 function ProjectName({ project }: { project: ProjectSummaryOut }) {
   return (
     <span className="flex items-center gap-2.5">
@@ -218,10 +226,11 @@ function ProjectName({ project }: { project: ProjectSummaryOut }) {
 
 function Figures({ projects, today }: { projects: readonly ProjectSummaryOut[]; today: string }) {
   const columns: Column<ProjectSummaryOut>[] = [
-    { key: "name", label: "Proyecto", cell: (row) => <ProjectName project={row} />, sort: (row) => row.name },
+    NAME,
     {
       key: "manager",
       label: "Responsable",
+      className: "max-w-44",
       cell: (row) => <Person name={row.manager} />,
       sort: (row) => row.manager,
       from: "lg",
@@ -230,7 +239,7 @@ function Figures({ projects, today }: { projects: readonly ProjectSummaryOut[]; 
       key: "progress",
       label: "Avance",
       sort: (row) => row.progress_pct,
-      className: "w-40",
+      className: "w-34",
       cell: (row) => (
         <span className="grid grid-cols-[1fr_2.75rem] items-center gap-2">
           <Progress
@@ -314,7 +323,7 @@ function Figures({ projects, today }: { projects: readonly ProjectSummaryOut[]; 
 /** Qué falla en cada proyecto, y cómo ha llegado hasta aquí. */
 function HealthMatrix({ projects }: { projects: readonly ProjectSummaryOut[] }) {
   const columns: Column<ProjectSummaryOut>[] = [
-    { key: "name", label: "Proyecto", cell: (row) => <ProjectName project={row} />, sort: (row) => row.name },
+    NAME,
     {
       key: "history",
       label: "Últimas semanas",

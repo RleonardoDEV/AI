@@ -161,7 +161,18 @@
     /* El espacio de Archivo es estrecho y se encoge aún más detrás de una P o una K. */
     word-spacing: 0.045em;
     -webkit-font-smoothing: antialiased;
+    /* Un nombre de fichero o un código sin espacios también cabe en una columna o junto a un botón. */
+    overflow-wrap: anywhere;
+  }
+
+  /* En una tabla repartiría mal las columnas: se parte solo donde se pide, con un ancho mínimo. */
+  table {
     overflow-wrap: break-word;
+  }
+
+  /* Una pila nunca es más ancha que su sitio: lo que no cabe se parte o se desplaza por dentro. */
+  .grid:not(.grid-flow-col) {
+    grid-template-columns: minmax(0, 1fr);
   }
 
   h1,
@@ -338,6 +349,9 @@
   .dialog[open] {
     display: flex;
     flex-direction: column;
+  }
+  .dialog.tall {
+    block-size: 46rem;
   }
 
   .sheet {

@@ -43,6 +43,18 @@ describe("gráfico del avance", () => {
     expect(done?.values).toEqual([0, 30, null, null, null]);
   });
 
+  it("lo previsto nunca baja, aunque parte de los resultados ya se cumpla desde el principio", () => {
+    // Dos resultados que solo hay que mantener y uno que alcanzar: parte de dos tercios.
+    const points = [
+      { on: "2026-12-01", progress: 66.7, expected: 66.7 },
+      { on: "2026-12-08", progress: 70, expected: 74.4 },
+    ];
+    const expected = pathOf({ ...goal, points } as GoalOut, "2026-12-10").series?.[0]?.values as number[];
+    expect(expected).toEqual([...expected].sort((a, b) => a - b));
+    expect(expected[2]).toBeCloseTo(82.2, 1);
+    expect(expected.at(-1)).toBe(100);
+  });
+
   it("uno terminado acaba donde acabó", () => {
     const data = pathOf({ ...goal, state: "ended" }, "2027-01-20");
     expect(data.categories).toHaveLength(2);

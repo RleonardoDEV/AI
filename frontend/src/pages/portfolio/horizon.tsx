@@ -23,7 +23,7 @@ export function timeScale(projects: readonly ProjectSummaryOut[], today: string)
   const first = Math.max(Math.min(now - 14, ...starts.map(toDay)), now - PAST_DAYS);
   const last = Math.max(now + 45, ...ends.map(toDay));
   // Aire a la derecha para que quepa la fecha que va detrás de la última previsión.
-  const end = last + (last - first) * 0.13;
+  const end = last + (last - first) * 0.15;
   const at = (iso: string) => ((toDay(iso) - first) / (end - first)) * 100;
 
   const months: Scale["months"] = [];
@@ -64,9 +64,12 @@ export function Horizon({ projects, today }: { projects: readonly ProjectSummary
               className={cx("absolute inset-y-0 border-s", month.isYear ? "border-line-2" : "border-line")}
               style={{ insetInlineStart: `${month.at}%` }}
             >
-              <span className="absolute start-1.5 top-0.5 whitespace-nowrap text-ink-2 text-xs not-italic">
-                {month.label}
-              </span>
+              {/* Al que asoma por el final no le cabe el nombre. */}
+              {month.at < 94 && (
+                <span className="absolute start-1.5 top-0.5 whitespace-nowrap text-ink-2 text-xs not-italic">
+                  {month.label}
+                </span>
+              )}
             </i>
           ))}
         </div>
@@ -76,7 +79,7 @@ export function Horizon({ projects, today }: { projects: readonly ProjectSummary
           className="pointer-events-none absolute inset-y-0 start-(--name) end-(--figures)"
         >
           <i className="absolute inset-y-0 w-px bg-accent" style={{ insetInlineStart: `${now}%` }}>
-            <span className="-translate-x-1/2 absolute top-0 rounded-sm bg-accent px-1.5 font-[600] text-on-accent text-xs not-italic">
+            <span className="-translate-x-1/2 absolute top-0 whitespace-nowrap rounded-sm bg-accent px-1.5 font-[600] text-on-accent text-xs not-italic">
               Hoy
             </span>
           </i>

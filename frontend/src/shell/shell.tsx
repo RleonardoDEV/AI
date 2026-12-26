@@ -226,7 +226,7 @@ function Places({ items, counts }: { items: readonly Place[]; counts: Record<str
               <Icon size={17} strokeWidth={1.75} aria-hidden="true" className="shrink-0 text-ink-2" />
               <span className="flex-1 max-lg:sr-only">{label}</span>
               {count > 0 && (
-                <span className="tnum rounded-full bg-[color-mix(in_oklab,var(--ink)_10%,transparent)] px-1.5 text-xs max-lg:absolute max-lg:-end-0.5 max-lg:-top-0.5 max-lg:bg-accent max-lg:text-on-accent">
+                <span className="tnum whitespace-nowrap rounded-full bg-[color-mix(in_oklab,var(--ink)_10%,transparent)] px-1.5 text-xs max-lg:absolute max-lg:-end-0.5 max-lg:-top-0.5 max-lg:bg-accent max-lg:text-on-accent">
                   {count > 99 ? "99+" : count}
                   <span className="sr-only"> pendientes</span>
                 </span>
@@ -407,7 +407,7 @@ function BottomNav() {
               <Icon size={21} strokeWidth={1.75} aria-hidden="true" />
               {label}
               {(counts[to] ?? 0) > 0 && (
-                <span className="tnum absolute start-1/2 top-1 ms-1.5 rounded-full bg-accent px-1.5 text-on-accent">
+                <span className="tnum absolute start-1/2 top-1 ms-1.5 whitespace-nowrap rounded-full bg-accent px-1.5 text-on-accent">
                   {counts[to]}
                 </span>
               )}

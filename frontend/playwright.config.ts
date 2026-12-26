@@ -48,7 +48,7 @@ export default defineConfig({
     {
       name: "teléfono",
       use: { ...devices["Pixel 7"] },
-      testMatch: ["screens.spec.ts", "touch.spec.ts"],
+      testMatch: ["screens.spec.ts", "touch.spec.ts", "long-names.spec.ts"],
       dependencies: ["demostración"],
     },
     // Safari y Firefox, donde estén instalados: `E2E_ALL=1 npm run e2e`.

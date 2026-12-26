@@ -20,6 +20,7 @@ from app.api.v1.common import ApiModel, Input, Message
 from app.assistant.answer import plain_text
 from app.assistant.figures import unsupported
 from app.auth.deps import CurrentUser, Principal, Writer
+from app.authz.projects import require_project
 from app.context import AppContext, Ctx, Db
 from app.errors import ConflictError, InvalidError, NotFoundError, UnavailableError
 from app.llm.base import LLMError
@@ -298,6 +299,8 @@ async def report_catalog(_: CurrentUser) -> CatalogOut:
 async def get_reports(
     principal: CurrentUser, db: Db, project_id: uuid.UUID | None = None
 ) -> list[ReportOut]:
+    if project_id is not None:
+        await require_project(db, principal, project_id)
     access = await ReportAccess.load(db, principal)
     reports = await list_reports(db, access, project_id)
     names = await _names(db, reports)
