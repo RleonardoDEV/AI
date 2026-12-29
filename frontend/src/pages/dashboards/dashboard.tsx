@@ -118,30 +118,35 @@ function Dashboard({ item }: { item: DashboardDetailOut }) {
         actions={
           draft ? (
             <>
-              <Button icon={Plus} onClick={() => setEditing("chart")}>
-                Gráfico
-              </Button>
-              <Button icon={Heading} onClick={() => setEditing("text")}>
-                Texto
-              </Button>
-              <Button variant="quiet" onClick={finish}>
-                {isDirty ? "Descartar" : "Cerrar"}
-              </Button>
-              <Button
-                variant="primary"
-                disabled={!isDirty}
-                busy={save.isPending}
-                onClick={() =>
-                  save.mutate(draft, {
-                    onSuccess: () => {
-                      finish();
-                      toast("Panel guardado");
-                    },
-                  })
-                }
-              >
-                Guardar
-              </Button>
+              {/* Por parejas: en un teléfono no caben los cuatro y «Guardar» se quedaba solo. */}
+              <div className="flex gap-2">
+                <Button icon={Plus} onClick={() => setEditing("chart")}>
+                  Gráfico
+                </Button>
+                <Button icon={Heading} onClick={() => setEditing("text")}>
+                  Texto
+                </Button>
+              </div>
+              <div className="flex gap-2">
+                <Button variant="quiet" onClick={finish}>
+                  {isDirty ? "Descartar" : "Cerrar"}
+                </Button>
+                <Button
+                  variant="primary"
+                  disabled={!isDirty}
+                  busy={save.isPending}
+                  onClick={() =>
+                    save.mutate(draft, {
+                      onSuccess: () => {
+                        finish();
+                        toast("Panel guardado");
+                      },
+                    })
+                  }
+                >
+                  Guardar
+                </Button>
+              </div>
             </>
           ) : (
             <>

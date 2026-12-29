@@ -172,7 +172,11 @@ export function ChartFigure({
         </Menu>
       </div>
       <div className={cx(isFilling && "min-h-0 flex-1", isFilling && !isPlot && "overflow-auto")}>
-        {isTable ? <ChartTable data={data} /> : <Chart data={data} isFilling={isFilling ?? false} />}
+        {isTable ? (
+          <ChartTable data={data} isFilling={isFilling} />
+        ) : (
+          <Chart data={data} isFilling={isFilling ?? false} />
+        )}
       </div>
       {(data.notes ?? []).length > 0 && !data.is_empty && (
         <figcaption className="mt-2 text-ink-2 text-xs">{data.notes?.join(" ")}</figcaption>

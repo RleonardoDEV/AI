@@ -36,7 +36,7 @@ export function Chart({ data, isFilling, className }: ChartProps) {
     );
   }
   if (data.stat) return <StatFigure data={data} isFilling={isFilling} />;
-  if (!isDrawable(data)) return <ChartTable data={data} className={className} />;
+  if (!isDrawable(data)) return <ChartTable data={data} isFilling={isFilling} className={className} />;
   return <Drawing data={data} isFilling={isFilling} className={className} />;
 }
 

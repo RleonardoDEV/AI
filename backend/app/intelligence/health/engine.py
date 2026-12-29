@@ -436,7 +436,7 @@ def _assess_dependencies(
             Reason(
                 plural(len(blocked), "tarea bloqueada", "tareas bloqueadas"),
                 ledger.fact(
-                    f"{len(blocked)} tareas en estado BLOCKED",
+                    plural(len(blocked), "tarea bloqueada", "tareas bloqueadas"),
                     source=plan,
                     value={"task_ids": [t.task_id for t in blocked][:20]},
                 ),

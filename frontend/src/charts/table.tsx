@@ -67,23 +67,37 @@ function cellText(cell: Cell, column: Column, data: ChartData): string {
 const width = (column: Column, place: number) =>
   column.kind === "number" ? "num" : place === 0 ? "wrap-anywhere min-w-44" : "whitespace-nowrap";
 
-export function ChartTable({ data, className }: { data: ChartData; className?: string | undefined }) {
+export function ChartTable({
+  data,
+  isFilling,
+  className,
+}: {
+  data: ChartData;
+  /** En un panel, una lista larga se desplaza por dentro: si no, estira toda su fila. */
+  isFilling?: boolean | undefined;
+  className?: string | undefined;
+}) {
   const { columns, rows } = sheetOf(data);
   return (
     <section
       aria-label={data.title}
       // biome-ignore lint/a11y/noNoninteractiveTabindex: con el teclado también hay que poder desplazarla
       tabIndex={0}
-      className={cx("scroll-x", className)}
+      className={cx(isFilling ? "max-h-136 overflow-auto overscroll-x-contain" : "scroll-x", className)}
     >
-      <table className="table">
+      {/* Con los bordes juntos, la raya de la cabecera no la sigue al quedarse fija. */}
+      <table className={cx("table", isFilling && "border-separate border-spacing-0")}>
         <thead>
           <tr>
             {columns.map((column) => (
               <th
                 key={column.key}
                 scope="col"
-                className={cx("align-bottom", column.kind === "number" && "num [white-space:normal]")}
+                className={cx(
+                  "align-bottom",
+                  column.kind === "number" && "num [white-space:normal]",
+                  isFilling && "sticky top-0 z-1 bg-surface",
+                )}
               >
                 {column.label}
               </th>

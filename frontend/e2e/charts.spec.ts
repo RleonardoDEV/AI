@@ -1,5 +1,5 @@
 import { readFile } from "node:fs/promises";
-import { DEMO, expect, open, pick, projectPath, test } from "./base";
+import { CLIENT, DEMO, expect, open, pick, projectPath, test } from "./base";
 
 test.use({ storageState: DEMO });
 
@@ -52,6 +52,43 @@ test("un panel nuevo, con su gráfico", async ({ page }) => {
   await dialog.getByRole("button", { name: /^Crear/ }).click();
   await expect(page).toHaveURL(/\/dashboards\/[0-9a-f-]{36}/);
   await expect(page.getByRole("heading", { level: 1, name: "Panel de prueba" })).toBeVisible();
+});
+
+test("una lista larga en un panel se desplaza por dentro y no estira el gráfico de al lado", async ({
+  page,
+}) => {
+  const library = await (await page.request.get("/api/v1/charts/library")).json();
+  const spec = (type: string) =>
+    library.find((one: { spec: { type: string } }) => one.spec.type === type).spec;
+  const widget = (id: string, spec: object) => ({ id, kind: "chart", width: 2, spec });
+  const made = await page.request.post("/api/v1/dashboards", {
+    headers: CLIENT,
+    data: {
+      name: "Lista larga",
+      description: "",
+      is_shared: false,
+      widgets: [
+        widget("lista", { ...spec("list"), filters: [], limit: 100 }),
+        widget("barras", { ...spec("bar"), title: "Al lado" }),
+      ],
+    },
+  });
+  expect(made.ok()).toBe(true);
+  await open(page, `/dashboards/${(await made.json()).id}`);
+
+  const list = page.getByRole("region").filter({ has: page.getByRole("table") });
+  await expect(list.getByRole("row")).toHaveCount(101);
+  const beside = await page.getByRole("figure", { name: "Al lado" }).boundingBox();
+  expect(beside?.height).toBeLessThan(700);
+
+  // Con el teclado baja la lista, no la página, y la cabecera sigue a la vista.
+  const head = list.getByRole("columnheader").first();
+  const top = (await head.boundingBox())?.y;
+  await list.focus();
+  await page.keyboard.press("PageDown");
+  await expect.poll(() => list.evaluate((one) => one.scrollTop)).toBeGreaterThan(100);
+  expect((await head.boundingBox())?.y).toBe(top);
+  expect(await page.evaluate(() => scrollY)).toBe(0);
 });
 
 test("un enlace filtrado por un proyecto que ya no está lo dice, y deja ver los demás", async ({ page }) => {

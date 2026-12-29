@@ -134,7 +134,7 @@ _TASK_FIELDS = (
     _text("phase", "Fase", "Sin fase"),
     _enum("status", "Estado", TASK_OPTIONS),
     _enum("priority", "Prioridad", LEVEL_OPTIONS),
-    _flag("open", "Abierta", "Abiertas", "Cerradas"),
+    _flag("open", "Abierta", "Abiertas", "Terminadas"),
     _flag("overdue", "Vencida", "Vencidas", "Sin vencer"),
     _flag("critical", "Marcada como crítica", "Críticas", "No críticas"),
     _flag("on_critical_path", "En la ruta crítica", "Ruta crítica", "Fuera de la ruta crítica"),
