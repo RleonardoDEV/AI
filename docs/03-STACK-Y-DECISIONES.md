@@ -187,9 +187,12 @@ se puede garantizar en un programa ajeno.
 
 ### ADR-018 · Sin conexión se lee, no se escribe
 **Decisión.** Lo último que se ha visto se guarda en el dispositivo hasta siete días. Sin conexión
-se enseña con un aviso y los botones de guardar quedan apagados.
+se enseña con un aviso, y un cambio que no llega al servidor se dice al momento: lo escrito sigue en
+su campo, con un botón para reintentarlo.
 **Motivo.** Un plan lo tocan varias personas a la vez. Dos cambios sin conexión sobre las mismas
 fechas no se pueden juntar bien sin preguntar, y hacerlo mal es peor que no poder.
+**Excepción.** Un informe que se está escribiendo se guarda solo cuando vuelve la conexión, aunque se
+haya pasado a otra pantalla: sus bloques sí se pueden juntar con lo que otra persona haya cambiado.
 **Consecuencia.** Al cerrar la sesión se borra la copia. Las claves, las sesiones y las
 conversaciones no se guardan.
 

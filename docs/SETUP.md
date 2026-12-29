@@ -284,8 +284,8 @@ La misma dirección se instala como una aplicación, con su icono y su ventana:
 - **Safari en Mac**: Archivo › Añadir al Dock.
 - **Firefox en Android**: menú › Instalar.
 
-Necesita HTTPS, o `localhost`. Sin conexión se puede leer lo último que se vio, hasta siete días;
-no se puede escribir.
+Necesita HTTPS, o `localhost`. Sin conexión se puede leer lo último que se vio, hasta siete días.
+No se puede cambiar nada, salvo un informe abierto, que se guarda al volver la conexión.
 
 ### De escritorio
 

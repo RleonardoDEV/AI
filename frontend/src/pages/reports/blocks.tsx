@@ -7,6 +7,7 @@ import { Spark } from "@/charts/spark";
 import { cx } from "@/lib/cx";
 import { listed, longDate } from "@/lib/format";
 import { DIMENSION, HEALTH, HEALTH_ORDER } from "@/lib/labels";
+import { afterPress } from "@/lib/press";
 import { IconButton } from "@/ui/button";
 import { StatusIcon } from "@/ui/icons";
 import { kpiText } from "@/ui/kpi";
@@ -67,7 +68,12 @@ export function Prose({
       )}
       onChange={(event) => onChange(isLine ? event.target.value.replace(/\n+/g, " ") : event.target.value)}
       onBlur={() => {
-        if (!value.trim()) onEmpty();
+        if (value.trim()) return;
+        afterPress(() => {
+          const now = field.current;
+          const isBack = now && (now === document.activeElement || now.value.trim());
+          if (!isBack) onEmpty();
+        });
       }}
       onKeyDown={(event) => {
         if (event.nativeEvent.isComposing) return;

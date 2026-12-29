@@ -1,13 +1,8 @@
 // Guardado automático de un informe. Los cambios se ven al momento y salen hacia el servidor
 // de uno en uno, porque cada guardado necesita la versión que dejó el anterior.
-import { useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState, useSyncExternalStore } from "react";
-import { useBeforeUnload } from "react-router";
-import { ApiError, api, errorText } from "@/api/client";
-import { q } from "@/api/queries";
+import { ApiError, errorText } from "@/api/client";
 import type { ReportDetailOut, ReportPatch } from "@/api/schema";
-import { toast } from "@/ui/toast";
-import { type Doc, docOf, merge, patchOf } from "./draft";
+import { type Doc, docOf, hasGone, merge, patchOf } from "./draft";
 
 /** Lo que se espera a que se deje de escribir. */
 const PAUSE = 900;
@@ -108,6 +103,8 @@ export function createEditing(report: ReportDetailOut, server: Server) {
       return () => void listeners.delete(listener);
     },
     get: () => snapshot,
+    /** Nada por guardar, ni quitado que aún se pueda deshacer. */
+    isSettled: () => snapshot.state === "saved" && !hasGone(snapshot.doc),
     change(edit: (doc: Doc) => Doc) {
       show({ doc: edit(snapshot.doc) });
       if (patchOf(snapshot.doc, saved)) schedule();
@@ -139,32 +136,3 @@ export function createEditing(report: ReportDetailOut, server: Server) {
 }
 
 export type Editing = ReturnType<typeof createEditing>;
-
-export function useEditing(report: ReportDetailOut): Snapshot & { editing: Editing } {
-  const client = useQueryClient();
-  const [editing] = useState(() => {
-    const path = { report_id: report.id };
-    return createEditing(report, {
-      patch: (body) => api.patch("/reports/{report_id}", { path, body }),
-      load: () => api.get("/reports/{report_id}", { path }),
-      onReport: (next) => client.setQueryData(q.report(report.id).queryKey, next),
-      onClash: () =>
-        toast("Otra persona ha cambiado el mismo texto a la vez. Se ha quedado el tuyo.", { isError: true }),
-    });
-  });
-  const snapshot = useSyncExternalStore(editing.subscribe, editing.get);
-
-  useEffect(() => void editing.receive(report), [editing, report]);
-  useEffect(() => {
-    const flush = () => void editing.flush().catch(() => undefined);
-    addEventListener("online", flush);
-    return () => {
-      removeEventListener("online", flush);
-      flush();
-    };
-  }, [editing]);
-  useBeforeUnload((event) => {
-    if (snapshot.state !== "saved") event.preventDefault();
-  });
-  return { editing, ...snapshot };
-}

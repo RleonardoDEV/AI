@@ -42,6 +42,12 @@ export function docOf(report: ReportDetailOut): Doc {
 
 export const isWritten = (piece: Piece) => piece.type === "heading" || piece.type === "text";
 
+/** Si tiene algo quitado que todavía se puede deshacer. */
+export const hasGone = (doc: Doc) =>
+  doc.pieces.some(
+    (piece) => piece.isGone || (piece.type === "statements" && piece.items.some((line) => line.isGone)),
+  );
+
 // ── Lo que se envía ──────────────────────────────────────────────────────
 
 function editOf(piece: Piece, saved: Piece | undefined): Edit {

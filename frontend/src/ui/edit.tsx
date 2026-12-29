@@ -3,6 +3,7 @@
 import { ChevronDown } from "lucide-react";
 import { type KeyboardEvent, type ReactNode, type Ref, useId, useRef, useState } from "react";
 import { cx } from "@/lib/cx";
+import { afterPress } from "@/lib/press";
 import { type Option, parseNumber, writeNumber } from "./form";
 
 const FIELD =
@@ -35,33 +36,47 @@ export function Property({
 interface EditProps<T> {
   id?: string | undefined;
   value: T;
-  onSave: (value: T) => void;
+  /** Si devuelve una promesa y contesta `false`, no se ha podido guardar. */
+  onSave: (value: T) => unknown;
   isLocked?: boolean | undefined;
   placeholder?: string | undefined;
   className?: string | undefined;
   "aria-label"?: string | undefined;
 }
 
-/** Devuelve lo que necesita un campo de texto para guardarse al salir o con Intro. */
-function useCommit(value: string, save: (text: string) => string | undefined) {
+/** Lo tecleado, ya leído: el valor que se guarda, o por qué no vale. */
+type Reading<T> = { value: T } | { problem: string };
+
+/** Lo que necesita un campo de texto para guardarse al salir o con Intro. */
+function useCommit<T>(value: string, read: (text: string) => Reading<T>, onSave: (value: T) => unknown) {
   const isCancelled = useRef(false);
-  const [error, setError] = useState<string | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  // Lo que no se ha podido guardar se queda en el campo: volver a escribirlo sería perderlo.
+  const [unsaved, setUnsaved] = useState<string | null>(null);
+
+  async function send(text: string) {
+    const reading = read(text);
+    const isWrong = "problem" in reading;
+    // El aviso ocupa sitio: que no mueva lo que se está pulsando.
+    afterPress(() => setProblem(isWrong ? reading.problem : null));
+    if (!isWrong) setUnsaved((await onSave(reading.value)) === false ? text : null);
+  }
+
   return {
-    error,
+    note: <Note problem={problem} onRetry={unsaved === null ? undefined : () => void send(unsaved)} />,
+    // Si el valor cambia por otro lado, el campo empieza de nuevo con el que hay ahora.
+    key: unsaved === null ? `=${value}` : `?${unsaved}`,
     props: {
-      // Si el valor cambia por otro lado, el campo empieza de nuevo con el que hay ahora.
-      key: value,
-      defaultValue: value,
-      "aria-invalid": error ? true : undefined,
+      defaultValue: unsaved ?? value,
+      "aria-invalid": problem ? true : undefined,
       onBlur: (event: { currentTarget: HTMLInputElement | HTMLTextAreaElement }) => {
         const field = event.currentTarget;
         const text = field.value.trim();
         if (isCancelled.current || text === value) {
           field.value = value;
-          setError(null);
-        } else {
-          setError(save(text) ?? null);
-        }
+          setUnsaved(null);
+          afterPress(() => setProblem(null));
+        } else void send(text);
         isCancelled.current = false;
       },
       onKeyDown: (event: KeyboardEvent<HTMLInputElement | HTMLTextAreaElement>) => {
@@ -82,13 +97,26 @@ function useCommit(value: string, save: (text: string) => string | undefined) {
   };
 }
 
-function Problem({ text }: { text: string | null }) {
+function Note({ problem, onRetry }: { problem: string | null; onRetry: (() => void) | undefined }) {
   return (
     <span role="alert" className="block px-2 text-danger text-sm empty:hidden">
-      {text}
+      {problem ??
+        (onRetry && (
+          <>
+            No se ha guardado.{" "}
+            <button type="button" className="underline" onClick={onRetry}>
+              Reintentar
+            </button>
+          </>
+        ))}
     </span>
   );
 }
+
+const readText =
+  (isRequired: boolean | undefined) =>
+  (text: string): Reading<string | null> =>
+    isRequired && !text ? { problem: "No puede quedar vacío." } : { value: text || null };
 
 export function EditText({
   value,
@@ -105,11 +133,7 @@ export function EditText({
   maxLength?: number;
 }) {
   const list = useId();
-  const { error, props } = useCommit(value ?? "", (text) => {
-    if (isRequired && !text) return "No puede quedar vacío.";
-    onSave(text || null);
-  });
-  const { key, ...field } = props;
+  const { key, note, props } = useCommit(value ?? "", readText(isRequired), onSave);
   return (
     <>
       <input
@@ -120,7 +144,7 @@ export function EditText({
         maxLength={maxLength}
         list={suggestions && !isLocked ? list : undefined}
         className={cx(FIELD, className)}
-        {...field}
+        {...props}
         {...rest}
       />
       {suggestions && (
@@ -130,7 +154,7 @@ export function EditText({
           ))}
         </datalist>
       )}
-      <Problem text={error} />
+      {note}
     </>
   );
 }
@@ -152,11 +176,7 @@ export function EditArea({
   maxLength?: number;
   ref?: Ref<HTMLTextAreaElement>;
 }) {
-  const { error, props } = useCommit(value ?? "", (text) => {
-    if (isRequired && !text) return "No puede quedar vacío.";
-    onSave(text || null);
-  });
-  const { key, onKeyDown, ...field } = props;
+  const { key, note, props } = useCommit(value ?? "", readText(isRequired), onSave);
   return (
     <>
       <textarea
@@ -165,16 +185,16 @@ export function EditArea({
         rows={1}
         readOnly={isLocked}
         className={cx(FIELD, "field-sizing-content resize-none leading-5", className)}
-        {...field}
+        {...props}
         {...rest}
         onKeyDown={(event) => {
           if (isLine && event.key === "Enter" && !event.nativeEvent.isComposing) {
             event.preventDefault();
             event.currentTarget.blur();
-          } else onKeyDown(event);
+          } else props.onKeyDown(event);
         }}
       />
-      <Problem text={error} />
+      {note}
     </>
   );
 }
@@ -189,15 +209,17 @@ export function EditNumber({
   className,
   ...rest
 }: EditProps<number | null> & { min?: number; max?: number; suffix?: string }) {
-  const { error, props } = useCommit(writeNumber(value), (text) => {
+  const read = (text: string): Reading<number | null> => {
     const number = parseNumber(text);
-    if (text && number === null) return "Escribe un número.";
+    if (text && number === null) return { problem: "Escribe un número." };
     if (number !== null && (number < min || (max !== undefined && number > max))) {
-      return max === undefined ? `Tiene que ser ${min} o más.` : `Tiene que estar entre ${min} y ${max}.`;
+      return {
+        problem: max === undefined ? `Tiene que ser ${min} o más.` : `Tiene que estar entre ${min} y ${max}.`,
+      };
     }
-    onSave(number);
-  });
-  const { key, ...field } = props;
+    return { value: number };
+  };
+  const { key, note, props } = useCommit(writeNumber(value), read, onSave);
   return (
     <>
       <span className="relative flex items-center">
@@ -208,14 +230,14 @@ export function EditNumber({
           autoComplete="off"
           readOnly={isLocked}
           className={cx(FIELD, suffix && "pe-9", className)}
-          {...field}
+          {...props}
           {...rest}
         />
         {suffix && value !== null && (
           <span className="pointer-events-none absolute end-2.5 text-ink-2">{suffix}</span>
         )}
       </span>
-      <Problem text={error} />
+      {note}
     </>
   );
 }

@@ -343,6 +343,18 @@ export function useProjectChanged(project_id: string): () => Promise<unknown> {
   return () => refresh(client, ...touched("project", project_id));
 }
 
+/**
+ * Para los campos que se guardan solos: manda el cambio y contesta si se ha podido. El motivo de
+ * que no ya lo dice el propio cambio.
+ */
+export const saver =
+  <I>(change: { mutateAsync: (input: I) => Promise<unknown> }) =>
+  (input: I): Promise<boolean> =>
+    change.mutateAsync(input).then(
+      () => true,
+      () => false,
+    );
+
 interface ActionOptions<I, O> {
   /** Aviso cuando sale bien. */
   done?: string | ((result: O, input: I) => string | null);

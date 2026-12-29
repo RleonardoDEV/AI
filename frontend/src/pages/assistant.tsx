@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { SquarePen } from "lucide-react";
 import { api } from "@/api/client";
-import { q, useAction } from "@/api/queries";
+import { q, saver, useAction } from "@/api/queries";
 import { HistoryButton, Talks } from "@/assistant/history";
 import { openConversation, openTalk } from "@/assistant/talk";
 import { Thread } from "@/assistant/thread";
@@ -37,7 +37,7 @@ export function Component() {
                 isRequired
                 maxLength={160}
                 className="wide -mx-2 leading-[1.15]!"
-                onSave={(title) => rename.mutate(title ?? talk.title)}
+                onSave={(title) => saver(rename)(title ?? talk.title)}
               />
             ) : (
               "Copiloto"

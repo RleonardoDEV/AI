@@ -8,6 +8,12 @@ export const DEMO = `node_modules/.cache/e2e-demo${process.env.E2E_PORT ?? ""}.j
 /** Lo que exige el servidor a cada petición que cambia algo. */
 export const CLIENT = { "X-Atalaya-Client": "web" };
 
+/** Lo que tarda una persona en soltar el botón. Las pruebas pulsan y sueltan a la vez, y así no se ve
+ * lo que se mueve en mitad de un clic. */
+export const HUMAN = 120;
+/** Una ventana en la que todo cabe: si hay que desplazarse, el navegador disimula lo que se mueve. */
+export const TALL = { width: 1280, height: 3200 };
+
 /** Un error en la consola del navegador también es un fallo, aunque la pantalla se vea bien. */
 export const test = base.extend({
   page: async ({ page }, use) => {

@@ -3,7 +3,7 @@ import { Plus, Trash2, UserPlus, X } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router";
 import { api } from "@/api/client";
-import { q, touched, useAction } from "@/api/queries";
+import { q, saver, touched, useAction } from "@/api/queries";
 import type { AbsenceIo, PersonLoadOut, ProjectOut, ResourceOut, ResourcePatch } from "@/api/schema";
 import { today } from "@/lib/dates";
 import { dayMonth, nearDate, plural, quantity } from "@/lib/format";
@@ -168,7 +168,7 @@ function Fields({
       },
     },
   );
-  const save = change.mutate;
+  const save = saver(change);
   return (
     <>
       <div className="grid gap-0.5">

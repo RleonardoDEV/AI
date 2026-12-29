@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Trash2, X } from "lucide-react";
 import { type ReactNode, useId, useMemo } from "react";
 import { api } from "@/api/client";
-import { q, touched, useAction } from "@/api/queries";
+import { q, saver, touched, useAction } from "@/api/queries";
 import type { Level, ProjectOut, ScheduledTaskOut, TaskOut, TaskPatch, TaskStatus } from "@/api/schema";
 import { Comments } from "@/comments/thread";
 import { daysText, nearDate, relativeDay } from "@/lib/format";
@@ -85,7 +85,8 @@ function Detail({
   const change = useTaskChange(project.id);
   const names = useTeamNames(project.id);
   const isLocked = !project.can_edit;
-  const save = (patch: TaskPatch) => change.mutate({ id: task.id, patch });
+  const send = saver(change);
+  const save = (patch: TaskPatch) => send({ id: task.id, patch });
   const phases = useMemo(() => [...new Set(tasks.flatMap((item) => item.phase ?? []))], [tasks]);
   const next = tasks.filter((item) => item.depends_on.includes(task.key));
 

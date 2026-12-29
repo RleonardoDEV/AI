@@ -1,4 +1,4 @@
-import { DEMO, expect, open, projectPath, test } from "./base";
+import { DEMO, expect, HUMAN, open, projectPath, TALL, test } from "./base";
 
 test.use({ storageState: DEMO });
 
@@ -78,6 +78,50 @@ test("el reajuste enseña lo que cambiaría antes de tocar nada", async ({ page 
   await expect(dialog.getByRole("checkbox", { name: /^Mover «/ }).first()).toBeChecked();
   await dialog.getByRole("button", { name: "Cancelar" }).click();
   await expect(dialog).toHaveCount(0);
+});
+
+test("el paso que se deja escrito se guarda, y el botón que se pulsa después responde", async ({ page }) => {
+  await page.setViewportSize(TALL);
+  await open(page, await projectPath(page, "SEDE", "/plan?view=table"));
+  await page.locator("main table tbody .row-link").nth(1).click();
+  const dialog = page.getByRole("dialog");
+  const turn = test.info().retry + 1;
+  await dialog.getByLabel("Escribir un comentario").fill(`Lo apunto, vuelta ${turn}`);
+  // Al dejar el campo se añade una fila encima del botón: el clic tiene que llegarle igual.
+  await dialog.getByLabel("Añadir un paso").fill(`Llamar al gremio, vuelta ${turn}`);
+  await dialog.getByRole("button", { name: "Comentar" }).click({ delay: HUMAN });
+  await expect(dialog.getByRole("listitem").filter({ hasText: `Lo apunto, vuelta ${turn}` })).toBeVisible();
+  await expect(dialog.getByLabel(`Hecho: Llamar al gremio, vuelta ${turn}`)).toBeVisible();
+  await expect(dialog.getByLabel("Añadir un paso")).toHaveValue("");
+});
+
+test("lo que no se ha podido guardar de una tarea sigue escrito, con un botón para reintentarlo", async ({
+  page,
+  context,
+}) => {
+  const path = await projectPath(page, "SEDE");
+  await open(page, `${path}/plan?view=table`);
+  await page.locator("main table tbody .row-link").nth(2).click();
+  const dialog = page.getByRole("dialog");
+  const key = new URL(page.url()).searchParams.get("item");
+  const text = `Entrar por el patio, vuelta ${test.info().retry + 1}`;
+  await context.setOffline(true);
+  await dialog.getByLabel("Descripción").fill(text);
+  await page.keyboard.press("Tab");
+  await expect(dialog.getByText("No se ha guardado.")).toBeVisible();
+  await expect(dialog.getByLabel("Descripción")).toHaveValue(text);
+  await dialog.getByLabel("Añadir un paso").fill("Avisar al portero");
+  await page.keyboard.press("Enter");
+  await expect(dialog.getByLabel("Añadir un paso")).toHaveValue("Avisar al portero");
+
+  await context.setOffline(false);
+  await dialog.getByRole("button", { name: "Reintentar" }).click();
+  await expect(dialog.getByText("No se ha guardado.")).toHaveCount(0);
+  const tasks = await page.request.get(`/api/v1${path}/tasks`);
+  const saved = ((await tasks.json()) as { key: string; description: string }[]).find(
+    (one) => one.key === key,
+  );
+  expect(saved?.description).toBe(text);
 });
 
 test("se menciona a alguien en un comentario, sin quitar las manos del teclado", async ({ page }) => {

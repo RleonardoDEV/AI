@@ -120,3 +120,30 @@ describe("guardado automático", () => {
     expect(editing.get().doc.pieces[0]).toMatchObject({ text: "Buenas" });
   });
 });
+
+describe("lo que queda a medias", () => {
+  it("no está en orden mientras falte guardar o se pueda deshacer algo quitado", async () => {
+    const { server, editing } = setup();
+    expect(editing.isSettled()).toBe(true);
+
+    server.patch.mockRejectedValueOnce(new ApiError("Sin conexión", 0, "offline"));
+    editing.change(write("t1", "Escrito en el tren"));
+    await expect(editing.flush()).rejects.toThrow("Sin conexión");
+    expect(editing.get().state).toBe("offline");
+    expect(editing.isSettled()).toBe(false);
+    await editing.flush();
+    expect(server.now().blocks[0]).toMatchObject({ text: "Escrito en el tren" });
+    expect(editing.isSettled()).toBe(true);
+
+    const mark = (isGone: boolean) => (doc: Doc) =>
+      ({
+        ...doc,
+        pieces: doc.pieces.map((piece) => (piece.id === "t2" ? { ...piece, isGone } : piece)),
+      }) as Doc;
+    editing.change(mark(true));
+    expect(editing.get().state).toBe("saved");
+    expect(editing.isSettled()).toBe(false);
+    editing.change(mark(false));
+    expect(editing.isSettled()).toBe(true);
+  });
+});

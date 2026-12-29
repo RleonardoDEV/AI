@@ -1,6 +1,6 @@
 import { Plus, X } from "lucide-react";
-import { useRef } from "react";
 import type { TaskOut } from "@/api/schema";
+import { afterPress } from "@/lib/press";
 import { IconButton } from "@/ui/button";
 import { EditText } from "@/ui/edit";
 
@@ -13,18 +13,19 @@ export function Checklist({
   isLocked,
 }: {
   items: Items;
-  onSave: (items: Items) => void;
+  /** Contesta `false` si no se ha podido guardar. */
+  onSave: (items: Items) => unknown;
   isLocked: boolean;
 }) {
-  const input = useRef<HTMLInputElement>(null);
   const change = (index: number, next: Partial<Items[number]>) =>
     onSave(items.map((item, at) => (at === index ? { ...item, ...next } : item)));
 
-  function add() {
-    const text = input.current?.value.trim();
-    if (!text || !input.current) return;
-    onSave([...items, { text, done: false }]);
-    input.current.value = "";
+  async function add(field: HTMLInputElement) {
+    const text = field.value.trim();
+    if (!text) return;
+    field.value = "";
+    const isLost = (await onSave([...items, { text, done: false }])) === false;
+    if (isLost && !field.value) field.value = text;
   }
 
   return (
@@ -71,18 +72,20 @@ export function Checklist({
         <div className="flex items-center gap-1">
           <Plus size={16} strokeWidth={1.75} aria-hidden="true" className="ms-2 shrink-0 text-ink-2" />
           <input
-            ref={input}
             type="text"
             aria-label="Añadir un paso"
             placeholder="Añadir un paso"
             autoComplete="off"
             maxLength={240}
             className="min-h-control min-w-0 flex-1 rounded-md bg-transparent px-2 placeholder:text-ink-2"
-            onBlur={add}
+            onBlur={(event) => {
+              const field = event.currentTarget;
+              afterPress(() => void add(field));
+            }}
             onKeyDown={(event) => {
               if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
               event.preventDefault();
-              add();
+              void add(event.currentTarget);
             }}
           />
         </div>

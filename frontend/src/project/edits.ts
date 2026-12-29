@@ -55,6 +55,7 @@ export function useTaskChange(project_id: string) {
     },
     onSuccess: (saved) =>
       client.setQueryData(tasksKey, (old) => old?.map((task) => (task.id === saved.id ? saved : task))),
-    onSettled: () => refresh(client, ...touched("project", project_id)),
+    // Sin esperarlo: quien ha hecho el cambio ya sabe si se ha guardado.
+    onSettled: () => void refresh(client, ...touched("project", project_id)),
   });
 }

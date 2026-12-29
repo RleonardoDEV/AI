@@ -113,7 +113,8 @@ proyectos que contribuyen. Dice si se va a tiempo según el plazo que ha pasado.
 - **Conectar otras aplicaciones**: el calendario de Google, Outlook o Apple, y otros asistentes de IA
   mediante MCP, solo para leer.
 - **Personas y permisos**, por espacio y por proyecto.
-- **Sin conexión** se puede leer lo último que se ha visto.
+- **Sin conexión** se puede leer lo último que se ha visto, y lo que se escribe en un informe se guarda
+  al volver.
 - **Al teclado, con lector de pantalla, en claro y en oscuro.** Las pantallas principales se
   comprueban solas en cada cambio.
 

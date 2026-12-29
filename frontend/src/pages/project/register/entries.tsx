@@ -1,7 +1,7 @@
 import { Trash2 } from "lucide-react";
 import type { ReactNode } from "react";
 import { api } from "@/api/client";
-import { touched, useAction } from "@/api/queries";
+import { saver, touched, useAction } from "@/api/queries";
 import type {
   Level,
   ProjectOut,
@@ -68,7 +68,7 @@ export function RiskSheet({
     (body: RiskPatch) => api.patch("/projects/{project_id}/risks/{risk_id}", { path, body }),
     { touches },
   );
-  const save = change.mutate;
+  const save = saver(change);
   return (
     <Dialog
       sheet
@@ -197,7 +197,7 @@ export function EntrySheet({
     (body: RegisterPatch) => api.patch("/projects/{project_id}/register/{item_id}", { path, body }),
     { touches },
   );
-  const save = change.mutate;
+  const save = saver(change);
   return (
     <Dialog
       sheet

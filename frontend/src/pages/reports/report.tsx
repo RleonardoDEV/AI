@@ -63,8 +63,9 @@ import {
   Prose,
   Statements,
 } from "./blocks";
-import { type Doc, type Facts, isWritten, type Piece, serverIndex } from "./draft";
-import { type Snapshot, useEditing } from "./editing";
+import { type Doc, type Facts, isWritten, type Line, type Piece, serverIndex } from "./draft";
+import type { Snapshot } from "./editing";
+import { useEditing } from "./opened";
 import { ShareDialog } from "./share";
 
 export function Component() {
@@ -220,26 +221,38 @@ function Report({ report }: { report: ReportDetailOut }) {
     [editing],
   );
 
-  const tools = useMemo<Tools>(
-    () => ({
+  const tools = useMemo<Tools>(() => {
+    // Quitar algo lo pueden pedir a la vez su botón y el campo que se queda vacío: se mira cómo
+    // está ahora, no cómo se dibujó.
+    const now = (id: string) => editing.get().doc.pieces.find((piece) => piece.id === id && !piece.isGone);
+    const lines = (id: string, edit: (items: Line[]) => Line[]) =>
+      change(id, (piece) => (piece.type === "statements" ? { ...piece, items: edit(piece.items) } : piece));
+    const line = (id: string, key: string, edit: (line: Line) => Line) =>
+      lines(id, (items) => items.map((one) => (one.key === key ? edit(one) : one)));
+    function remove(id: string, name: string) {
+      const piece = now(id);
+      if (!piece) return;
+      // Un texto que se ha dejado en blanco no tiene nada que deshacer.
+      if (isWritten(piece) && "text" in piece && !piece.text.trim()) return drop(id);
+      change(id, (one) => ({ ...one, isGone: true }));
+      toast(`«${name}» quitado del informe`, {
+        undo: () => change(id, ({ isGone: _, ...one }) => one as Piece),
+        onGone: () => drop(id),
+      });
+    }
+    return {
       onText: (id, text) => change(id, (piece) => ({ ...piece, text }) as Piece),
-      onLines: (id, edit) =>
-        change(id, (piece) =>
-          piece.type === "statements" ? { ...piece, items: piece.items.map(edit) } : piece,
-        ),
-      onDropLine: (id, key) =>
-        change(id, (piece) =>
-          piece.type === "statements"
-            ? { ...piece, items: piece.items.filter((line) => line.key !== key) }
-            : piece,
-        ),
-      onRemove: (piece, name) => {
-        // Un texto que se ha dejado en blanco no tiene nada que deshacer.
-        if (isWritten(piece) && "text" in piece && !piece.text.trim()) return drop(piece.id);
-        change(piece.id, (one) => ({ ...one, isGone: true }));
-        toast(`«${name}» quitado del informe`, {
-          undo: () => change(piece.id, ({ isGone: _, ...one }) => one as Piece),
-          onGone: () => drop(piece.id),
+      onLine: (id, key, text) => line(id, key, (one) => ({ ...one, text })),
+      onRemove: remove,
+      onRemoveLine: (id, name, key) => {
+        const piece = now(id);
+        const left = piece?.type === "statements" ? piece.items.filter((one) => !one.isGone) : [];
+        if (!left.some((one) => one.key === key)) return;
+        if (left.length === 1) return remove(id, name);
+        line(id, key, (one) => ({ ...one, isGone: true }));
+        toast("Frase quitada", {
+          undo: () => line(id, key, ({ isGone: _, ...one }) => one),
+          onGone: () => lines(id, (items) => items.filter((one) => one.key !== key)),
         });
       },
       onWidth: (id, width) => change(id, (piece) => ({ ...piece, width }) as Piece),
@@ -251,9 +264,8 @@ function Report({ report }: { report: ReportDetailOut }) {
       },
       onCancel: () => editing.change((old) => ({ ...old, pieces: before.current })),
       onTask: setTask,
-    }),
-    [change, drop, move, editing],
-  );
+    };
+  }, [change, drop, move, editing]);
 
   function chartRecipe(draft: ChartDraft, width?: "full" | "half"): ChartRecipe {
     return { kind: "chart", spec: { ...draft.spec, title: draft.title }, width: width ?? "full" };
@@ -678,9 +690,9 @@ function ReportMenu({
 
 interface Tools {
   onText: (id: string, text: string) => void;
-  onLines: (id: string, edit: (line: Facts["items"][number]) => Facts["items"][number]) => void;
-  onDropLine: (id: string, key: string) => void;
-  onRemove: (piece: Piece, name: string) => void;
+  onLine: (id: string, key: string, text: string) => void;
+  onRemove: (id: string, name: string) => void;
+  onRemoveLine: (id: string, name: string, key: string) => void;
   onWidth: (id: string, width: "full" | "half") => void;
   onStep: (id: string, step: number) => void;
   onOver: (id: string, other: string) => void;
@@ -780,7 +792,7 @@ function Content({
             maxLength={160}
             placeholder="Título del apartado"
             onChange={(text) => tools.onText(piece.id, text)}
-            onEmpty={() => tools.onRemove(piece, name)}
+            onEmpty={() => tools.onRemove(piece.id, name)}
             className="-ms-1.5"
           />
         ) : (
@@ -798,7 +810,7 @@ function Content({
         maxLength={6000}
         placeholder="Escribe aquí"
         onChange={(text) => tools.onText(piece.id, text)}
-        onEmpty={() => tools.onRemove(piece, name)}
+        onEmpty={() => tools.onRemove(piece.id, name)}
         className="-ms-1.5 max-w-prose"
       />
     ) : (
@@ -812,20 +824,8 @@ function Content({
     const lines: LineTools | undefined =
       tools && !isWriting
         ? {
-            onWrite: (key, text) =>
-              tools.onLines(piece.id, (line) => (line.key === key ? { ...line, text } : line)),
-            onRemove: (key) => {
-              const isLast = piece.items.filter((line) => !line.isGone).length === 1;
-              if (isLast) return tools.onRemove(piece, name);
-              tools.onLines(piece.id, (line) => (line.key === key ? { ...line, isGone: true } : line));
-              toast("Frase quitada", {
-                undo: () =>
-                  tools.onLines(piece.id, ({ isGone: _, ...line }) =>
-                    line.key === key ? line : ({ ...line, ...(_ ? { isGone: true } : {}) } as typeof line),
-                  ),
-                onGone: () => tools.onDropLine(piece.id, key),
-              });
-            },
+            onWrite: (key, text) => tools.onLine(piece.id, key, text),
+            onRemove: (key) => tools.onRemoveLine(piece.id, name, key),
           }
         : undefined;
     return (
@@ -895,7 +895,7 @@ function Orders({ piece, name, isFirst, isLast, isWriting, tools }: RowProps & {
       <MenuItem icon={MoveDown} disabled={isLast} onSelect={() => tools.onStep(piece.id, 1)}>
         Bajar
       </MenuItem>
-      <MenuItem icon={Trash2} danger onSelect={() => tools.onRemove(piece, name)}>
+      <MenuItem icon={Trash2} danger onSelect={() => tools.onRemove(piece.id, name)}>
         Quitar
       </MenuItem>
     </>

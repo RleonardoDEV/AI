@@ -1,5 +1,6 @@
 import { stat } from "node:fs/promises";
-import { CLIENT, DEMO, expect, open, pick, stranger, test } from "./base";
+import type { Locator, Page } from "@playwright/test";
+import { CLIENT, DEMO, expect, HUMAN, open, pick, stranger, TALL, test } from "./base";
 
 test.use({ storageState: DEMO });
 
@@ -81,6 +82,69 @@ test("los bloques se cambian de sitio arrastrando, y Escape los deja como estaba
   await page.reload();
   // Al abrir se enseña un instante la copia del dispositivo, y después lo que diga el servidor.
   await expect.poll(async () => (await order()).slice(0, 3)).toEqual([before[1], before[2], before[0]]);
+});
+
+/** Un informe nuevo, para que lo que haga una prueba no lo vea otra. */
+async function draft(page: Page): Promise<Locator> {
+  await open(page, "/reports?new=1");
+  await page.getByLabel("Proyecto", { exact: true }).selectOption({ label: "App de reservas" });
+  await page.getByRole("button", { name: "Crear borrador" }).click();
+  const title = page.getByLabel("Título del informe");
+  await expect(title).toBeVisible();
+  return title;
+}
+
+test("un título que se deja vacío se quita sin estropear el clic siguiente", async ({ page }) => {
+  await page.setViewportSize(TALL);
+  await draft(page);
+  const blocks = page.locator("[data-item]");
+  const before = await blocks.count();
+  const add = page.getByRole("button", { name: "Añadir", exact: true });
+  await add.click();
+  await page.getByRole("dialog").getByText("Título", { exact: true }).click();
+  await expect(blocks).toHaveCount(before + 1);
+  await add.click({ delay: HUMAN });
+  await expect(page.getByText("Escrito por ti")).toBeVisible();
+  await expect(blocks).toHaveCount(before);
+});
+
+test("lo escrito sin conexión se guarda aunque se pase a otra pantalla", async ({ page, context }) => {
+  const title = await draft(page);
+  const path = new URL(page.url()).pathname;
+  await context.setOffline(true);
+  await title.fill("Escrito en el tren");
+  await expect(page.getByText("Sin conexión: se guardará al volver")).toBeVisible();
+  const home = page.getByRole("link", { name: "Cartera", exact: true }).first();
+  await home.click();
+  await expect(page).toHaveURL("/");
+  const saved = page.waitForResponse((response) => response.request().method() === "PATCH");
+  await context.setOffline(false);
+  expect((await saved).ok()).toBe(true);
+  const report = await page.request.get(`/api/v1${path}`);
+  expect((await report.json()).title).toBe("Escrito en el tren");
+});
+
+test("lo que se quita de un informe no vuelve a asomar al salir y entrar", async ({ page }) => {
+  await draft(page);
+  const path = new URL(page.url()).pathname;
+  const blocks = page.locator("[data-item]");
+  const before = await blocks.count();
+  await blocks.nth(1).hover();
+  await blocks
+    .nth(1)
+    .getByRole("button", { name: /^Opciones/ })
+    .first()
+    .click();
+  await page.locator(".menu:visible button", { hasText: "Quitar" }).click();
+  await expect(blocks).toHaveCount(before - 1);
+  await page.goBack();
+  await expect(page).not.toHaveURL(path);
+  await page.goForward();
+  await expect(page.getByLabel("Título del informe")).toBeVisible();
+  expect(await blocks.count()).toBe(before - 1);
+  // Y desde el aviso, que sigue ahí, todavía se puede deshacer.
+  await page.getByRole("button", { name: "Deshacer" }).click();
+  await expect(blocks).toHaveCount(before);
 });
 
 test("a un proyecto archivado se le hace su informe de cierre", async ({ page }) => {
