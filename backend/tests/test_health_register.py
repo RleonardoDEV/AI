@@ -137,7 +137,7 @@ class TestResources:
             ResourceRow(resource="Ana", allocation_pct=100, absence_days=5, key_resource=True)
         )
         assert status is HealthStatus.ORANGE
-        assert "Un recurso clave estará ausente 5 días" in reasons
+        assert "Una persona clave estará ausente 5 días" in reasons
 
 
 def test_a_plan_that_will_finish_late_is_not_green() -> None:

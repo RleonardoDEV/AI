@@ -211,7 +211,7 @@ _BUDGET_FIELDS = (
 _PEOPLE_FIELDS = (
     _text("title", "Persona"),
     _text("role", "Función", "Sin función"),
-    _flag("key_resource", "Recurso clave", "Personas clave", "Resto del equipo"),
+    _flag("key_resource", "Persona clave", "Personas clave", "Resto del equipo"),
     _number("allocation_pct", "Asignación", "pct"),
     _number("open_tasks", "Tareas abiertas", "count"),
     _number("remaining_hours", "Horas pendientes", "hours", ClaimType.INFERENCE),

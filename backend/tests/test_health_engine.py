@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import datetime as dt
+import re
+from dataclasses import replace
 
 import pytest
 
@@ -15,7 +17,14 @@ from app.intelligence.health.engine import (
     compute_health,
     load_rules,
 )
-from app.schemas.domain import ClaimType, HealthDimension, HealthStatus, TaskRow, TaskStatus
+from app.schemas.domain import (
+    ClaimType,
+    HealthDimension,
+    HealthStatus,
+    ResourceRow,
+    TaskRow,
+    TaskStatus,
+)
 
 AS_OF = dt.date(2026, 8, 28)
 
@@ -97,7 +106,24 @@ class TestUnknownIsNotGreen:
         result = compute_health(ProjectData(project_name="Vacío", as_of=AS_OF))
         scope = result.dimension(HealthDimension.SCOPE)
         assert scope is not None
-        assert "UNKNOWN en lugar de asumir que va bien" in scope.reasons[0].text
+        assert scope.reasons[0].text == "En este proyecto no se registran cambios de alcance."
+
+    def test_reasons_speak_to_people_not_to_developers(self, project: ProjectData) -> None:
+        """Ni nombres internos ni códigos en inglés: estos textos salen en pantalla."""
+        empty = ProjectData(project_name="Vacío", as_of=AS_OF)
+        cases = (
+            project,
+            empty,
+            replace(empty, resources=(ResourceRow(resource="Ana"),)),
+            replace(
+                project,
+                unreliable_sources=frozenset({"project_plan", "resources", "budget"}),
+            ),
+        )
+        for case in cases:
+            for reason in compute_health(case).all_reasons:
+                for text in (reason.text, reason.evidence.summary):
+                    assert not re.search(r"[A-Z]{4,}|_|cuarentena|ingerir|recurso", text), text
 
 
 class TestAggregation:
@@ -237,7 +263,12 @@ class TestDataQualityGate:
         )
         schedule = compute_health(degraded).dimension(HealthDimension.SCHEDULE)
         assert schedule is not None
-        assert "demasiadas filas en cuarentena" in schedule.reasons[0].text
+        assert "demasiadas filas con errores en el plan," in schedule.reasons[0].text
+        budget = compute_health(
+            replace(degraded, unreliable_sources=frozenset({"project_plan", "budget"}))
+        ).dimension(HealthDimension.BUDGET)
+        assert budget is not None
+        assert "con errores en el presupuesto y el plan," in budget.reasons[0].text
 
     def test_overall_goes_unknown_when_most_sources_are_bad(
         self, project: ProjectData

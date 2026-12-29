@@ -15,6 +15,7 @@ from typing import Any
 
 import yaml
 
+from app import formatting as fmt
 from app.intelligence.evidence import EXCEL_SOURCES, Evidence, EvidenceLedger, SourceRef
 from app.intelligence.grading import grade as _grade
 from app.intelligence.grading import plural
@@ -144,7 +145,7 @@ def _assess_schedule(
     if bad := sorted(data.unreliable_sources & {"project_plan"}):
         return _unreliable(HealthDimension.SCHEDULE, ledger, bad)
     if not data.tasks:
-        return _unknown(HealthDimension.SCHEDULE, ledger, "No hay tareas cargadas.")
+        return _unknown(HealthDimension.SCHEDULE, ledger, _NO_TASKS)
 
     thresholds = rules["schedule"]
     plan = data.source("project_plan")
@@ -296,7 +297,7 @@ def _assess_budget(
         return _unknown(
             HealthDimension.BUDGET,
             ledger,
-            "No hay datos de presupuesto ni de horas para calcular esta dimensión.",
+            "No hay presupuesto ni horas con que calcularlo.",
         )
     return DimensionResult(HealthDimension.BUDGET, _worst(statuses), tuple(reasons))
 
@@ -348,7 +349,7 @@ def _assess_resources(
     if bad := sorted(data.unreliable_sources & {"resources"}):
         return _unreliable(HealthDimension.RESOURCES, ledger, bad)
     if not data.resources:
-        return _unknown(HealthDimension.RESOURCES, ledger, "No hay datos de recursos cargados.")
+        return _unknown(HealthDimension.RESOURCES, ledger, "Todavía no hay nadie en el equipo.")
 
     thresholds = rules["resources"]
     statuses: list[HealthStatus] = []
@@ -399,9 +400,9 @@ def _assess_resources(
         statuses.append(_grade(worst_absence, thresholds["key_resource_absence_days"]))
         reasons.append(
             Reason(
-                f"Un recurso clave estará ausente {plural(round(worst_absence), 'día', 'días')}",
+                f"Una persona clave estará ausente {plural(round(worst_absence), 'día', 'días')}",
                 ledger.fact(
-                    "Ausencia de recurso clave",
+                    "Ausencia de una persona clave",
                     source=data.source("resources"),
                     value={"days": worst_absence, "people": sorted(away)[:20]},
                 ),
@@ -412,7 +413,7 @@ def _assess_resources(
         return _unknown(
             HealthDimension.RESOURCES,
             ledger,
-            "Los recursos cargados no tienen datos de asignación ni de ausencias.",
+            "El equipo no tiene dedicación ni ausencias apuntadas.",
         )
     return DimensionResult(HealthDimension.RESOURCES, _worst(statuses), tuple(reasons))
 
@@ -423,7 +424,7 @@ def _assess_dependencies(
     if bad := sorted(data.unreliable_sources & {"project_plan"}):
         return _unreliable(HealthDimension.DEPENDENCIES, ledger, bad)
     if not data.tasks:
-        return _unknown(HealthDimension.DEPENDENCIES, ledger, "No hay tareas cargadas.")
+        return _unknown(HealthDimension.DEPENDENCIES, ledger, _NO_TASKS)
 
     thresholds = rules["dependencies"]
     plan = data.source("project_plan")
@@ -482,7 +483,7 @@ def _assess_scope(
     data: ProjectData, rules: dict[str, Any], ledger: EvidenceLedger
 ) -> DimensionResult:
     if data.register is None:
-        return _unknown(HealthDimension.SCOPE, ledger, _NO_SOURCE)
+        return _unknown(HealthDimension.SCOPE, ledger, _NO_REGISTER.format("cambios de alcance"))
     thresholds = rules["scope"]
     changes = [r for r in data.register if r.kind is RegisterKind.CHANGE]
     pending = [c for c in changes if c.is_open]
@@ -530,7 +531,7 @@ def _assess_quality(
     data: ProjectData, rules: dict[str, Any], ledger: EvidenceLedger
 ) -> DimensionResult:
     if data.register is None:
-        return _unknown(HealthDimension.QUALITY, ledger, _NO_SOURCE)
+        return _unknown(HealthDimension.QUALITY, ledger, _NO_REGISTER.format("incidencias"))
     thresholds = rules["quality"]
     issues = [r for r in data.register if r.kind is RegisterKind.ISSUE]
     opened = [i for i in issues if i.is_open]
@@ -583,7 +584,7 @@ def _assess_customer(
     data: ProjectData, rules: dict[str, Any], ledger: EvidenceLedger
 ) -> DimensionResult:
     if data.register is None:
-        return _unknown(HealthDimension.CUSTOMER, ledger, _NO_SOURCE)
+        return _unknown(HealthDimension.CUSTOMER, ledger, _NO_REGISTER.format("decisiones"))
     thresholds = rules["customer"]
     pending = [r for r in data.register if r.kind is RegisterKind.DECISION and r.is_open]
     overdue = [d for d in pending if d.due_date is not None and d.due_date < data.as_of]
@@ -628,19 +629,19 @@ def _assess_customer(
 def _unreliable(
     dimension: HealthDimension, ledger: EvidenceLedger, sources: Sequence[str]
 ) -> DimensionResult:
-    listed = ", ".join(sources)
+    listed = fmt.join([_SHEETS[source] for source in sources])
     return _unknown(
         dimension,
         ledger,
-        f"La fuente '{listed}' tiene demasiadas filas en cuarentena. No se calcula "
-        f"esta dimensión con datos parciales: corrige el fichero y vuelve a ingerir.",
+        f"El Excel trae demasiadas filas con errores en {listed}, y con datos a medias no se "
+        f"calcula. Corrígelo y vuelve a importarlo.",
     )
 
 
-_NO_SOURCE = (
-    "Las plantillas actuales no contienen una fuente de datos para esta dimensión. "
-    "Se marca UNKNOWN en lugar de asumir que va bien."
-)
+# Estos textos los lee quien mira el proyecto, no quien lo programa: dicen qué falta.
+_SHEETS = {"project_plan": "el plan", "budget": "el presupuesto", "resources": "el equipo"}
+_NO_TASKS = "Todavía no hay tareas en el plan."
+_NO_REGISTER = "En este proyecto no se registran {}."
 
 
 def compute_health(data: ProjectData, ledger: EvidenceLedger | None = None) -> HealthResult:
