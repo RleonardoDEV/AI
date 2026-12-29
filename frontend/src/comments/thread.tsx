@@ -196,6 +196,14 @@ function TextBox({
   const area = useRef<HTMLTextAreaElement>(null);
   const list = useId();
   const [height, setHeight] = useState(0);
+  // Al mencionar a alguien cambia el texto entero y el navegador lleva el cursor al final. Se
+  // devuelve a su sitio antes de la tecla siguiente: un fotograma después ya podría haberse escrito.
+  const goTo = useRef<number | null>(null);
+  useLayoutEffect(() => {
+    if (goTo.current === null) return;
+    area.current?.setSelectionRange(goTo.current, goTo.current);
+    goTo.current = null;
+  });
   const hasButtons = Boolean(text.trim() || onCancel);
   // Los botones van debajo de un cuadro que crece al escribir y que puede estar justo en el borde.
   // biome-ignore lint/correctness/useExhaustiveDependencies: también cuando el cuadro crece
@@ -217,7 +225,7 @@ function TextBox({
     setText(next);
     setCaret(at);
     setActive(0);
-    requestAnimationFrame(() => area.current?.setSelectionRange(at, at));
+    goTo.current = at;
   }
 
   function send() {

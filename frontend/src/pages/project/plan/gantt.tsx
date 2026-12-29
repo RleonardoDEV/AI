@@ -498,6 +498,8 @@ function Lane({ item, first, px, today, compare, holidays, canEdit, onOpen, onMo
           aria-keyshortcuts={isMovable ? "Shift+ArrowLeft Shift+ArrowRight" : undefined}
           className={cx(
             "absolute outline-offset-1",
+            // Con el dedo vale toda la altura de la fila: la barra sola mide menos que una yema.
+            "pointer-coarse:after:-inset-x-2 pointer-coarse:after:-inset-y-2.5 pointer-coarse:after:absolute",
             isMovable && "cursor-grab active:cursor-grabbing",
             draft && "z-1",
             task.milestone ? "top-2 grid size-5 place-items-center" : "group/bar top-[.4375rem] h-4",

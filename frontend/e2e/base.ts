@@ -66,10 +66,22 @@ export async function expectAccessible(page: Page): Promise<void> {
   await page.evaluate(axe);
   const violations = await page.evaluate(async (rules) => {
     const { axe } = globalThis as unknown as {
-      axe: { run: (root: Document, options: object) => Promise<{ violations: Violation[] }> };
+      axe: { run: (root: Document | Element, options: object) => Promise<{ violations: Violation[] }> };
     };
-    const result = await axe.run(document, { runOnly: rules, resultTypes: ["violations"] });
-    return result.violations;
+    const { violations } = await axe.run(document, { runOnly: rules, resultTypes: ["violations"] });
+    // Una barra del cronograma a medio tapar por la columna fija no es un blanco pequeño: se
+    // desplaza y se ve entera. Lo que cuenta es lo que mide cuando está a la vista.
+    for (const violation of violations.filter(({ id }) => id === "target-size")) {
+      const small = [];
+      for (const node of violation.nodes) {
+        const element = document.querySelector(node.target[0] ?? "");
+        element?.scrollIntoView({ block: "center", inline: "center" });
+        const again = element && (await axe.run(element, { runOnly: ["target-size"] }));
+        if (!again || again.violations.length) small.push(node);
+      }
+      violation.nodes = small;
+    }
+    return violations;
   }, RULES);
   const found = violations.flatMap(({ id, nodes }) =>
     nodes.map((node) => `${id}: ${node.target.join(" ")} — ${node.failureSummary?.split("\n")[1]?.trim()}`),
