@@ -47,13 +47,13 @@ export function Thread({ isPage }: { isPage?: boolean }) {
     send(question.text, question.project_id, question.chart);
   }, [pending, send, setProject]);
 
-  // Se borró desde otro dispositivo: se empieza de cero.
+  // Se borró desde otro dispositivo: se empieza de cero. Una pregunta en marcha ya lo hace sola.
+  const isRunning = now?.state === "running";
   const isLost = saved.error instanceof ApiError && saved.error.status === 404;
   useEffect(() => {
-    if (isLost) openConversation(client, null);
-  }, [isLost, client]);
+    if (isLost && !isRunning) openConversation(client, null);
+  }, [isLost, isRunning, client]);
 
-  const isRunning = now?.state === "running";
   const isLoading = Boolean(id) && saved.isPending && !now;
   return (
     <>

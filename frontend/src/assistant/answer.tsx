@@ -3,7 +3,7 @@ import { Check, CornerDownRight, FileText, LayoutDashboard, X } from "lucide-rea
 import { memo, type ReactNode, useState } from "react";
 import { Link } from "react-router";
 import { api } from "@/api/client";
-import { q, touched, useAction } from "@/api/queries";
+import { touched, useAction } from "@/api/queries";
 import type { AnswerOut, ChartItemOut, ConversationDetailOut, MessageOut, Proposal } from "@/api/schema";
 import { ChartFigure } from "@/charts/figure";
 import { plural } from "@/lib/format";
@@ -14,6 +14,7 @@ import { Spinner } from "@/ui/icons";
 import { MenuItem } from "@/ui/menu";
 import { StatementList } from "@/ui/statements";
 import { KeepChart } from "./keep";
+import { amend } from "./talk";
 
 /** Dónde está guardada la respuesta: hace falta para aplicar lo que propone. */
 export interface AnswerPlace {
@@ -170,9 +171,7 @@ function Proposals({ items, place }: { items: readonly Proposal[]; place: Answer
           "/assistant/conversations/{conversation_id}/messages/{message_id}/proposals/{proposal_id}/apply",
           { path: { ...place, proposal_id } },
         );
-        client.setQueryData<ConversationDetailOut>(q.conversation(place.conversation_id).queryKey, (old) =>
-          marked(old, place.message_id, done),
-        );
+        await amend(client, place.conversation_id, (old) => marked(old, place.message_id, done));
       }
     },
     {

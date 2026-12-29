@@ -109,11 +109,30 @@ interface Start {
 
 const keyOf = (id: string) => q.conversation(id).queryKey;
 
-function append(client: QueryClient, id: string, message: MessageOut) {
-  client.setQueryData<ConversationDetailOut>(keyOf(id), (old) =>
-    old && !old.messages.some((one) => one.id === message.id)
-      ? { ...old, updated_at: message.created_at, messages: [...old.messages, message] }
-      : old,
+type Talk = ConversationDetailOut;
+
+/**
+ * Apunta en una conversación algo que el servidor ya tiene guardado. Una lectura que empezó antes no
+ * lo trae, y al llegar lo borraría de la pantalla: se descarta y se vuelve a pedir.
+ */
+export async function amend(
+  client: QueryClient,
+  id: string,
+  change: (old: Talk | undefined) => Talk | undefined,
+): Promise<void> {
+  const queryKey = keyOf(id);
+  const isPartial = client.isFetching({ queryKey }) > 0 || !client.getQueryData(queryKey);
+  await client.cancelQueries({ queryKey });
+  client.setQueryData<Talk>(queryKey, change);
+  if (isPartial) void client.invalidateQueries({ queryKey });
+}
+
+/** Añade un mensaje. Si la conversación no se ha leído todavía, lo de antes llega después. */
+function append(client: QueryClient, talk: Talk, message: MessageOut): Promise<void> {
+  return amend(client, talk.id, (old = talk) =>
+    old.messages.some((one) => one.id === message.id)
+      ? old
+      : { ...old, updated_at: message.created_at, messages: [...old.messages, message] },
   );
 }
 
@@ -162,21 +181,22 @@ export async function ask(
       show({ conversation_id: null });
       return open();
     });
+    let talk: Talk | undefined;
     for await (const event of readEvents(response)) {
       if (event.name === "start") {
         const { conversation_id: id, title, question_id, message_id } = event.data as Start;
         const created_at = new Date().toISOString();
+        talk = { id, title, project_id: project_id ?? null, updated_at: created_at, messages: [] };
         if (!now.conversation_id) {
-          const fresh = { id, title, project_id: project_id ?? null, updated_at: created_at, messages: [] };
-          client.setQueryData<ConversationDetailOut>(keyOf(id), fresh);
+          // Recién creada: no hay nada más que leer.
+          client.setQueryData<Talk>(keyOf(id), talk);
           if (openTalk.get() === null) openTalk.set(id);
           void client.invalidateQueries({ queryKey: q.conversations().queryKey });
         }
-        append(client, id, { id: question_id, role: "user", text: question, created_at });
         show({ conversation_id: id, question_id, message_id });
+        await append(client, talk, { id: question_id, role: "user", text: question, created_at });
       } else if (event.name === "done") {
-        const id = now.conversation_id;
-        if (id) append(client, id, event.data as MessageOut);
+        if (talk) await append(client, talk, event.data as MessageOut);
         if (running === control) live.set(null);
         void client.invalidateQueries({ queryKey: q.conversations().queryKey });
         return;
