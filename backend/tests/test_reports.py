@@ -10,15 +10,18 @@ from typing import Any
 
 import pytest
 from docx import Document
-from openpyxl import load_workbook
+from openpyxl import Workbook, load_workbook
+from openpyxl.worksheet.worksheet import Worksheet
 from pptx import Presentation
 from pypdf import PdfReader
 
 from app.charts.result import Category
+from app.formatting import chance
 from app.llm.base import llm_error
 from app.reports.plot import spread, value_height, value_scale
 from app.reports.render import FORMATS
 from app.reports.templates import report_templates
+from app.services.sheets import Column, write_table
 from tests.api import Api
 from tests.factories import day
 from tests.llm import FakeSession, answer
@@ -460,6 +463,36 @@ async def test_text_from_people_is_never_code(admin: Api) -> None:
         assert "<script>alert(1)</script>" in re.sub(
             r"\s+", " ", _texts(kind, await export(admin, saved, kind))
         )
+
+
+async def test_in_excel_a_forecast_is_a_number_that_never_reads_as_certain(demo: Api) -> None:
+    report = next(r for r in await demo.get("/reports") if r["template"] == "portfolio")
+    book = load_workbook(io.BytesIO(await export(demo, report, "xlsx")))
+    sheet = book["Próximos hitos"]
+    head = next(row for row in sheet.iter_rows() if row[0].value == "Hito")
+    column = next(cell.column for cell in head if cell.value == "Probabilidad de retraso")
+    chances = [
+        sheet.cell(row=row, column=column)
+        for row in range(head[0].row + 1, sheet.max_row)
+        if sheet.cell(row=row, column=column).value is not None
+    ]
+    assert chances and all(isinstance(cell.value, int | float) for cell in chances)
+    # Los mismos límites y las mismas palabras que en pantalla y en los demás formatos.
+    assert chances[0].number_format == '[>=99.5]"más del 99 %";[>=0.5]0" %";"menos del 1 %"'
+    assert [chance(v).replace("\xa0", " ") for v in (99.5, 99.4, 0.5, 0.4)] == [
+        "más del 99 %",
+        "99 %",
+        "1 %",
+        "menos del 1 %",
+    ]
+
+
+def test_a_header_has_room_for_all_its_lines() -> None:
+    sheet = Workbook().active
+    assert isinstance(sheet, Worksheet)
+    row = write_table(sheet, [Column("Proyecto", 34), Column("Avance", 14)], [["Portal", 73.9]])
+    write_table(sheet, [Column("Tareas abiertas vencidas", 14)], [[4]], top=row)
+    assert [sheet.row_dimensions[top].height for top in (1, row)] == [18, 48]
 
 
 async def test_file_names_are_safe(admin: Api) -> None:

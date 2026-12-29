@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import datetime as dt
+import textwrap
 from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any
@@ -21,7 +22,9 @@ FORMATS = {
     "currency": "#,##0",
     "hours": "#,##0.0",
     "pct": '0.0" %"',
-    "chance": '0" %"',
+    # Una simulación nunca da algo por seguro: ver `formatting.chance`. Sin el signo «<»: la
+    # librería de PowerPoint mete el formato en el XML tal cual.
+    "chance": '[>=99.5]"más del 99 %";[>=0.5]0" %";"menos del 1 %"',
     "points": "0.0",
     "count": "#,##0",
     "ratio": "0.00",
@@ -87,8 +90,9 @@ def write_table(
     sheet: Worksheet, columns: Sequence[Column], rows: Sequence[Sequence[Any]], *, top: int = 1
 ) -> int:
     """Escribe cabecera y filas. Devuelve la primera fila libre."""
-    # Excel no calcula al abrir el alto de una cabecera partida en varias líneas.
-    lines = max((-(-len(c.title) * 1.15 // c.width) for c in columns), default=1)
+    # Excel no calcula al abrir el alto de una cabecera partida en varias líneas. Se parte por
+    # palabras: «Tareas abiertas vencidas» necesita tres aunque por letras cupiera en dos.
+    lines = max((len(textwrap.wrap(c.title, max(1, int(c.width) - 2))) for c in columns), default=1)
     sheet.row_dimensions[top].height = 15 * max(lines, 1) + 3
     # Con textos de varias líneas, todo se alinea por arriba.
     vertical = "top" if any(c.wrap for c in columns) else "bottom"
