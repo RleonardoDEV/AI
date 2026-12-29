@@ -73,18 +73,19 @@ export function Horizon({ projects, today }: { projects: readonly ProjectSummary
             </i>
           ))}
         </div>
-        {/* Detrás de las filas: así no cruza los nombres en una pantalla estrecha. */}
+        {/* Detrás de las filas, para no cruzar los nombres en una pantalla estrecha, y en su propio
+            renglón: junto a los meses taparía el que toque. */}
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-y-0 start-(--name) end-(--figures)"
         >
-          <i className="absolute inset-y-0 w-px bg-accent" style={{ insetInlineStart: `${now}%` }}>
+          <i className="absolute top-5 bottom-0 w-px bg-accent" style={{ insetInlineStart: `${now}%` }}>
             <span className="-translate-x-1/2 absolute top-0 whitespace-nowrap rounded-sm bg-accent px-1.5 font-[600] text-on-accent text-xs not-italic">
               Hoy
             </span>
           </i>
         </div>
-        <ol className="relative pt-7">
+        <ol className="relative pt-11">
           {projects.map((project) => (
             <Row key={project.id} project={project} scale={scale} today={today} />
           ))}

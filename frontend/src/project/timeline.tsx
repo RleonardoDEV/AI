@@ -62,7 +62,7 @@ export function ProjectTimeline({
   const p80 = finish_p80 && finish_p80 > projected_finish ? finish_p80 : null;
 
   return (
-    <div className="relative h-32 select-none">
+    <div className="relative h-36 select-none">
       <div role="img" aria-label={describe(summary)} className="absolute inset-0">
         {months.map((month) => (
           <span
@@ -75,8 +75,11 @@ export function ProjectTimeline({
           </span>
         ))}
 
-        {/* Hoy */}
-        <span className="absolute inset-y-0 w-px bg-accent" style={{ insetInlineStart: `${at(today)}%` }}>
+        {/* Hoy, en su propio renglón: junto a los meses taparía el que toque. */}
+        <span
+          className="absolute top-5 bottom-0 w-px bg-accent"
+          style={{ insetInlineStart: `${at(today)}%` }}
+        >
           <span className="-translate-x-1/2 absolute top-0 whitespace-nowrap rounded-sm bg-accent px-1.5 font-[560] text-on-accent text-xs">
             Hoy
           </span>
@@ -84,18 +87,18 @@ export function ProjectTimeline({
 
         {/* Lo planificado y lo avanzado */}
         <span
-          className="absolute top-14 h-2 rounded-full bg-muted opacity-60"
+          className="absolute top-18 h-2 rounded-full bg-muted opacity-60"
           style={{ insetInlineStart: `${from}%`, inlineSize: `${Math.max(at(planned) - from, 0)}%` }}
         />
         <span
-          className="absolute top-14 h-2 rounded-full bg-accent"
+          className="absolute top-18 h-2 rounded-full bg-accent"
           style={{ insetInlineStart: `${from}%`, inlineSize: `${Math.max(done - from, 0)}%` }}
         />
 
         {/* El tramo previsto */}
         {p80 && (
           <span
-            className={cx("absolute top-[3.6875rem] h-0.5", tone)}
+            className={cx("absolute top-[4.6875rem] h-0.5", tone)}
             style={{
               insetInlineStart: `${at(projected_finish)}%`,
               inlineSize: `${at(p80) - at(projected_finish)}%`,
@@ -104,7 +107,7 @@ export function ProjectTimeline({
         )}
         {p80 && (
           <span
-            className={cx("absolute top-[3.375rem] h-3 w-0.5", tone)}
+            className={cx("absolute top-[4.375rem] h-3 w-0.5", tone)}
             style={{ insetInlineStart: `${at(p80)}%` }}
           >
             <span
@@ -119,14 +122,14 @@ export function ProjectTimeline({
         )}
         <span
           className={cx(
-            "-translate-x-1/2 absolute top-[3.25rem] size-4 rounded-full border-2 border-surface",
+            "-translate-x-1/2 absolute top-[4.25rem] size-4 rounded-full border-2 border-surface",
             tone,
           )}
           style={{ insetInlineStart: `${at(projected_finish)}%` }}
         />
         <span
           className={cx(
-            "absolute top-[4.625rem] whitespace-nowrap font-[600] text-xs",
+            "absolute top-[5.625rem] whitespace-nowrap font-[600] text-xs",
             anchor(at(projected_finish)),
           )}
           style={{ insetInlineStart: `${at(projected_finish)}%` }}
@@ -137,7 +140,7 @@ export function ProjectTimeline({
         {/* La fecha comprometida */}
         {target_end && (
           <span
-            className="absolute top-6 h-10 w-0.5 bg-ink"
+            className="absolute top-10 h-10 w-0.5 bg-ink"
             style={{ insetInlineStart: `${at(target_end)}%` }}
           >
             <svg
@@ -160,7 +163,7 @@ export function ProjectTimeline({
           <Link
             to={`/projects/${summary.id}/plan?item=${item.key}`}
             aria-label={item.title}
-            className="-translate-x-1/2 absolute top-24 grid size-6 place-items-center rounded-full hover:bg-hover"
+            className="-translate-x-1/2 absolute top-28 grid size-6 place-items-center rounded-full hover:bg-hover"
             style={{ insetInlineStart: `${at(item.date)}%` }}
           >
             <i
