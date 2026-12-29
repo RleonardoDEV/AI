@@ -5,6 +5,7 @@ import re
 import tomllib
 from pathlib import Path
 from typing import ClassVar
+from xml.etree import ElementTree
 
 import pytest
 from pydantic import ValidationError
@@ -169,6 +170,21 @@ def test_the_name_is_the_same_everywhere() -> None:
     for path, text in written.items():
         assert text in (frontend / path).read_text(encoding="utf-8"), path
         assert f"frontend/{path}" in guide, path
+
+
+def test_android_resources_are_valid_xml() -> None:
+    """Un fallo aquí no se vería hasta publicar: la aplicación de Android no se compila en cada
+    cambio, y un comentario con dos guiones seguidos basta para que no salga."""
+    sources = ROOT / "frontend/src-tauri/gen/android/app/src/main"
+    files = sorted(sources.rglob("*.xml"))
+    assert files
+    broken = {}
+    for file in files:
+        try:
+            ElementTree.parse(file)
+        except ElementTree.ParseError as error:
+            broken[file.name] = str(error)
+    assert not broken
 
 
 def test_what_is_not_built_yet_is_refused() -> None:

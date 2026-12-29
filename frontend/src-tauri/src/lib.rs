@@ -6,21 +6,21 @@
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    let mut builder = tauri::Builder::default();
+    let builder = tauri::Builder::default();
 
     #[cfg(desktop)]
-    {
+    let builder = {
         use tauri::Manager;
         // Tiene que ir la primera: si ya hay una ventana abierta, se trae delante y se sale.
-        builder = builder
+        builder
             .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
                 if let Some(window) = app.get_webview_window("main") {
                     let _ = window.unminimize();
                     let _ = window.set_focus();
                 }
             }))
-            .plugin(tauri_plugin_window_state::Builder::default().build());
-    }
+            .plugin(tauri_plugin_window_state::Builder::default().build())
+    };
 
     builder
         .plugin(tauri_plugin_dialog::init())
