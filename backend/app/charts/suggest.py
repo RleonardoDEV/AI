@@ -21,9 +21,9 @@ _DATASETS: tuple[tuple[str, str], ...] = (
     ("milestones", r"hitos?"),
     ("risks", r"riesgos?"),
     ("issues", r"incidencias?|problemas?|errores|defectos?|bugs?"),
-    ("changes", r"cambios?|peticion\w*"),
+    ("changes", r"cambios?(?: de alcance)?|peticion\w*"),
     ("decisions", r"decision\w*"),
-    ("workload", r"cargas?|ocupacion|capacidad"),
+    ("workload", r"(?:cargas?(?: de trabajo)?|ocupacion|capacidad)(?: del equipo)?"),
     ("budget", r"presupuestos?|gastos?|costes?|costos?|partidas?|dinero|importes?"),
     ("tasks", r"tareas?|trabajos?|actividad\w*|horas"),
     ("people", r"personas?|equipos?|recursos?"),
@@ -54,16 +54,30 @@ _SYNONYMS = {
     "severity": r"gravedad|severidad",
     "probability": r"probabilidad",
     "impact": r"impacto",
-    "role": r"roles?|funcion\w*|perfil\w*",
+    "role": r"rol(?:es)?|funcion\w*|perfil\w*",
     "health": r"salud|semaforo",
 }
-_TIME = {"week": r"semanas?|semanal", "month": r"mes(?:es)?|mensual", "quarter": r"trimestres?"}
+_TIME = {"week": r"semanas?|semanal", "month": r"mes(?:es)?|mensual", "quarter": r"trimestr\w+"}
+_EVERY = {"week": r"semanal(?:es)?", "month": r"mensual(?:es)?", "quarter": r"trimestral(?:es)?"}
+# Lo que se dice de una cosa y por lo que se reparte: «gravedad de las incidencias».
+_TRAITS = ("status", "priority", "severity", "category", "health")
 _TREND = r"evolucion|tendencia|historico|a lo largo|cada semana|semana a semana|progresion"
 _FLAGS = {
-    "open": r"abiert[oa]s?|pendientes?|sin (?:cerrar|terminar)",
+    "open": r"abiert[oa]s?|pendientes?|sin (?:cerrar|terminar)|proxim[oa]s? (?=hitos?|tareas?)",
     "overdue": r"vencid[oa]s?|atrasad[oa]s?|fuera de plazo|retrasad[oa]s?",
-    "on_critical_path": r"ruta critica",
+    "on_critical_path": r"(?:en la )?ruta critica",
+    "critical": r"(?<!ruta )critic[oa]s?",
 }
+_DONE = r"(?:cerrad|terminad|completad|acabad|finalizad|resuelt|cumplid)[oa]s?"
+_DOING = r"en (?:curso|marcha)"
+_BLOCKED = r"bloquead\w+"
+_NOBODY = r"sin (?:responsable|asignar)"
+_SEVERE = r"alt[oa]s?|graves?|critic[oa]s?"
+_NO_PLAN = r"sin (?:plan(?: de mitigacion)?|mitigar|mitigacion)"
+_WITH_PLAN = r"mitigad[oa]s?|con plan(?: de mitigacion)?"
+_MEAN = r"medi[ao]s?|promedio"
+_ADDED_UP = r"acumulad\w+"
+_WINDOW = r"\b(ultim|proxim)\w+\s+(\d+\s+)?(dia|semana|mes)\w*"
 _KPI_WORDS = {
     "progress": r"avance|progreso|completado",
     "delay_probability": r"probabilidad de retraso|riesgo de retraso",
@@ -87,50 +101,102 @@ def _has(pattern: str, text: str) -> bool:
     return re.search(rf"\b(?:{pattern})\b", text) is not None
 
 
-def _splits_like(spec: ChartSpec, asked: list[dict[str, Any]]) -> bool:
+def _asked(text: str) -> list[tuple[bool, list[str]]]:
+    """Por qué se pide repartir, en orden: los campos o el periodo que puede ser cada «por…».
+
+    Con «con su…» no se pide un reparto, sino ver ese dato al lado: ahí va un True.
+    """
+    # Mirando sin consumir: en «por responsable y estado» el segundo empieza dentro del primero.
+    joint = r"\b(por|segun|y|e|cada|entre|con sus?)\s+(?=((?:\w+\s*){1,4}))"
+    result = []
+    for match in re.finditer(joint, text):
+        named = {**_SYNONYMS, **_TIME}.items()
+        if keys := [key for key, pattern in named if re.match(rf"(?:{pattern})\b", match[2])]:
+            result.append((match[1].startswith("con"), keys))
+    # Sin «por»: «gasto mensual», «estado de las tareas por fase».
+    result += [(False, [key]) for key, pattern in _EVERY.items() if _has(pattern, text)]
+    result += [(False, [key]) for key in _TRAITS if _has(rf"(?:{_SYNONYMS[key]}) de l[ao]s?", text)]
+    return result
+
+
+def _splits_like(spec: ChartSpec, text: str) -> bool:
     """Si el gráfico reparte ya por todo lo que se pide. Una semana es una semana, sea la
     de fin prevista o la de fin real."""
     known = datasets()[spec.dataset].fields
-    split = {d.field for d in (spec.x, spec.series) if d} | set(spec.columns)
-    has_time = any(known[field].kind == "date" for field in split if field in known)
-    return all(has_time if "grain" in d else d["field"] in split for d in asked)
+    split = {d.field for d in (spec.x, spec.series) if d}
+    if any(known[field].kind == "date" for field in split if field in known):
+        split |= set(_TIME)
+    return all(
+        not (split | set(spec.columns) if beside else split).isdisjoint(keys)
+        for beside, keys in _asked(text)
+    )
 
 
-def _from_library(text: str) -> ChartSpec | None:
+def _draws_like(spec: ChartSpec, text: str) -> bool:
+    """Si es del tipo que se pide. Tumbar las barras o poner la lista en tabla da igual."""
+    if (_has(_ADDED_UP, text) and not spec.cumulative) or _has(_MEAN, text):
+        return False
+    alike = {"hbar": "bar", "list": "table"}
+    chosen = _type(text)
+    # «Frente a» pide comparar, no una nube de puntos.
+    if chosen is None or (chosen == "scatter" and _has("frente a", text)):
+        return True
+    return alike.get(chosen, chosen) == alike.get(spec.type, spec.type)
+
+
+def _from_library(text: str, people: Iterable[str]) -> ChartSpec | None:
     """Pedir un gráfico de la galería por su nombre es la petición más clara.
 
-    Si además se dice cómo repartirlo, tiene que ser así: «tareas por responsable y
-    estado» no es «Estado de las tareas».
+    Lo que se diga de más se tiene en cuenta: «tareas vencidas de Marta» es la lista de la
+    galería con un filtro, y «tareas por responsable y estado» no es «Estado de las tareas».
     """
-    if _has(r"riesgos?", text) and _has("probabilidad", text) and _has("impacto", text):
-        return chart_library()["risk_matrix"].spec
     wanted = set(terms(text))
-    best: tuple[int, ChartSpec] | None = None
+    if set(terms("riesgos, probabilidad e impacto")) <= wanted:
+        wanted |= set(terms(chart_library()["risk_matrix"].name))
+    about = next(iter(_named(text)), None)
+    best: tuple[int, dict[str, Any]] | None = None
     for item in chart_library().values():
-        name = set(terms(item.name))
-        if not name or not name <= wanted or (best is not None and len(name) <= best[0]):
+        name, spec = set(terms(item.name)), item.spec
+        if len(name) < 2 or not name <= wanted or (best is not None and len(name) <= best[0]):
             continue
-        if _splits_like(item.spec, _dimensions(datasets()[item.spec.dataset], text)):
-            best = (len(name), item.spec)
-    return best[1] if best and best[0] >= 2 else None
+        if not _splits_like(spec, text) or not _draws_like(spec, text):
+            continue
+        more: list[dict[str, Any]] = []
+        if about:
+            dataset = datasets()[about]
+            implied = _filters(dataset, normalize(item.name), ())
+            more = [f for f in _filters(dataset, text, people) if f not in implied]
+        if more and spec.dataset != about:
+            continue
+        raw = spec.model_dump(exclude_unset=True)
+        if more:
+            asked = {f["field"] for f in more}
+            raw["filters"] = [f for f in raw.get("filters", []) if f["field"] not in asked] + more
+        grain = next((g for _, keys in _asked(text) for g in keys if g in _TIME), None)
+        if grain and spec.dataset == "history":
+            raw["x"] = {**raw["x"], "grain": grain}
+        best = (len(name), raw)
+    return ChartSpec.model_validate(best[1]) if best else None
 
 
-def _dimensions(dataset: DatasetDef, text: str) -> list[dict[str, Any]]:
+def _date_of(dataset: DatasetDef, text: str) -> str | None:
+    """«Cerradas por mes» se cuenta por cuándo se cerraron, no por cuándo se abrieron."""
+    ends = [f for f in ("actual_end", "closed_on") if f in dataset.fields]
+    return ends[0] if ends and _has(_DONE, text) else dataset.default_date
+
+
+def _dimensions(
+    dataset: DatasetDef, text: str, *, with_beside: bool = False
+) -> list[dict[str, Any]]:
     """Campos tras «por», en el orden en que se piden."""
-    found: list[tuple[int, dict[str, Any]]] = []
-    # Mirando sin consumir: en «por responsable y estado» el segundo empieza dentro del primero.
-    for match in re.finditer(r"\b(?:por|segun|y|cada|entre)\s+(?=((?:\w+\s*){1,4}))", text):
-        tail = match[1]
-        for key, pattern in _SYNONYMS.items():
-            if key in dataset.fields and re.match(rf"(?:{pattern})\b", tail):
-                found.append((match.start(), {"field": key}))
-        if dataset.default_date:
-            for grain, pattern in _TIME.items():
-                if re.match(rf"(?:{pattern})\b", tail):
-                    found.append((match.start(), {"field": dataset.default_date, "grain": grain}))
+    date = _date_of(dataset, text)
     unique: dict[str, dict[str, Any]] = {}
-    for _, dimension in sorted(found, key=lambda pair: pair[0]):
-        unique.setdefault(dimension["field"], dimension)
+    for key in (key for beside, keys in _asked(text) if with_beside or not beside for key in keys):
+        if key in _TIME:
+            if date:
+                unique.setdefault(date, {"field": date, "grain": key})
+        elif key in dataset.fields:
+            unique.setdefault(key, {"field": key})
     return list(unique.values())[:2]
 
 
@@ -140,20 +206,38 @@ def _filters(dataset: DatasetDef, text: str, people: Iterable[str]) -> list[dict
         for key, pattern in _FLAGS.items()
         if key in dataset.fields and _has(pattern, text)
     ]
-    if dataset.key == "tasks" and _has(r"bloquead\w+", text) and "dias bloquead" not in text:
-        result.append({"field": "status", "values": ["BLOCKED"]})
-    if _has(r"sin responsable|sin asignar", text) and "owner" in dataset.fields:
+    if dataset.key in ("tasks", "milestones"):
+        states = [
+            status
+            for status, pattern in (("BLOCKED", _BLOCKED), ("DONE", _DONE), ("IN_PROGRESS", _DOING))
+            if _has(pattern, text) and not (status == "BLOCKED" and "dias bloquead" in text)
+        ]
+        if states:
+            result.append({"field": "status", "values": states})
+    elif dataset.key == "risks" and _has(rf"{_FLAGS['open']}|{_DONE}", text):
+        states = ["CLOSED"] if _has(_DONE, text) else ["OPEN", "MITIGATING"]
+        result.append({"field": "status", "values": states})
+    elif "open" in dataset.fields and _has(_DONE, text):
+        result.append({"field": "open", "values": [False]})
+    if "severity" in dataset.fields and _has(_SEVERE, text):
+        result.append({"field": "severity", "values": ["HIGH"]})
+    if dataset.key == "risks" and _has(_SEVERE, text):
+        # Lo mismo que cuenta la métrica «Riesgos altos»: probabilidad por impacto, de 1 a 9.
+        result.append({"field": "exposure", "op": "gte", "values": [6]})
+    if "mitigated" in dataset.fields and _has(rf"{_NO_PLAN}|{_WITH_PLAN}", text):
+        result.append({"field": "mitigated", "values": [not _has(_NO_PLAN, text)]})
+    if _has(_NOBODY, text) and "owner" in dataset.fields:
         result.append({"field": "owner", "op": "empty"})
     name_field = "owner" if "owner" in dataset.fields else "title"
     if dataset.key in ("tasks", "risks", "issues", "changes", "decisions", "people", "workload"):
         names = [p for p in people if _mentions(text, p)]
         if names:
             result.append({"field": name_field, "values": names})
-    window = re.search(r"\b(ultim|proxim)\w+\s+(\d+\s+)?(dia|semana|mes)\w*", text)
-    if window and dataset.default_date:
+    window, date = re.search(_WINDOW, text), _date_of(dataset, text)
+    if window and date:
         days = int(window[2] or 1) * {"dia": 1, "semana": 7, "mes": 30}[window[3]]
         op = "last_days" if window[1] == "ultim" else "next_days"
-        result.append({"field": dataset.default_date, "op": op, "values": [days]})
+        result.append({"field": date, "op": op, "values": [days]})
     return result
 
 
@@ -171,6 +255,11 @@ def _kpis_in(text: str, kpis: Mapping[str, Kpi]) -> list[str]:
         if key not in found and name and name <= wanted:
             found.append(key)
     return found
+
+
+def _named(text: str) -> list[str]:
+    """Los conjuntos de datos que se nombran, del más concreto al más general."""
+    return [key for key, pattern in _DATASETS if _has(pattern, text)]
 
 
 def _type(text: str) -> str | None:
@@ -209,10 +298,17 @@ def _kpi_chart(text: str, keys: list[str], chosen: str | None) -> dict[str, Any]
 def _record_chart(
     dataset: DatasetDef, text: str, chosen: str | None, people: Iterable[str]
 ) -> dict[str, Any]:
-    dimensions = _dimensions(dataset, text)
+    # «Vencidas con su responsable, en barras» solo se puede dibujar repartiendo por responsable.
+    is_drawn = chosen not in (None, "list", "table")
+    dimensions = _dimensions(dataset, text, with_beside=is_drawn)
     spec: dict[str, Any] = {"dataset": dataset.key, "filters": _filters(dataset, text, people)}
+    # «Tareas bloqueadas con su responsable» es una lista: cada tarea y, al lado, de quién es.
+    beside = [key for is_beside, keys in _asked(text) if is_beside for key in keys]
+    if chosen is None and beside:
+        chosen = "table"
     if chosen == "list" or (chosen == "table" and not dimensions):
-        names = ("title", "project", "status", "owner", "planned_end", "severity", "due_date")
+        usual = ("status", "owner", "planned_end", "severity", "due_date")
+        names = dict.fromkeys(("title", "project", *beside, *usual))
         columns = [n for n in names if n in dataset.fields][:6]
         return spec | {"type": "list", "columns": columns, "limit": 20}
 
@@ -228,11 +324,13 @@ def _record_chart(
     else:
         numbers = _NUMBERS.get(dataset.key, ())
         field = next((f for f, pattern in numbers if _has(pattern, text)), None)
-        agg = "mean" if _has(r"medi[ao]s?|promedio", text) else "sum"
+        agg = "mean" if _has(_MEAN, text) else "sum"
         spec["measures"] = [{"field": field, "agg": agg}] if field else [{"agg": "count"}]
         if dataset.key == "risks" and chosen == "heatmap" and len(dimensions) < 2:
             dimensions = [{"field": "probability"}, {"field": "impact"}]
 
+    # El tiempo, siempre a lo largo: «por persona y semana» son semanas repartidas por persona.
+    dimensions.sort(key=lambda d: dataset.fields[d["field"]].kind != "date")
     if not dimensions:
         if _has(_TREND, text) and dataset.default_date:
             dimensions = [{"field": dataset.default_date}]
@@ -244,9 +342,9 @@ def _record_chart(
         spec["series"] = dimensions[1]
 
     is_time = dataset.fields[dimensions[0]["field"]].kind == "date"
-    if is_time and _has(r"acumulad\w+", text):
+    if is_time and _has(_ADDED_UP, text):
         spec["cumulative"] = True
-    if chosen is None or chosen in ("scatter", "table"):
+    if chosen is None or chosen == "scatter":
         many = dimensions[0]["field"] in ("owner", "project", "phase", "title", "category")
         chosen = "line" if is_time and spec.get("cumulative") else "hbar" if many else "bar"
     if chosen == "share" and (len(dimensions) > 1 or dataset.key == "budget"):
@@ -264,10 +362,10 @@ def suggest_chart(
 ) -> ChartSpec | None:
     """La mejor definición para lo que se pide, o None si no se reconoce."""
     text = normalize(question)
-    if spec := _from_library(text):
+    people = list(people)
+    if spec := _from_library(text, people):
         return spec
-    chosen, keys = _type(text), _kpis_in(text, kpis)
-    names = [key for key, pattern in _DATASETS if _has(pattern, text)]
+    chosen, keys, names = _type(text), _kpis_in(text, kpis), _named(text)
     # «Avance por proyecto» habla de un KPI; «tareas por proyecto», de tareas.
     if keys and not set(names) - {"projects", "people"}:
         return ChartSpec.model_validate(_kpi_chart(text, keys, chosen))
@@ -275,10 +373,80 @@ def suggest_chart(
         return None
     dataset = datasets()[names[0]]
     if dataset.key == "projects":
+        dimensions = [d for d in _dimensions(dataset, text) if d["field"] != "project"]
         spec_raw = {
             "type": chosen if chosen in ("share", "bar") else "bar",
             "dataset": "projects",
-            "x": {"field": "health"},
+            "x": dimensions[0] if dimensions else {"field": "health"},
         }
         return ChartSpec.model_validate(spec_raw)
     return ChartSpec.model_validate(_record_chart(dataset, text, chosen, people))
+
+
+# ── Lo que no se ha entendido ───────────────────────────────────────────────
+# Palabras que piden un gráfico, pero no dicen nada de los datos.
+_FILLER = (
+    r"grafic[oa]s?|diagramas?|(?:dibuj|visualiz|represent|muestr|compar|repart|distrib)\w+|"
+    r"quiero|necesito|ver|dame|haz\w*|crea\w*|pon\w*|numero|cantidad|cuant[oa]s?|total(?:es)?|"
+    r"suma|medi[oa]s?|promedio|acumulad\w+|cada|segun|entre|con|mis?|nuestr[oa]s?|proyectos?|"
+    r"cartera|plan|actual\w*|ahora|hoy|registrad[oa]s?"
+)
+_STATES = {
+    "DONE": _DONE,
+    "CLOSED": _DONE,
+    "OPEN": _FLAGS["open"],
+    "BLOCKED": _BLOCKED,
+    "IN_PROGRESS": _DOING,
+    "HIGH": _SEVERE,
+}
+
+
+def unread(
+    question: str, spec: ChartSpec, kpis: Mapping[str, Kpi], *, known: Iterable[str] = ()
+) -> list[str]:
+    """Las palabras de la petición que no han llegado al gráfico, para decirlo.
+
+    Se mira lo que el gráfico hace, no lo que se ha intentado: así vale igual para uno de la
+    galería que para uno hecho a medida. `known` son nombres que ya se han tenido en cuenta.
+    """
+    dataset = datasets()[spec.dataset]
+    split = [d for d in (spec.x, spec.series) if d]
+    measured = [m.field for m in spec.measures if m.field]
+    fields = {d.field for d in split} | {f.field for f in spec.filters} | {*spec.columns, *measured}
+    patterns = [_FILLER, *(pattern for _, pattern in _TYPES)]
+    patterns += [pattern for key, pattern in _DATASETS if key == spec.dataset]
+    patterns += [_SYNONYMS[f] for f in fields if f in _SYNONYMS]
+    patterns += [pattern for f, pattern in _NUMBERS.get(spec.dataset, ()) if f in measured]
+    names = [dataset.fields[f].label for f in fields if f in dataset.fields] + list(known)
+    for dimension in split:
+        if dataset.fields[dimension.field].kind == "date":
+            grain = dimension.grain or ("week" if spec.dataset == "history" else "")
+            patterns += [_TREND, _TIME.get(grain, _TREND)]
+    for part in spec.filters:
+        patterns += [_FLAGS.get(part.field, _FILLER), _NOBODY, _WINDOW]
+        patterns += [_STATES[v] for v in map(str, part.values) if v in _STATES]
+        patterns += [_DONE] if part.field == "open" and part.values == [False] else []
+        patterns += [_NO_PLAN, _WITH_PLAN] if part.field == "mitigated" else []
+        patterns += [_SEVERE] if part.field == "exposure" else []
+    if fields & {"actual_end", "closed_on"}:
+        patterns.append(_DONE)
+        names += [v for v in part.values if isinstance(v, str)]
+    for measure in spec.measures:
+        if measure.kpi and measure.kpi in kpis:
+            patterns.append(_KPI_WORDS.get(measure.kpi, _FILLER))
+            names.append(f"{kpis[measure.kpi].name} {measure.kpi}")
+    names += [item.name for item in chart_library().values() if item.spec == spec]
+
+    words = re.findall(r"\w+", question)
+    text = " ".join(normalize(word) for word in words)
+    clear: set[int] = set()
+    for pattern in patterns:
+        for match in re.finditer(rf"\b(?:{pattern})\b", text):
+            first = text.count(" ", 0, match.start())
+            clear.update(range(first, first + match[0].strip().count(" ") + 1))
+    stems = {stem for name in names for stem in terms(name)}
+    return [
+        word
+        for index, word in enumerate(words)
+        if index not in clear and not word.isdigit() and set(terms(word)) - stems
+    ]

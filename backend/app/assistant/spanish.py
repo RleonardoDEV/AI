@@ -92,7 +92,12 @@ VAGUE = re.compile(
 
 
 def number(text: str) -> float:
-    return float(_WORDS[text]) if text in _WORDS else float(text.replace(",", "."))
+    if text in _WORDS:
+        return float(_WORDS[text])
+    # En «12.000» el punto separa los miles; en «7.5», los decimales.
+    if re.fullmatch(r"\d{1,3}(?:\.\d{3})+(?:,\d+)?", text):
+        text = text.replace(".", "")
+    return float(text.replace(",", "."))
 
 
 def _build(day: int, month: int, year: int | None, today: dt.date) -> dt.date | None:

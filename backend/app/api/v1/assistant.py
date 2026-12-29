@@ -15,6 +15,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import Field, StringConstraints
 from sqlalchemy import select
 
+from app import formatting as fmt
 from app.api.v1.common import ApiModel, CitationOut, Input
 from app.api.v1.common import Message as Detail
 from app.api.v1.events import sse
@@ -25,6 +26,7 @@ from app.assistant.answer import NO_ANSWER, Statement
 from app.assistant.apply import apply_change
 from app.assistant.engine import Answer, Step, answer_question, design_chart
 from app.assistant.kpi_design import KpiDraft, draft_kpi, kpi_with_model
+from app.assistant.kpi_words import NotUnderstoodError
 from app.assistant.plans import (
     PlanDraft,
     PlanRisk,
@@ -45,7 +47,7 @@ from app.auth.deps import CurrentUser, Principal, Writer
 from app.authz.projects import choose_projects, list_projects, require_project
 from app.charts.result import ChartData
 from app.charts.spec import ChartSpec
-from app.charts.suggest import suggest_chart
+from app.charts.suggest import suggest_chart, unread
 from app.context import AppContext, Ctx, Db
 from app.errors import ConflictError, InvalidError, NotFoundError
 from app.intelligence.grading import plural
@@ -611,6 +613,10 @@ async def suggest_chart_spec(
             "No he reconocido qué quieres representar. Prueba con algo como «tareas por "
             "responsable» o «evolución del avance por proyecto»."
         )
+    if missed := unread(body.text, spec, kpis):
+        words = fmt.join([f"«{word[:40]}»" for word in missed[:5]])
+        ignored = f"No he sabido usar {words}: revisa si el gráfico es lo que querías."
+        notice = f"{notice} {ignored}" if notice else ignored
     return ChartDesignOut(spec=spec, engine="local", notice=notice)
 
 
@@ -628,12 +634,13 @@ async def suggest_kpi(body: DesignIn, principal: Writer, context: Ctx) -> KpiDes
             raise InvalidError(str(exc)) from exc
         except LLMError as exc:
             notice = _fallback_notice(exc)
-    draft = draft or draft_kpi(body.text)
-    if draft is None:
+    try:
+        draft = draft or draft_kpi(body.text)
+    except NotUnderstoodError as exc:
         raise InvalidError(
-            "No he reconocido ninguna métrica. Prueba con algo como «porcentaje de tareas "
-            "bloqueadas» o «coste por hora trabajada»."
-        )
+            f"{exc} Prueba con algo como «porcentaje de tareas bloqueadas» o «coste por hora "
+            "trabajada»."
+        ) from exc
     return KpiDesignOut(kpi=KpiIn.model_validate(draft.model_dump()), engine=engine, notice=notice)
 
 

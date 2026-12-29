@@ -535,6 +535,16 @@ async def test_chart_from_a_sentence(admin: Api) -> None:
     await admin.post("/ai/chart", {"text": "asdf qwer"}, expect=422)
 
 
+async def test_a_chart_admits_what_it_did_not_use(admin: Api) -> None:
+    """Ni en el constructor ni en el copiloto se calla lo que no se ha sabido poner."""
+    project = await sample(admin)
+    drawn = await admin.post("/ai/chart", {"text": "riesgos por fase", "project_ids": [project]})
+    assert "«fase»" in drawn["notice"]
+    events = await ask(admin, "Gráfico de riesgos por fase", project_id=project)
+    assert "«fase»" in only(events, "notice")[0]["text"]
+    assert final(await ask(admin, "Gráfico de tareas por estado del portal"))["notice"] is None
+
+
 async def test_kpi_from_a_sentence(admin: Api) -> None:
     text = {"text": "porcentaje de tareas bloqueadas"}
     local = await admin.post("/ai/kpi", text)
@@ -560,6 +570,10 @@ async def test_kpi_from_a_sentence(admin: Api) -> None:
 
     use(admin, draft(""), draft(""))
     await admin.post("/ai/kpi", {"text": "satisfacción"}, expect=422)
+
+    admin.context.llm = None
+    refused = await admin.post("/ai/kpi", {"text": "horas de Marta"}, expect=422)
+    assert "No sé medir «Marta»" in refused["detail"]
 
 
 async def test_plan_from_a_description(admin: Api) -> None:

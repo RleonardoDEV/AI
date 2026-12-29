@@ -16,7 +16,7 @@ from app.assistant.toolbox import ALL, ASKED_CHART
 from app.assistant.tools.status import AttentionKind
 from app.charts.library import chart_library
 from app.charts.spec import ChartSpec
-from app.charts.suggest import suggest_chart
+from app.charts.suggest import suggest_chart, unread
 from app.intelligence.kpi.catalog import Kpi
 from app.intelligence.rag.search import normalize
 from app.intelligence.warning.engine import warning_rules
@@ -253,9 +253,12 @@ def draw_chart(r: Reading) -> Plan | None:
         )
     raw: dict[str, Any] = spec.model_dump(mode="json", exclude_defaults=True)
     projects = [r.project] if r.project else []
+    # El proyecto del que se habla ya se tiene en cuenta aparte.
+    known = [f"{i.project.name} {i.project.code}" for i in r.scoped]
     return Plan(
         (Step("create_chart", {"spec": raw, "projects": projects}, stop=1),),
         ("¿Qué tareas están vencidas?", "¿Cómo ha evolucionado el avance?"),
+        skipped=tuple(unread(r.raw, spec, r.kpis, known=known)),
     )
 
 
