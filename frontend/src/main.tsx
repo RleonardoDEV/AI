@@ -5,6 +5,7 @@ import { createBrowserRouter, createPath } from "react-router";
 import { RouterProvider } from "react-router/dom";
 import { client, persistence } from "@/api/cache";
 import "./app.css";
+import { isAndroid, isNative } from "@/lib/platform";
 import { watchTheme } from "@/lib/theme";
 import { reloadWhenOutdated, watchUpdates } from "@/lib/updates";
 import { routes } from "./routes";
@@ -20,6 +21,7 @@ reloadWhenOutdated(() => {
   const next = router.state.navigation.location;
   return next ? createPath(next) : null;
 });
+if (isNative && isAndroid) void import("@/shell/back").then(({ closeWithBack }) => closeWithBack());
 // Primero la pantalla; lo de trabajar sin conexión puede esperar.
 addEventListener("load", () => void watchUpdates(), { once: true });
 

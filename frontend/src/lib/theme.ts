@@ -5,6 +5,10 @@ import { useSyncExternalStore } from "react";
 export type Theme = "system" | "light" | "dark";
 const KEY = "color-scheme";
 const listeners = new Set<() => void>();
+const systemIsDark = globalThis.matchMedia?.("(prefers-color-scheme: dark)");
+
+/** Lo pone la aplicación de Android, que pinta las barras del sistema a juego con la página. */
+declare const SystemBars: { setDark(isDark: boolean): void } | undefined;
 
 function read(): Theme {
   try {
@@ -22,6 +26,9 @@ function apply(theme: Theme) {
   for (const bar of document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]')) {
     const own = bar.media.includes("dark") ? "dark" : "light";
     bar.content = (theme === "system" ? own : theme) === "dark" ? "#0b0b0b" : "#f4f6f6";
+  }
+  if (typeof SystemBars !== "undefined") {
+    SystemBars.setDark(theme === "system" ? Boolean(systemIsDark?.matches) : theme === "dark");
   }
   for (const listener of listeners) listener();
 }
@@ -43,9 +50,10 @@ export function useTheme(): Theme {
   }, read);
 }
 
-/** Aplica el tema al arrancar y sigue los cambios hechos en otra pestaña. */
+/** Aplica el tema al arrancar y sigue los cambios del sistema y los hechos en otra pestaña. */
 export function watchTheme(): void {
   apply(read());
+  systemIsDark?.addEventListener("change", () => apply(read()));
   addEventListener("storage", (event) => {
     if (event.key === KEY) apply(read());
   });

@@ -72,6 +72,43 @@ describe("entrar con cuenta propia", () => {
   });
 });
 
+describe("decir dónde está el servidor", () => {
+  it("en Android explica que hace falta HTTPS, y no lo achaca a la red", async () => {
+    vi.stubGlobal("__TAURI_INTERNALS__", {});
+    vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Mozilla/5.0 (Linux; Android 16) Mobile");
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("Failed to fetch")));
+    vi.resetModules();
+    const native = await import("./entry");
+    const user = userEvent.setup();
+    show(<native.Entry />);
+    const server = await screen.findByLabelText("Dirección del servidor");
+    await user.type(server, "http://192.168.1.20:8000{Enter}");
+    expect(await screen.findByText("En Android, la dirección tiene que empezar por https://.")).toBeTruthy();
+
+    await user.clear(server);
+    await user.type(server, "proyectos.empresa.com{Enter}");
+    expect(await screen.findByText("No hay conexión con el servidor.")).toBeTruthy();
+    expect(fetch).toHaveBeenLastCalledWith("https://proyectos.empresa.com/api/v1/config", expect.anything());
+  });
+
+  it("si nadie contesta a tiempo, deja de esperar y lo dice", async () => {
+    vi.stubGlobal("__TAURI_INTERNALS__", {});
+    const late = AbortSignal.abort(new DOMException("", "TimeoutError"));
+    vi.spyOn(AbortSignal, "timeout").mockReturnValue(late);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((_: string, init: RequestInit) => Promise.reject(init.signal?.reason)),
+    );
+    vi.resetModules();
+    const native = await import("./entry");
+    const user = userEvent.setup();
+    show(<native.Entry />);
+    await user.type(await screen.findByLabelText("Dirección del servidor"), "10.0.0.9:8000{Enter}");
+    expect(await screen.findByText("No hay conexión con el servidor.")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Conectar" })).toBeTruthy();
+  });
+});
+
 describe("entrar con Microsoft", () => {
   it("no hay contraseña que escribir", async () => {
     serve({ "GET /config": [200, { ...CONFIG, auth: "entra" }] });

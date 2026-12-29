@@ -60,7 +60,7 @@ function Open() {
   const [text, setText] = useState("");
   const [active, setActive] = useState(0);
   const id = useId();
-  useModal();
+  useModal(dialog);
   const groups = useResults(text.trim());
   const results = groups.flatMap((group) => group.items);
   const current = Math.min(active, results.length - 1);

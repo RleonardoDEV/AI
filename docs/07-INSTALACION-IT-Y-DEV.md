@@ -198,7 +198,10 @@ Navegadores y aplicaciones
 | Let's Encrypt | Pedir y renovar el certificado HTTPS automático |
 | Docker Hub, npm y PyPI | Construir la imagen; la aplicación en marcha no los usa |
 
-La aplicación no envía estadísticas de uso ni busca versiones nuevas por su cuenta.
+La aplicación no envía estadísticas de uso ni busca versiones nuevas por su cuenta. En los puestos,
+el navegador puede hacer además sus propias llamadas a quien lo fabrica —Chrome y Android consultan
+a Google qué pide cada formulario para ofrecer rellenarlo—: es cosa suya y se gobierna con sus
+directivas.
 
 ---
 

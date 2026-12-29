@@ -89,7 +89,8 @@ export async function send(verb: string, route: string, options: RawOptions = {}
       ...(signal ? { signal } : {}),
     });
   } catch (error) {
-    if (signal?.aborted) throw error;
+    // Quien la cancela ya lo sabe. Si lo que se ha acabado es el plazo, el servidor no contesta.
+    if (signal?.aborted && signal.reason?.name !== "TimeoutError") throw error;
     reached(false);
     throw new ApiError("No hay conexión con el servidor.", 0, "offline");
   }

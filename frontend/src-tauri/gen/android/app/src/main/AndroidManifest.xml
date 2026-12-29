@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Sin él, la página cree que siempre hay red y tarda en enterarse de que ha vuelto. -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
     <!-- La sesión vive en el teléfono: ni se copia en la nube ni pasa a otro al cambiar de móvil. -->
     <application

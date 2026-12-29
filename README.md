@@ -79,7 +79,7 @@ En los dos casos las cifras las calcula la aplicación, nunca el modelo.
 | Aplicación instalada desde el navegador | «Instalar» o «Añadir a la pantalla de inicio» | Sí, también sin conexión |
 | Linux (`.deb`, `.rpm`, AppImage) | Paquete | Sí |
 | Windows y macOS | Paquete, con el flujo «Publicar versión» | Preparado, sin probar todavía |
-| Android | APK, con el mismo flujo | Preparado, sin probar todavía |
+| Android | APK, con el mismo flujo | En el emulador, con Android 16 y 17; falta en un teléfono real |
 | iOS | Se compila en un Mac con Xcode | Sin preparar: usa la instalada desde Safari |
 
 ## Cómo está hecha

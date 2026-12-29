@@ -53,7 +53,7 @@ export function Dialog(props: DialogProps) {
   const dialog = useRef<HTMLDialogElement>(null);
   const pressedOutside = useRef(false);
   const [asks, setAsks] = useState(false);
-  const isInFront = useModal();
+  const isInFront = useModal(dialog);
   const id = useId();
 
   useLayoutEffect(() => {
@@ -127,7 +127,7 @@ export function Dialog(props: DialogProps) {
         {isInFront && <ModalErrors />}
         {asks ? (
           <footer className="flex flex-wrap items-center gap-2 border-line border-t bg-warning-soft px-5 py-3">
-            <p id={`${id}w`} className="me-auto">
+            <p id={`${id}w`} className="me-auto max-sm:w-full">
               Hay cambios sin guardar.
             </p>
             <Button variant="danger" onClick={() => dialog.current?.close()}>

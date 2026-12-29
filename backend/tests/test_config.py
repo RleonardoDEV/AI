@@ -172,12 +172,12 @@ def test_the_name_is_the_same_everywhere() -> None:
         assert f"frontend/{path}" in guide, path
 
 
-def test_android_resources_are_valid_xml() -> None:
-    """Un fallo aquí no se vería hasta publicar: la aplicación de Android no se compila en cada
-    cambio, y un comentario con dos guiones seguidos basta para que no salga."""
-    sources = ROOT / "frontend/src-tauri/gen/android/app/src/main"
-    files = sorted(sources.rglob("*.xml"))
-    assert files
+def test_native_resources_are_valid_xml() -> None:
+    """Un fallo aquí no se vería hasta publicar: las aplicaciones de Android y de Mac no se compilan
+    en cada cambio, y un comentario con dos guiones seguidos basta para que no salgan."""
+    native = ROOT / "frontend/src-tauri"
+    files = [native / "Info.plist", *sorted((native / "gen/android/app/src/main").rglob("*.xml"))]
+    assert len(files) > 1
     broken = {}
     for file in files:
         try:

@@ -29,7 +29,9 @@ android {
         manifestPlaceholders["usesCleartextTraffic"] = "false"
         applicationId = "io.github.rleonardodev.atalaya"
         minSdk = 24
-        targetSdk = 37
+        // No subir a 37 sin más: Android 17 dejaría a la aplicación sin la red local, y muchos
+        // servidores están en ella. Habría que declarar y pedir ACCESS_LOCAL_NETWORK.
+        targetSdk = 36
         versionCode = tauriProperties.getProperty("tauri.android.versionCode", "1").toInt()
         versionName = tauriProperties.getProperty("tauri.android.versionName", "1.0")
     }

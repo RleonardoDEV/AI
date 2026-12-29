@@ -6,7 +6,7 @@ import { ApiError, api } from "@/api/client";
 import { q } from "@/api/queries";
 import type { AppConfigOut } from "@/api/schema";
 import { APP_NAME } from "@/lib/brand";
-import { isNative, publicUrl, serverUrl, setServerUrl } from "@/lib/platform";
+import { isNative, needsHttps, publicUrl, serverUrl, setServerUrl, withScheme } from "@/lib/platform";
 import { goToMicrosoft, signInProblem } from "@/lib/signin";
 import { useEnter, useMicrosoft } from "@/session";
 import { Button } from "@/ui/button";
@@ -122,17 +122,21 @@ function Server({ onDone }: { onDone: () => void }) {
       <Form
         className="grid gap-4"
         onSubmit={async (values) => {
-          const typed = values.required("server");
+          const address = withScheme(values.required("server"));
           const previous = serverUrl();
-          setServerUrl(/^https?:\/\//.test(typed) ? typed : `https://${typed}`);
+          setServerUrl(address);
           try {
-            client.setQueryData(q.config().queryKey, await api.get("/config"));
+            // Una dirección que no lleva a ninguna parte puede tardar minutos en darse por perdida.
+            const signal = AbortSignal.timeout(15_000);
+            client.setQueryData(q.config().queryKey, await api.get("/config", { signal }));
           } catch (error) {
             setServerUrl(previous);
+            if (error instanceof ApiError && error.isOffline) {
+              const reason = needsHttps(address);
+              throw reason ? new ApiError(reason, 0, "insecure") : error;
+            }
             // Contesta algo que no es esta aplicación: el error del servidor no ayudaría.
-            throw error instanceof ApiError && error.isOffline
-              ? error
-              : new ApiError(`En esa dirección no hay un servidor de ${APP_NAME}.`, 404, "not_found");
+            throw new ApiError(`En esa dirección no hay un servidor de ${APP_NAME}.`, 404, "not_found");
           }
           onDone();
         }}
@@ -140,9 +144,11 @@ function Server({ onDone }: { onDone: () => void }) {
         <TextField
           name="server"
           label="Dirección del servidor"
-          type="url"
+          // No es de tipo «url»: el navegador daría por mala una dirección sin su principio.
           inputMode="url"
           autoCapitalize="none"
+          autoCorrect="off"
+          spellCheck={false}
           placeholder="https://proyectos.empresa.com"
           defaultValue={serverUrl()}
           required

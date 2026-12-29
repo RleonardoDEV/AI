@@ -304,7 +304,8 @@ Hacen falta [Rust](https://rustup.rs) 1.95 o posterior y lo que pide
 sudo apt-get install libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf
 ```
 
-La primera vez pregunta la dirección del servidor.
+La primera vez pregunta la dirección del servidor. En Mac, sin HTTPS solo se conecta a la red
+local: lo exige el sistema.
 
 ### Android
 
@@ -318,8 +319,16 @@ npx tauri android build --apk
 ```
 
 Sin una clave propia se firma con la de pruebas del SDK: se instala, pero no se puede publicar ni
-actualizar desde otro ordenador (apartado 12). En la versión publicada, el servidor tiene que
-tener HTTPS.
+actualizar desde otro ordenador (apartado 12).
+
+El servidor tiene que tener HTTPS: la versión publicada no se conecta sin cifrar. Si es tu
+ordenador, un túnel le da una dirección que sirve mientras esté abierto. Con
+[Tailscale](https://tailscale.com/docs/features/tailscale-serve), instalado también en el teléfono,
+solo la ven tus dispositivos:
+
+```bash
+tailscale serve 8000             # escribe la dirección https:// que hay que poner en el teléfono
+```
 
 ### iPhone y iPad
 
@@ -492,6 +501,7 @@ Los recorridos arrancan la aplicación con una base de datos vacía. `E2E_ALL=1 
 Safari y Firefox, con `npx playwright install webkit firefox` antes.
 
 La parte nativa se comprueba con `cargo fmt --check` y `cargo clippy` en `frontend/src-tauri`.
+Cuando cambia, GitHub hace lo mismo y compila además la aplicación de Android.
 
 ---
 
