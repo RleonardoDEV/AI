@@ -150,7 +150,8 @@ function Plot({
   const source = { spec, project_ids: project_id ? [project_id] : [] };
   const chart = useQuery(q.chart(source));
   return (
-    <Loaded query={chart} bones={<Bones rows={5} />}>
+    // Con la altura que tendrá: si no, al llegar cada gráfico bajaría de golpe lo que tiene debajo.
+    <Loaded query={chart} bones={<Bones rows={7} className="h-67.5" />}>
       {(data) => (
         <ChartFigure
           data={{ ...data, subtitle: null }}

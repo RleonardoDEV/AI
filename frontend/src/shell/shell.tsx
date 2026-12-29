@@ -57,10 +57,16 @@ export function Shell() {
             <Outlet />
           </main>
         </div>
+        {/* El hueco es del armazón: si llegara con el copiloto, la página se estrecharía de golpe. */}
         {showsPanel && (
-          <Suspense>
-            <Assistant />
-          </Suspense>
+          <aside
+            aria-label="Copiloto"
+            className="fixed inset-y-0 end-0 z-30 flex w-[25rem] max-w-full flex-col border-line border-s bg-surface shadow-lg max-sm:hidden xl:sticky xl:top-0 xl:z-auto xl:h-dvh xl:shadow-none"
+          >
+            <Suspense>
+              <Assistant />
+            </Suspense>
+          </aside>
         )}
       </div>
       <BottomNav />

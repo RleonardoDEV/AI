@@ -72,3 +72,24 @@ test("varias cosas de una vez: se revisan y se aplican juntas", async ({ page },
   await page.getByRole("link", { name: "Ver las líneas base" }).click();
   await expect(page.getByRole("dialog").getByText(`Antes de fiestas ${mark}`, { exact: true })).toBeVisible();
 });
+
+test("al volver con el copiloto abierto la página ya le guarda su sitio", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("atalaya.assistant", "true"));
+  // El panel llega en su propio fichero, y esta vez tarda.
+  let deliver = () => {};
+  const delivered = new Promise<void>((done) => {
+    deliver = done;
+  });
+  await page.route(/\/assets\/panel-[^/]+\.js$/, async (route) => {
+    await delivered;
+    await route.continue();
+  });
+  await open(page, "/");
+  const question = page.getByRole("textbox", { name: "Tu pregunta" });
+  await expect(question).toHaveCount(0);
+  const width = async () => (await page.locator("main").boundingBox())?.width;
+  const before = await width();
+  deliver();
+  await expect(question).toBeVisible();
+  expect(await width()).toBe(before);
+});

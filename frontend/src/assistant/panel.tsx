@@ -6,15 +6,12 @@ import { HistoryButton } from "./history";
 import { openConversation, openTalk } from "./talk";
 import { Thread } from "./thread";
 
-/** El copiloto al lado de lo que se está mirando. */
+/** El copiloto al lado de lo que se está mirando. Va dentro del hueco que le reserva el armazón. */
 export default function AssistantPanel() {
   const client = useQueryClient();
   const hasTalk = openTalk.use() !== null;
   return (
-    <aside
-      aria-label="Copiloto"
-      className="fixed inset-y-0 end-0 z-30 flex w-[25rem] max-w-full flex-col border-line border-s bg-surface shadow-lg max-sm:hidden xl:sticky xl:top-0 xl:z-auto xl:h-dvh xl:shadow-none"
-    >
+    <>
       <header className="flex items-center gap-0.5 border-line border-b py-2 ps-4 pe-2">
         <h2 className="flex-1 text-md">Copiloto</h2>
         {hasTalk && (
@@ -39,6 +36,6 @@ export default function AssistantPanel() {
         />
       </header>
       <Thread />
-    </aside>
+    </>
   );
 }
