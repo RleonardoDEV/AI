@@ -42,7 +42,7 @@ export function Checklist({
               checked={item.done ?? false}
               disabled={isLocked}
               aria-label={`Hecho: ${item.text}`}
-              className="ms-2 size-4 shrink-0 accent-accent"
+              className="ms-2 size-4 accent-accent"
               onChange={(event) => change(index, { done: event.target.checked })}
             />
             <div className="min-w-0 flex-1">

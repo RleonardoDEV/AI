@@ -179,7 +179,7 @@ function Kpi({
     <label className="flex min-h-8 cursor-pointer items-center gap-2.5 rounded-sm px-1.5 hover:bg-hover has-disabled:cursor-not-allowed has-disabled:opacity-50">
       <input
         type="checkbox"
-        className="size-4 shrink-0 accent-accent"
+        className="size-4 accent-accent"
         checked={place >= 0}
         disabled={disabled}
         onChange={(event) => onChange(event.target.checked)}

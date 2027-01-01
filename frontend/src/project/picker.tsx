@@ -146,7 +146,7 @@ function Check({
         type="checkbox"
         name={name}
         value={project.id}
-        className="size-4 shrink-0 accent-accent"
+        className="size-4 accent-accent"
         checked={isOn}
         onChange={(event) => onChange(event.target.checked)}
       />

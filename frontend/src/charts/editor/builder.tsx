@@ -704,7 +704,7 @@ function Values({
           >
             <input
               type="checkbox"
-              className="size-4 shrink-0 accent-accent"
+              className="size-4 accent-accent"
               checked={chosen.has(item.key)}
               onChange={() => {
                 const next = new Set(chosen);

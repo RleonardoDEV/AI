@@ -273,20 +273,28 @@ function Lines({
   const cash = (value: number | null) =>
     value === null ? "—" : quantity(value, "currency", project.currency);
   const time = (value: number | null) => (value === null ? "—" : quantity(value, "hours"));
+  const named = Map.groupBy(rows, (row) => row.item);
   const columns: Column<BudgetOut>[] = [
     {
       key: "item",
       label: "Partida",
       className: "min-w-44",
       sort: (row) => row.item,
-      cell: (row) =>
-        project.can_edit ? (
-          <button type="button" className="row-link text-start" onClick={() => onOpen(row)}>
-            {row.item}
-          </button>
-        ) : (
-          row.item
-        ),
+      cell: (row) => (
+        <>
+          {project.can_edit ? (
+            <button type="button" className="row-link text-start" onClick={() => onOpen(row)}>
+              {row.item}
+            </button>
+          ) : (
+            row.item
+          )}
+          {/* La misma partida cada mes: donde no cabe la columna del periodo, se dice aquí. */}
+          {row.period && (named.get(row.item)?.length ?? 0) > 1 && (
+            <span className="block text-ink-2 text-sm @2xl:hidden">{periodName(row.period)}</span>
+          )}
+        </>
+      ),
     },
     {
       key: "category",

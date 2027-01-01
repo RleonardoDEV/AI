@@ -1,5 +1,5 @@
 import type { CDPSession } from "@playwright/test";
-import { DEMO, expect, open, test } from "./base";
+import { DEMO, expect, open, projectPath, test } from "./base";
 
 test.use({ storageState: DEMO });
 
@@ -22,6 +22,17 @@ test("un aviso se archiva deslizándolo, y se deshace", async ({ page, context }
   await expect(rows).toHaveCount(before - 1);
   await page.getByRole("button", { name: "Deshacer" }).last().click();
   await expect(rows).toHaveCount(before);
+});
+
+test("una ventana más alta que la pantalla se abre por el principio", async ({ page }) => {
+  await open(page, "/");
+  await page.getByRole("link", { name: "Informe de cartera" }).click();
+  const dialog = page.getByRole("dialog", { name: "Nuevo informe" });
+  await expect(dialog.getByRole("heading", { name: "Nuevo informe" })).toBeFocused();
+  await expect(dialog.getByRole("radio", { checked: true }).first()).toBeInViewport();
+  // En una corta se empieza a escribir directamente.
+  await open(page, `${await projectPath(page, "ERP", "/plan")}?new=1`);
+  await expect(page.getByRole("dialog").getByRole("textbox").first()).toBeFocused();
 });
 
 test("se llega a todo desde la barra de abajo", async ({ page }) => {

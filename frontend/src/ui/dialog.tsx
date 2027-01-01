@@ -40,17 +40,20 @@ export interface DialogProps {
   flush?: boolean;
   /** Tan alta como se pueda, aunque sobre sitio: el contenido se reparte la altura. */
   tall?: boolean;
-  /** Al abrir, el foco va al primer campo; si no, al título, para que se lea de qué va esto. */
+  /** Al abrir, el foco va al primer campo si está a la vista; si no, al título, y se lee de qué va. */
   startsInField?: boolean;
 }
 
 const FIELD =
   ":is(input:not([type=hidden], [type=checkbox], [type=radio], [type=file]), textarea, select):enabled";
 
+const bottomOf = (element: Element) => element.getBoundingClientRect().bottom;
+
 export function Dialog(props: DialogProps) {
   const { title, children, onClose, footer, description, sheet, width, isDirty, actions } = props;
   const { flush, tall, startsInField } = props;
   const dialog = useRef<HTMLDialogElement>(null);
+  const body = useRef<HTMLDivElement>(null);
   const pressedOutside = useRef(false);
   const [asks, setAsks] = useState(false);
   const isInFront = useModal(dialog);
@@ -63,7 +66,9 @@ export function Dialog(props: DialogProps) {
       element.showModal();
       const wanted = element.querySelector<HTMLElement>("[data-autofocus]");
       const field = startsInField ? element.querySelector<HTMLElement>(FIELD) : null;
-      (wanted ?? field ?? element.querySelector<HTMLElement>("h1"))?.focus();
+      // En un teléfono puede quedar tan abajo que la ventana se abriría por el final.
+      const isInSight = field && bottomOf(field) <= bottomOf(body.current ?? element);
+      (wanted ?? (isInSight ? field : element.querySelector<HTMLElement>("h1")))?.focus();
     }
     // El navegador devuelve el foco a quien abrió, pero solo si el diálogo se cierra antes de
     // quitarlo del documento. Y antes de que se abra el que lo sustituya, si lo hay.
@@ -121,7 +126,10 @@ export function Dialog(props: DialogProps) {
           {actions}
           <IconButton icon={X} label="Cerrar" onClick={() => close()} className="-me-1.5" />
         </header>
-        <div className={cx("min-h-0 flex-1 overflow-y-auto overscroll-contain", !flush && "px-5 py-4")}>
+        <div
+          ref={body}
+          className={cx("min-h-0 flex-1 overflow-y-auto overscroll-contain", !flush && "px-5 py-4")}
+        >
           {children}
         </div>
         {isInFront && <ModalErrors />}

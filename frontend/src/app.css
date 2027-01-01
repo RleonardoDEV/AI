@@ -201,6 +201,11 @@
     cursor: pointer;
   }
 
+  /* Junto a un texto largo se encogerían, cada una lo suyo, y los nombres no irían alineados. */
+  input:is([type="checkbox"], [type="radio"]) {
+    flex-shrink: 0;
+  }
+
   :focus-visible {
     outline: 2px solid var(--accent);
     outline-offset: 2px;

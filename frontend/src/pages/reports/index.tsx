@@ -52,7 +52,14 @@ export function Component() {
             {row.status === "FINAL" && <Tag icon={Lock}>Cerrado</Tag>}
             {shared.has(row.id) && <Tag icon={Share2}>Con enlace</Tag>}
           </span>
-          {row.excerpt && <span className="line-clamp-1 text-ink-2 text-sm">{row.excerpt}</span>}
+          <span className="line-clamp-1 text-ink-2 text-sm">
+            {/* El de cada semana se llama igual: donde no cabe la columna, la fecha va aquí. */}
+            <span className="@md:hidden">
+              {shortDate(row.as_of)}
+              {row.excerpt && " · "}
+            </span>
+            {row.excerpt}
+          </span>
         </>
       ),
     },
@@ -159,15 +166,21 @@ function NewReport({
   onClose: () => void;
 }) {
   const catalog = useQuery(q.reportCatalog());
+  // Se abre con los proyectos ya leídos: si llegaran después, empujarían lo que se está mirando.
+  const projects = useQuery(q.projects(false));
   return (
     <Loaded query={catalog} bones={null}>
       {({ templates }) => (
-        <NewReportForm
-          templates={templates}
-          first={isPortfolio ? "portfolio" : "weekly"}
-          project_id={project_id}
-          onClose={onClose}
-        />
+        <Loaded query={projects} bones={null}>
+          {() => (
+            <NewReportForm
+              templates={templates}
+              first={isPortfolio ? "portfolio" : "weekly"}
+              project_id={project_id}
+              onClose={onClose}
+            />
+          )}
+        </Loaded>
       )}
     </Loaded>
   );
