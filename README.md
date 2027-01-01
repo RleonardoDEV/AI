@@ -4,8 +4,8 @@ Gestión de proyectos con IA. Reúne el plan, el presupuesto, los riesgos y los 
 proyecto, calcula cómo va y hacia dónde va, y lo cuenta en gráficos, KPI e informes. Un copiloto
 contesta preguntas con esos mismos datos y enseña de dónde sale cada cifra.
 
-Se instala en tu propio servidor o en tu ordenador. Se usa desde el navegador, como aplicación
-instalada y desde el escritorio.
+Se instala en tu propio servidor o en tu ordenador. Se usa desde el navegador, en el ordenador o
+en el teléfono, y como aplicación de escritorio y de Android.
 
 ![La cartera: cada proyecto en una línea de tiempo, con su fecha comprometida y la prevista](docs/img/cartera.webp)
 
@@ -77,7 +77,7 @@ En los dos casos las cifras las calcula la aplicación, nunca el modelo.
 | --- | --- | --- |
 | Navegador de ordenador, tableta y teléfono | Nada que instalar | En cada subida, con Chromium, Firefox y WebKit |
 | Aplicación instalada desde el navegador | «Instalar» o «Añadir a la pantalla de inicio» | Sí, también sin conexión |
-| Linux (`.deb`, `.rpm`, AppImage) | Paquete | Sí |
+| Linux (`.deb`, `.rpm`, AppImage) | Paquete | Sí; el `.rpm` solo se ha generado |
 | Windows y macOS | Paquete, con el flujo «Publicar versión» | Preparado, sin probar todavía |
 | Android | APK, con el mismo flujo | En el emulador, con Android 16 y 17; falta en un teléfono real |
 | iOS | Se compila en un Mac con Xcode | Sin preparar: usa la instalada desde Safari |
