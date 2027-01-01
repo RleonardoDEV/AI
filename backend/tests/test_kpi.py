@@ -224,7 +224,7 @@ class TestEarnedValue:
         assert cheap.status is HealthStatus.GREEN
         # CPI 0,79 → EAC 10.133 € → +27 %.
         assert costly.status is HealthStatus.RED
-        assert "27 %" in costly.reasons[-1].text
+        assert "27\u00a0%" in costly.reasons[-1].text
 
     def test_inferred_progress_does_not_project_cost(self) -> None:
         analysis = analyze(

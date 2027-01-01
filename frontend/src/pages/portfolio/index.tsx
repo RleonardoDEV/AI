@@ -247,7 +247,7 @@ function Figures({ projects, today }: { projects: readonly ProjectSummaryOut[]; 
             label={`Avance ${quantity(row.progress_pct, "pct")}, previsto ${quantity(row.planned_progress_pct, "pct")}`}
           />
           <span className="tnum text-end">
-            {row.progress_pct === null ? "—" : `${number(row.progress_pct)} %`}
+            {row.progress_pct === null ? "—" : quantity(row.progress_pct, "pct")}
           </span>
         </span>
       ),

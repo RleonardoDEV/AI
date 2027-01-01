@@ -5,7 +5,7 @@ import { q } from "@/api/queries";
 import type { PersonLoadOut, ProjectOut, ResourceOut } from "@/api/schema";
 import { cx } from "@/lib/cx";
 import { today } from "@/lib/dates";
-import { dayMonth, listed, nearDate, number, plural } from "@/lib/format";
+import { dayMonth, listed, nearDate, number, plural, quantity } from "@/lib/format";
 import { useParam } from "@/lib/params";
 import { useProject } from "@/project/use";
 import { Button } from "@/ui/button";
@@ -152,7 +152,7 @@ function Team({
         </li>
         <li className="flex items-center gap-2">
           <i className="h-3 w-5 rounded-sm bg-critical" />
-          Más de lo que cabe en la semana
+          Sobrecarga: más del {TOO_MUCH}&nbsp;%
         </li>
         <li className="flex items-center gap-2">
           <Away className="h-3 w-5 rounded-sm" />
@@ -173,7 +173,7 @@ function Team({
 
 function lineOf(person: PersonLoadOut): string {
   if (!person.in_team) return "Tiene tareas, pero no está en el equipo";
-  return [person.role, person.allocation_pct !== null && `${number(person.allocation_pct)} %`]
+  return [person.role, person.allocation_pct !== null && quantity(person.allocation_pct, "pct")]
     .filter(Boolean)
     .join(" · ");
 }
@@ -236,8 +236,8 @@ function summaryOf(load: readonly PersonLoadOut[], now: string): string {
   const outside = load.filter((person) => !person.in_team && person.open_tasks > 0);
   const parts = [
     over.length
-      ? `${listed(over.map((person) => person.name))} ${over.length === 1 ? "tiene" : "tienen"} alguna semana con más trabajo del que cabe.`
-      : "Nadie tiene más trabajo del que cabe en su semana.",
+      ? `${listed(over.map((person) => person.name))} ${over.length === 1 ? "tiene" : "tienen"} alguna semana con sobrecarga.`
+      : "Nadie tiene semanas con sobrecarga.",
     away[0]
       ? `${away[0].name} falta del ${nearDate(away[0].start, now)} al ${nearDate(away[0].end, now)}${
           away.length > 1 ? ` y hay ${plural(away.length - 1, "ausencia")} más.` : "."

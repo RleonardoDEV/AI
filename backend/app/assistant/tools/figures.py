@@ -31,6 +31,7 @@ from app.intelligence.kpi.catalog import Kpi, KpiValue, build_kpi, builtin_kpis,
 from app.intelligence.kpi.evm import EvmResult
 from app.intelligence.kpi.metrics import metric_catalog
 from app.intelligence.rag.search import normalize
+from app.intelligence.schedule.workload import OVERLOAD_PCT
 from app.labels import HEALTH
 from app.models import Project
 from app.schemas.domain import HealthStatus
@@ -418,6 +419,7 @@ async def get_team_load(box: Toolbox, args: TeamArgs) -> ToolOutput:
         for item, person in people[:MAX_ROWS]
     ]
     over = [(i, p) for i, p in people if p.overloaded_weeks]
+    limit = fmt.quantity(OVERLOAD_PCT, "pct")
     if args.person and len({p.name for _, p in people}) == 1:
         [name] = {p.name for _, p in people}
         total = sum(p.open_tasks for _, p in people)
@@ -428,11 +430,11 @@ async def get_team_load(box: Toolbox, args: TeamArgs) -> ToolOutput:
         )
     elif over:
         lead = (
-            f"{plural(len(over), 'persona supera', 'personas superan')} su disponibilidad en "
+            f"{plural(len(over), 'persona pasa', 'personas pasan')} del {limit} de su tiempo en "
             f"alguna de las próximas {plural(args.weeks, 'semana', 'semanas')} {where}."
         )
     else:
-        lead = f"Nadie supera su disponibilidad {where} en las próximas semanas."
+        lead = f"Nadie pasa del {limit} de su tiempo {where} en las próximas semanas."
     out = box.listing(lead, place, rows)
     stretched = [(i, p) for i, p in people if (p.allocation_pct or 0) > 100]
     if stretched:

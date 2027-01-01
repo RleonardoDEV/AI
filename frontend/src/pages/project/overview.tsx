@@ -132,7 +132,7 @@ function Outlook({ data }: { data: OverviewOut }) {
       {isOpen && (
         <p className="mt-1 text-ink-2">
           {delay_probability !== null && <>Probabilidad de retraso: {chance(delay_probability)}. </>}
-          {finish_p80 && <>Con un 80 % de confianza estará antes del {longDate(finish_p80)}.</>}
+          {finish_p80 && <>Con un 80&nbsp;% de confianza estará antes del {longDate(finish_p80)}.</>}
         </p>
       )}
       {tasks_undated > 0 && (

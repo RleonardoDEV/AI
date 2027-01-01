@@ -230,7 +230,7 @@ _TOPICS = (
     Topic(
         "team",
         "Carga del equipo",
-        "Quién supera su disponibilidad y quién va a faltar.",
+        "Quién va sobrecargado y quién va a faltar.",
         _BOTH,
         _tool("get_team_load"),
     ),

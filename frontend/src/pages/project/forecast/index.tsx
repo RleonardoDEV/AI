@@ -5,7 +5,7 @@ import { Link } from "react-router";
 import { q } from "@/api/queries";
 import type { ForecastOut, ProjectOut } from "@/api/schema";
 import { ChartFigure } from "@/charts/figure";
-import { capital, chance, daysText, listed, longDate, nearDate, number, of } from "@/lib/format";
+import { capital, chance, daysText, listed, longDate, NBSP, nearDate, number, of } from "@/lib/format";
 import { useProject } from "@/project/use";
 import { ButtonLink } from "@/ui/button";
 import { Bones, Empty, Loaded, Section } from "@/ui/page";
@@ -58,8 +58,8 @@ function Forecast({ project, data }: { project: ProjectOut; data: ForecastOut })
         data.histogram,
         [
           { label: `Comprometida: ${nearDate(data.committed_end, as_of)}`, date: data.committed_end },
-          { label: `50 %: ${nearDate(data.p50, as_of)}`, date: data.p50 },
-          { label: `80 %: ${nearDate(data.p80, as_of)}`, date: data.p80 },
+          { label: `50${NBSP}%: ${nearDate(data.p50, as_of)}`, date: data.p50 },
+          { label: `80${NBSP}%: ${nearDate(data.p80, as_of)}`, date: data.p80 },
         ],
         as_of,
       ),
@@ -71,7 +71,8 @@ function Forecast({ project, data }: { project: ProjectOut; data: ForecastOut })
       <div className="grid gap-8">
         <div>
           <p className="wide max-w-[46ch] text-pretty text-lg">
-            Con un 80 % de confianza terminará antes del <b className="font-[660]">{longDate(data.p80)}</b>
+            Con un 80&nbsp;% de confianza terminará antes del{" "}
+            <b className="font-[660]">{longDate(data.p80)}</b>
             {late > 0 ? `, ${daysText(late)} después de lo comprometido.` : ", dentro de lo comprometido."}
           </p>
           <p className="mt-1.5 max-w-[75ch] text-ink-2">
@@ -103,10 +104,10 @@ function Forecast({ project, data }: { project: ProjectOut; data: ForecastOut })
                       Plan
                     </th>
                     <th scope="col" className="num max-sm:hidden">
-                      50 %
+                      50&nbsp;%
                     </th>
                     <th scope="col" className="num">
-                      80 %
+                      80&nbsp;%
                     </th>
                     <th scope="col" className="num">
                       Retraso

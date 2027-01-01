@@ -399,7 +399,7 @@ def forecast_delay(
             f"Se considera retraso superar la fecha en más de {tolerance} días laborables.",
             "Las duraciones varían según el ritmo real de las tareas ya cerradas."
             if closed
-            else "Sin tareas cerradas: se aplica una variabilidad estándar del 25 %.",
+            else "Sin tareas cerradas: se aplica una variabilidad estándar del 25\u00a0%.",
             "Un riesgo que se materializa retrasa el proyecto según su impacto declarado.",
         ),
     )

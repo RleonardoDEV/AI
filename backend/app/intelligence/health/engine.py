@@ -179,7 +179,7 @@ def _assess_schedule(
         if late:
             reasons.append(
                 Reason(
-                    f"{ratio:.0f} % de las tareas abiertas van con retraso "
+                    f"{ratio:.0f}\u00a0% de las tareas abiertas van con retraso "
                     f"({len(late)} de {len(open_tasks)})",
                     ledger.fact(
                         "Proporción de tareas abiertas retrasadas",
@@ -248,7 +248,7 @@ def _assess_budget(
         if variance > 0:
             reasons.append(
                 Reason(
-                    f"{variance:.0f} % de desviación de coste sobre lo planificado",
+                    f"{variance:.0f}\u00a0% de desviación de coste sobre lo planificado",
                     ledger.fact(
                         "Desviación de coste",
                         source=data.source("budget"),
@@ -268,7 +268,7 @@ def _assess_budget(
         if variance > 0:
             reasons.append(
                 Reason(
-                    f"{variance:.0f} % de desviación en horas respecto a lo estimado",
+                    f"{variance:.0f}\u00a0% de desviación en horas respecto a lo estimado",
                     ledger.fact(
                         "Desviación de horas",
                         source=data.source("project_plan"),
@@ -284,7 +284,7 @@ def _assess_budget(
             reasons.append(
                 Reason(
                     f"Al ritmo actual, el coste al cierre superará el presupuesto "
-                    f"en un {projected:.0f} %",
+                    f"en un {projected:.0f}\u00a0%",
                     ledger.fact(
                         "Coste proyectado al cierre (EAC) frente al presupuesto",
                         source=data.source("budget"),
@@ -364,7 +364,7 @@ def _assess_resources(
         if availability < thresholds["availability_pct"]["yellow"]:
             reasons.append(
                 Reason(
-                    f"Disponibilidad del equipo del {availability:.0f} % "
+                    f"Disponibilidad del equipo del {availability:.0f}\u00a0% "
                     "en las próximas cuatro semanas",
                     ledger.fact(
                         "Disponibilidad prevista del equipo",
@@ -381,7 +381,7 @@ def _assess_resources(
             reasons.append(
                 Reason(
                     plural(len(overallocated), "persona asignada", "personas asignadas")
-                    + " por encima del 100 %",
+                    + " por encima del 100\u00a0%",
                     ledger.fact(
                         "Personas sobreasignadas",
                         source=data.source("resources"),
@@ -515,7 +515,7 @@ def _assess_scope(
         statuses.append(_grade(growth, thresholds["approved_growth_pct"]))
         reasons.append(
             Reason(
-                f"Los cambios aprobados suman un {growth:.1f} % del presupuesto".replace(".", ","),
+                f"Los cambios aprobados suman un {fmt.quantity(growth, 'pct')} del presupuesto",
                 ledger.fact(
                     "Coste de los cambios aprobados",
                     source=data.source("register"),
@@ -567,7 +567,7 @@ def _assess_quality(
         statuses.append(_grade(ratio, thresholds["reopened_pct"]))
         reasons.append(
             Reason(
-                f"El {ratio:.0f} % de las incidencias se ha reabierto "
+                f"El {ratio:.0f}\u00a0% de las incidencias se ha reabierto "
                 f"({len(reopened)} de {len(issues)})",
                 ledger.fact(
                     "Incidencias reabiertas",

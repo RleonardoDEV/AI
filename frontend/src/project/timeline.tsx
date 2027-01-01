@@ -2,7 +2,7 @@ import { Link } from "react-router";
 import type { MilestoneOut, ProjectSummaryOut } from "@/api/schema";
 import { cx } from "@/lib/cx";
 import { addMonths, startOfMonth, toDay } from "@/lib/dates";
-import { chance, dayMonth, monthName, shortDate } from "@/lib/format";
+import { chance, dayMonth, monthName, NBSP, shortDate } from "@/lib/format";
 import { TASK_STATUS } from "@/lib/labels";
 import { Tip } from "@/ui/tip";
 
@@ -196,7 +196,7 @@ function describe(summary: ProjectSummaryOut): string {
     summary.start_date && `Empezó el ${shortDate(summary.start_date)}`,
     summary.target_end && `comprometido para el ${shortDate(summary.target_end)}`,
     summary.projected_finish && `previsto para el ${shortDate(summary.projected_finish)}`,
-    summary.finish_p80 && `con un 80 % de confianza antes del ${shortDate(summary.finish_p80)}`,
+    summary.finish_p80 && `con un 80${NBSP}% de confianza antes del ${shortDate(summary.finish_p80)}`,
   ];
   return parts.filter(Boolean).join(", ");
 }

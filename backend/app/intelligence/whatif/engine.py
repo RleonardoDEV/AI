@@ -207,7 +207,7 @@ class _Builder:
         )
         self._note(
             f"Quien se incorpora rinde al {RAMP_UP_RATE:.0%} los primeros "
-            f"{RAMP_UP_WORKDAYS} días laborables.".replace("%", " %")
+            f"{RAMP_UP_WORKDAYS} días laborables.".replace("%", "\u00a0%")
         )
         self._note("El trabajo se puede repartir entre las personas del mismo perfil.")
 
@@ -242,7 +242,8 @@ class _Builder:
         for task in targets:
             self.effort[task.task_id] = self.effort.get(task.task_id, 1.0) * factor
         verb = "aumenta" if change.pct >= 0 else "baja"
-        self.described.append(f"El trabajo pendiente de {name} {verb} un {abs(change.pct):g} %")
+        size = fmt.quantity(abs(change.pct), "pct")
+        self.described.append(f"El trabajo pendiente de {name} {verb} un {size}")
 
     def result(self) -> tuple[ProjectData, Adjustments]:
         data = dataclasses.replace(

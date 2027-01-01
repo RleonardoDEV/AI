@@ -279,7 +279,7 @@ function Row({
             <span className="flex-1">
               <Progress value={progress} label={`Avance: ${quantity(progress, "pct")}`} />
             </span>
-            <span className="tnum w-11 text-end text-ink-2 text-sm">{Math.round(progress)} %</span>
+            <span className="tnum w-11 text-end text-ink-2 text-sm">{Math.round(progress)}&nbsp;%</span>
           </span>
         )}
       </td>

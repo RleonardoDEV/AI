@@ -8,7 +8,7 @@ import { ChartFigure } from "@/charts/figure";
 import { cx } from "@/lib/cx";
 import { addDays, addWorkdays, today } from "@/lib/dates";
 import { useDebounced } from "@/lib/debounce";
-import { chance, daysText, nearDate, number, plural, quantity } from "@/lib/format";
+import { chance, daysText, NBSP, nearDate, plural, quantity } from "@/lib/format";
 import { useTeamNames } from "@/project/fields";
 import { Button, IconButton } from "@/ui/button";
 import { parseNumber } from "@/ui/form";
@@ -325,7 +325,7 @@ function Row({
                 </optgroup>
               </>,
             )}{" "}
-            cuesta un {amount("Porcentaje de más; en negativo, de menos")} % más
+            cuesta un {amount("Porcentaje de más; en negativo, de menos")}&nbsp;% más
           </>
         )}
         {kind === "drop_task" && <>No se hace {task()}</>}
@@ -407,12 +407,12 @@ function Outcome({ project, data }: { project: ProjectOut; data: WhatIfOut }) {
   const date = (iso: string | null) => (iso ? nearDate(iso, now) : "—");
   const rows: { name: string; read: (one: ScenarioOut) => ReactNode }[] = [
     { name: "Fin al ritmo actual", read: (one) => date(one.projected_finish) },
-    { name: "Con un 80 % de confianza", read: (one) => date(one.p80) },
+    { name: `Con un 80${NBSP}% de confianza`, read: (one) => date(one.p80) },
     { name: "Probabilidad de retraso", read: (one) => chance(one.delay_probability) },
     { name: "Trabajo pendiente", read: (one) => quantity(one.remaining_hours, "hours") },
     {
       name: "Carga del equipo",
-      read: (one) => (one.load_pct === null ? "—" : `${number(one.load_pct)} %`),
+      read: (one) => (one.load_pct === null ? "—" : quantity(one.load_pct, "pct")),
     },
     { name: "Salud del proyecto", read: (one) => <Health status={one.health} /> },
   ];

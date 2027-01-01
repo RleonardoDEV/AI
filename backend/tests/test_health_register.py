@@ -66,7 +66,7 @@ def test_scope_measures_approved_cost_against_the_budget() -> None:
     budget = (BudgetRow(item="Todo", planned_amount=100_000),)
     result = _dimension(HealthDimension.SCOPE, approved, rejected, budget=budget)
     assert result.status is HealthStatus.ORANGE
-    assert "12,0 % del presupuesto" in result.reasons[0].text
+    assert "12\u00a0% del presupuesto" in result.reasons[0].text
 
 
 def test_customer_measures_waiting_time() -> None:
@@ -123,7 +123,7 @@ class TestResources:
             ResourceRow(resource="Beto", allocation_pct=50),
         )
         assert status is HealthStatus.RED
-        assert reasons == ["Disponibilidad del equipo del 67 % en las próximas cuatro semanas"]
+        assert reasons == ["Disponibilidad del equipo del 67\u00a0% en las próximas cuatro semanas"]
 
     def test_distant_absences_do_not_count_yet(self) -> None:
         away = ((day(3, 1, 2027), day(3, 31, 2027)),)

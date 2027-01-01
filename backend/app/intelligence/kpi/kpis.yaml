@@ -131,7 +131,7 @@ kpis:
   - key: forecast_slip
     name: Desvío previsto (P80)
     category: Riesgo
-    description: Días naturales sobre la fecha comprometida con un 80 % de confianza.
+    description: "Días naturales sobre la fecha comprometida con un 80\u00a0% de confianza."
     formula: forecast_slip_p80
     unit: days
     direction: down
@@ -222,7 +222,7 @@ kpis:
   - key: overallocated
     name: Personas sobreasignadas
     category: Equipo
-    description: Personas con más del 100 % de dedicación.
+    description: "Personas con más del 100\u00a0% de dedicación."
     formula: overallocated_people
     unit: count
     direction: down
